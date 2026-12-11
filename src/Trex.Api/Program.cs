@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using Trex.Api.Governance;
+using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Governance;
@@ -23,6 +24,7 @@ builder.Services.AddTrexLlm(builder.Configuration);
 builder.Services.AddTrexBudgets();
 builder.Services.AddTrexGraph();
 builder.Services.AddTrexTools();
+builder.Services.AddTrexAgentRuntime();
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GovernanceExceptionHandler>();
