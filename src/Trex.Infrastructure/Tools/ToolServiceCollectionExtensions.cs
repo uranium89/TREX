@@ -18,6 +18,7 @@ public static class ToolServiceCollectionExtensions
         services.AddScoped<IToolExecutionSandbox, UnconfiguredToolSandbox>();
         services.AddScoped<IToolEvidenceCapture, UnconfiguredEvidenceCapture>();
         services.AddScoped<GovernedToolDispatcher>();
+        services.AddScoped<IGovernedToolDispatcher>(sp => sp.GetRequiredService<GovernedToolDispatcher>());
         return services;
     }
 }

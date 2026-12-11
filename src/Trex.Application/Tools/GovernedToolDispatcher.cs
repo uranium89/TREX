@@ -15,7 +15,7 @@ namespace Trex.Application.Tools;
 /// engagement allowlist, strict argument schema, stop state, approved RoE, scope, action
 /// policy/approval, and evidence/audit paths before the sandbox is invoked.
 /// </summary>
-public sealed class GovernedToolDispatcher
+public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
 {
     private readonly IToolRegistryRepository _repository;
     private readonly ActionPolicyEvaluator _policy;
