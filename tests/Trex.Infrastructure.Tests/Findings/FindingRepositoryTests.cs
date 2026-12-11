@@ -103,6 +103,53 @@ public sealed class FindingRepositoryTests(PostgresFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task Retests_append_without_overwriting_original_evidence()
+    {
+        var connectionString = await CreateMigratedDatabaseAsync();
+        var finding = Finding.Create(
+            Guid.NewGuid(), "tenant-a", Guid.NewGuid(), "Reflected input",
+            "original claim", Vector, 7.5m, "CWE-79", "app.lab.example", 443,
+            FindingSourceKind.AgentProposal, "worker-1", "creator", Now);
+        finding.ReviewSeverity(Vector, 9.1m, "severity-reviewer", Now);
+        var originalEvidence = Guid.NewGuid();
+        finding.Verify(
+            new FindingEvidenceProof(
+                originalEvidence, EvidenceDirection.Response, new string('a', 64), "original evidence", Now),
+            "verifier",
+            Now);
+
+        var retestEvidence = Guid.NewGuid();
+        var retest = FindingRetest.Create(
+            Guid.NewGuid(), "tenant-a", finding.Id, FindingRetestResult.StillReproducible,
+            Now.AddHours(1), "roe-1:v1", "http-probe", 3, "operator-1", null,
+            FindingEvidenceReference.Create(
+                retestEvidence, EvidenceDirection.Response, new string('b', 64), "retest evidence"));
+
+        await using (var context = PostgresFixture.CreateDbContext(connectionString))
+        {
+            var repository = new EfFindingRepository(context);
+            await repository.AddAsync(finding);
+            await repository.AddRetestAsync(retest);
+        }
+
+        await using (var context = PostgresFixture.CreateDbContext(connectionString))
+        {
+            var repository = new EfFindingRepository(context);
+            var loaded = await repository.FindAsync("tenant-a", finding.Id);
+            Assert.NotNull(loaded);
+            Assert.Single(loaded.Evidence);
+            Assert.Equal(originalEvidence, loaded.Evidence[0].EvidenceId);
+            Assert.Equal("original claim", loaded.OriginalClaim);
+
+            var retests = await repository.ListRetestsAsync("tenant-a", finding.Id);
+            Assert.Single(retests);
+            Assert.Equal(FindingRetestResult.StillReproducible, retests[0].Result);
+            Assert.Equal(retestEvidence, retests[0].Evidence!.EvidenceId);
+            Assert.Equal("roe-1:v1", retests[0].RoeReference);
+        }
+    }
+
     private async Task<string> CreateMigratedDatabaseAsync()
     {
         var connectionString = await fixture.CreateDatabaseAsync();

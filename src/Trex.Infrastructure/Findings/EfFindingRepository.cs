@@ -149,6 +149,30 @@ public sealed class EfFindingRepository(TrexDbContext dbContext) : IFindingRepos
         return records.Select(record => record.ToDomain()).ToArray();
     }
 
+    public async Task AddRetestAsync(
+        FindingRetest retest,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(retest);
+        dbContext.FindingRetests.Add(FindingRetestRecord.FromDomain(retest));
+        await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<FindingRetest>> ListRetestsAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default)
+    {
+        var records = await dbContext.FindingRetests
+            .AsNoTracking()
+            .Where(item => item.TenantId == tenantId && item.FindingId == findingId)
+            .OrderBy(item => item.RetestedAtUtc)
+            .ThenBy(item => item.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return records.Select(record => record.ToDomain()).ToArray();
+    }
+
     private async Task<IReadOnlyList<FindingEvidenceReference>> LoadEvidenceAsync(
         string tenantId,
         Guid findingId,

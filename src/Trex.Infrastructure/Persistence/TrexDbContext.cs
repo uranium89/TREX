@@ -76,6 +76,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
 
+    public DbSet<FindingRetestRecord> FindingRetests => Set<FindingRetestRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -814,5 +816,25 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         transition.Property(item => item.Detail).HasColumnName("detail").HasMaxLength(2000);
         transition.HasIndex(item => new { item.TenantId, item.FindingId, item.OccurredAtUtc })
             .HasDatabaseName("ix_finding_transitions_tenant_finding_time");
+
+        var retest = modelBuilder.Entity<FindingRetestRecord>();
+        retest.ToTable("finding_retests");
+        retest.HasKey(item => new { item.TenantId, item.Id });
+        retest.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        retest.Property(item => item.Id).HasColumnName("id");
+        retest.Property(item => item.FindingId).HasColumnName("finding_id");
+        retest.Property(item => item.Result).HasColumnName("result").HasConversion<string>().HasMaxLength(30);
+        retest.Property(item => item.RetestedAtUtc).HasColumnName("retested_at_utc");
+        retest.Property(item => item.RoeReference).HasColumnName("roe_reference").HasMaxLength(200);
+        retest.Property(item => item.Method).HasColumnName("method").HasMaxLength(300);
+        retest.Property(item => item.ToolVersion).HasColumnName("tool_version");
+        retest.Property(item => item.ActorId).HasColumnName("actor_id").HasMaxLength(200);
+        retest.Property(item => item.Notes).HasColumnName("notes").HasMaxLength(4000);
+        retest.Property(item => item.EvidenceId).HasColumnName("evidence_id");
+        retest.Property(item => item.EvidenceDirection).HasColumnName("evidence_direction").HasConversion<string>().HasMaxLength(20);
+        retest.Property(item => item.EvidenceSha256).HasColumnName("evidence_sha256").HasMaxLength(64);
+        retest.Property(item => item.EvidenceQuote).HasColumnName("evidence_quote").HasMaxLength(2000);
+        retest.HasIndex(item => new { item.TenantId, item.FindingId, item.RetestedAtUtc })
+            .HasDatabaseName("ix_finding_retests_tenant_finding_time");
     }
 }

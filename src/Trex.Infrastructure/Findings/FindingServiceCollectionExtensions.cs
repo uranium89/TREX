@@ -12,6 +12,7 @@ public static class FindingServiceCollectionExtensions
 
         services.AddScoped<IFindingRepository, EfFindingRepository>();
         services.AddScoped<FindingService>();
+        services.AddScoped<FindingRetestService>();
         return services;
     }
 }
