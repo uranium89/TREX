@@ -41,6 +41,9 @@ jobs:
       - name: Build
         run: dotnet build Trex.sln --configuration Release --no-restore
 
+      - name: Validate pinned tool catalog
+        run: dotnet run --project src/Trex.Sandbox.Runner --configuration Release --no-build -- tools validate --catalog deploy/tools/catalog.json
+
       - name: Test
         run: dotnet test Trex.sln --configuration Release --no-build --logger "console;verbosity=normal"
 
