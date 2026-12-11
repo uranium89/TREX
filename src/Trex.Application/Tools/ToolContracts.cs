@@ -1,0 +1,120 @@
+using System.Text.Json;
+
+using Trex.Domain.Scope;
+using Trex.Domain.Tools;
+
+namespace Trex.Application.Tools;
+
+public sealed record McpToolDescriptor(
+    string Name,
+    string Description,
+    JsonElement InputSchema);
+
+public sealed record McpCallResult(
+    bool IsError,
+    string Content);
+
+public sealed class McpTransportException(string message, Exception? innerException = null)
+    : Exception(message, innerException);
+
+public interface IMcpClient
+{
+    Task<IReadOnlyList<McpToolDescriptor>> ListToolsAsync(
+        McpServerDefinition server,
+        CancellationToken cancellationToken = default);
+
+    Task<McpCallResult> CallToolAsync(
+        McpServerDefinition server,
+        string toolName,
+        JsonElement arguments,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IToolRegistryRepository
+{
+    Task<McpServerDefinition?> FindServerAsync(
+        string tenantId, Guid serverId, CancellationToken cancellationToken = default);
+
+    Task<McpServerDefinition?> FindLatestServerAsync(
+        string tenantId, string name, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<McpServerDefinition>> ListServersAsync(
+        string tenantId, CancellationToken cancellationToken = default);
+
+    Task AddServerAsync(McpServerDefinition server, CancellationToken cancellationToken = default);
+
+    Task SaveServerAsync(McpServerDefinition server, CancellationToken cancellationToken = default);
+
+    Task<ToolDefinition?> FindToolAsync(
+        string tenantId, Guid toolId, CancellationToken cancellationToken = default);
+
+    Task<ToolDefinition?> FindLatestToolAsync(
+        string tenantId, string name, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ToolDefinition>> ListToolsAsync(
+        string tenantId, CancellationToken cancellationToken = default);
+
+    Task AddToolAsync(ToolDefinition tool, CancellationToken cancellationToken = default);
+
+    Task<EngagementToolAllowlist?> FindAllowlistAsync(
+        string tenantId,
+        Guid engagementId,
+        Guid toolId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<EngagementToolAllowlist>> ListAllowlistAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default);
+
+    Task UpsertAllowlistAsync(
+        EngagementToolAllowlist allowlist,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record ToolExecutionResult(
+    bool IsError,
+    string Output,
+    IReadOnlyList<string> EvidenceReferences);
+
+public sealed record ToolExecutionEvidence(
+    string TenantId,
+    Guid EngagementId,
+    Guid ToolId,
+    string ToolName,
+    int ToolVersion,
+    string TargetHost,
+    int TargetPort,
+    bool IsError,
+    string Output);
+
+public interface IToolExecutionSandbox
+{
+    Task<ToolExecutionResult> ExecuteAsync(
+        ToolDefinition tool,
+        JsonElement arguments,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IToolEvidenceCapture
+{
+    Task<string> CaptureAsync(
+        ToolExecutionEvidence evidence,
+        CancellationToken cancellationToken = default);
+}
+
+public enum ToolDispatchOutcome
+{
+    Allowed,
+    Denied,
+    RequireApproval,
+    Failed
+}
+
+public sealed record ToolDispatchResult(
+    ToolDispatchOutcome Outcome,
+    string Reason,
+    string ToolName,
+    int ToolVersion,
+    ScopeDecision? ScopeDecision,
+    ToolExecutionResult? Execution);

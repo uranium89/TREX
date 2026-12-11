@@ -5,6 +5,7 @@ using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Llm;
+using Trex.Infrastructure.Tools;
 
 namespace Trex.Infrastructure.Persistence;
 
@@ -48,6 +49,12 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<GraphAnchorRecord> GraphAnchors => Set<GraphAnchorRecord>();
 
+    public DbSet<McpServerRecord> McpServers => Set<McpServerRecord>();
+
+    public DbSet<ToolDefinitionRecord> ToolDefinitions => Set<ToolDefinitionRecord>();
+
+    public DbSet<ToolAllowlistRecord> ToolAllowlists => Set<ToolAllowlistRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -55,6 +62,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureLlmProviderSelections(modelBuilder);
         ConfigureBudgets(modelBuilder);
         ConfigureGraph(modelBuilder);
+        ConfigureTools(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -485,6 +493,61 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         anchor.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
         anchor.HasIndex(item => new { item.TenantId, item.EngagementId, item.AssetId })
             .HasDatabaseName("ix_graph_anchors_asset");
+    }
+
+    private static void ConfigureTools(ModelBuilder modelBuilder)
+    {
+        var server = modelBuilder.Entity<McpServerRecord>();
+        server.ToTable("mcp_servers");
+        server.HasKey(item => new { item.TenantId, item.Id });
+        server.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        server.Property(item => item.Id).HasColumnName("id");
+        server.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        server.Property(item => item.Endpoint).HasColumnName("endpoint").HasMaxLength(500);
+        server.Property(item => item.Version).HasColumnName("version");
+        server.Property(item => item.IsEnabled).HasColumnName("is_enabled");
+        server.Property(item => item.Revision).HasColumnName("revision");
+        server.Property(item => item.ApprovedBy).HasColumnName("approved_by").HasMaxLength(200);
+        server.Property(item => item.ApprovedAtUtc).HasColumnName("approved_at_utc");
+        server.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        server.HasIndex(item => new { item.TenantId, item.Name, item.Version })
+            .IsUnique()
+            .HasDatabaseName("ux_mcp_servers_tenant_name_version");
+
+        var tool = modelBuilder.Entity<ToolDefinitionRecord>();
+        tool.ToTable("tool_definitions");
+        tool.HasKey(item => new { item.TenantId, item.Id });
+        tool.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        tool.Property(item => item.Id).HasColumnName("id");
+        tool.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        tool.Property(item => item.Version).HasColumnName("version");
+        tool.Property(item => item.Description).HasColumnName("description").HasMaxLength(1000);
+        tool.Property(item => item.ActionClass).HasColumnName("action_class").HasConversion<string>().HasMaxLength(30);
+        tool.Property(item => item.ParametersSchemaJson).HasColumnName("parameters_schema_json").HasColumnType("text");
+        tool.Property(item => item.McpServerId).HasColumnName("mcp_server_id");
+        tool.Property(item => item.RemoteName).HasColumnName("remote_name").HasMaxLength(200);
+        tool.Property(item => item.TargetHostArgument).HasColumnName("target_host_argument").HasMaxLength(100);
+        tool.Property(item => item.TargetPortArgument).HasColumnName("target_port_argument").HasMaxLength(100);
+        tool.Property(item => item.IsEnabled).HasColumnName("is_enabled");
+        tool.Property(item => item.Revision).HasColumnName("revision");
+        tool.Property(item => item.ApprovedBy).HasColumnName("approved_by").HasMaxLength(200);
+        tool.Property(item => item.ApprovedAtUtc).HasColumnName("approved_at_utc");
+        tool.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        tool.HasIndex(item => new { item.TenantId, item.Name, item.Version })
+            .IsUnique()
+            .HasDatabaseName("ux_tool_definitions_tenant_name_version");
+
+        var allowlist = modelBuilder.Entity<ToolAllowlistRecord>();
+        allowlist.ToTable("engagement_tool_allowlist");
+        allowlist.HasKey(item => new { item.TenantId, item.EngagementId, item.ToolId });
+        allowlist.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        allowlist.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        allowlist.Property(item => item.ToolId).HasColumnName("tool_id");
+        allowlist.Property(item => item.ToolVersion).HasColumnName("tool_version");
+        allowlist.Property(item => item.IsEnabled).HasColumnName("is_enabled");
+        allowlist.Property(item => item.Revision).HasColumnName("revision");
+        allowlist.Property(item => item.ApprovedBy).HasColumnName("approved_by").HasMaxLength(200);
+        allowlist.Property(item => item.ApprovedAtUtc).HasColumnName("approved_at_utc");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
