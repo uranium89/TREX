@@ -3,6 +3,7 @@ using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
+using Trex.Application.Graph;
 using Trex.Application.Scope;
 using Trex.Application.Time;
 using Trex.Domain.Agent;
@@ -87,6 +88,9 @@ internal static class GovernanceEndpoints
         group.MapGet("/templates", ListTemplatesAsync);
         group.MapGet("/engagements/{id:guid}/traces", SearchTracesAsync);
         group.MapGet("/engagements/{id:guid}/traces/{traceId:guid}", GetTraceAsync);
+        group.MapGet("/engagements/{id:guid}/graph", GetGraphAsync);
+        group.MapGet("/engagements/{id:guid}/coverage", GetCoverageAsync);
+        group.MapGet("/engagements/{id:guid}/intents", ListIntentsAsync);
 
         return endpoints;
     }
@@ -505,6 +509,39 @@ internal static class GovernanceEndpoints
             Guid.NewGuid().ToString("N"),
             cancellationToken);
         return trace is null ? Results.NotFound() : Results.Ok(trace);
+    }
+
+    private static async Task<IResult> GetGraphAsync(
+        Guid id,
+        HttpContext http,
+        GraphService graph,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var snapshot = await graph.GetSnapshotAsync(caller.TenantId, id, cancellationToken);
+        return Results.Ok(GovernanceMapper.ToView(snapshot));
+    }
+
+    private static async Task<IResult> GetCoverageAsync(
+        Guid id,
+        HttpContext http,
+        GraphService graph,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var coverage = await graph.GetCoverageAsync(caller.TenantId, id, cancellationToken);
+        return Results.Ok(coverage);
+    }
+
+    private static async Task<IResult> ListIntentsAsync(
+        Guid id,
+        HttpContext http,
+        IPlanRepository plans,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var intents = await plans.ListIntentsAsync(caller.TenantId, id, cancellationToken);
+        return Results.Ok(intents.Select(GovernanceMapper.ToView).ToArray());
     }
 
     private static async Task<EngagementDetailView?> BuildDetailAsync(

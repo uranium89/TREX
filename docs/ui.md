@@ -5,6 +5,9 @@ The Blazor host exposes the M1 engagement workspace:
 - `/engagements` — list drafts and create a Draft engagement, optionally from a template.
 - `/engagements/{id}` — lifecycle actions, approved RoE summary, action policy, approval
   queue, RoE drafting, scope check, stop controls, and recent audit records.
+- `/engagements/{id}/runtime` — evidence-bound coverage, intents/worker state, asset and
+  exploration graphs with anchors, and bounded recent trace excerpts (plus authorized trace
+  detail).
 - `/templates` — read-only view of non-authorizing template configuration.
 
 ## Running locally
