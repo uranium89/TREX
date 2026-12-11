@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 using Trex.Application.Audit;
+using Trex.Application.Identity;
 using Trex.Domain.Audit;
+using Trex.Domain.Governance;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Persistence;
 
@@ -32,6 +34,29 @@ public sealed class AuditLogTests(PostgresFixture fixture)
         var verification = await log.VerifyAsync("tenant-a");
         Assert.True(verification.IsValid, verification.Reason);
         Assert.Equal(2, verification.VerifiedCount);
+    }
+
+    [Fact]
+    public async Task Global_stop_audit_chain_is_visible_with_a_tenant_filter_active()
+    {
+        var connectionString = await CreateMigratedDatabaseAsync();
+        TenantFilterState.TenantId = "tenant-a";
+        try
+        {
+            await using var context = PostgresFixture.CreateDbContext(connectionString);
+            var log = new EfAuditLog(context);
+
+            var first = await log.AppendAsync(DraftForTenant(StopState.GlobalTenantId, "eng-global", "global-1"));
+            var second = await log.AppendAsync(DraftForTenant(StopState.GlobalTenantId, "eng-global", "global-2"));
+
+            Assert.Equal(1, first.Sequence);
+            Assert.Equal(2, second.Sequence);
+            Assert.Equal(first.EntryHash, second.PreviousHash);
+        }
+        finally
+        {
+            TenantFilterState.TenantId = null;
+        }
     }
 
     [Fact]
@@ -145,9 +170,12 @@ public sealed class AuditLogTests(PostgresFixture fixture)
         return connectionString;
     }
 
-    private static AuditEntryDraft Draft(string engagementId, string reason) => new()
+    private static AuditEntryDraft Draft(string engagementId, string reason) =>
+        DraftForTenant("tenant-a", engagementId, reason);
+
+    private static AuditEntryDraft DraftForTenant(string tenantId, string engagementId, string reason) => new()
     {
-        TenantId = "tenant-a",
+        TenantId = tenantId,
         EngagementId = engagementId,
         ActorId = "human-1",
         ActorCategory = AuditActorCategory.Human,

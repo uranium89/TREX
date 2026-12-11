@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 
 using Trex.Application.Audit;
+using Trex.Application.Identity;
 using Trex.Domain.Audit;
+using Trex.Domain.Governance;
 using Trex.Infrastructure.Persistence;
 
 namespace Trex.Infrastructure.Audit;
@@ -27,9 +29,7 @@ public sealed class EfAuditLog(TrexDbContext dbContext) : IAuditLog
             [draft.TenantId],
             cancellationToken).ConfigureAwait(false);
 
-        var previous = await dbContext.AuditEntries
-            .AsNoTracking()
-            .Where(entry => entry.TenantId == draft.TenantId)
+        var previous = await EntriesFor(draft.TenantId)
             .OrderByDescending(entry => entry.Sequence)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -64,9 +64,7 @@ public sealed class EfAuditLog(TrexDbContext dbContext) : IAuditLog
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
 
-        var query = dbContext.AuditEntries
-            .AsNoTracking()
-            .Where(entry => entry.TenantId == tenantId);
+        var query = EntriesFor(tenantId);
 
         if (!string.IsNullOrWhiteSpace(engagementId))
         {
@@ -87,13 +85,27 @@ public sealed class EfAuditLog(TrexDbContext dbContext) : IAuditLog
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
 
-        var records = await dbContext.AuditEntries
-            .AsNoTracking()
-            .Where(entry => entry.TenantId == tenantId)
+        var records = await EntriesFor(tenantId)
             .OrderBy(entry => entry.Sequence)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
         return AuditHashChain.Verify(records.Select(record => record.ToDomain()).ToArray());
+    }
+
+    /// <summary>
+    /// Global kill-switch audit events use the reserved global tenant id. They must remain
+    /// readable while a tenant query filter is active, otherwise the next global event can
+    /// reuse sequence 1 and violate the audit primary key.
+    /// </summary>
+    private IQueryable<AuditEntryRecord> EntriesFor(string tenantId)
+    {
+        var query = dbContext.AuditEntries.AsNoTracking();
+        if (string.Equals(tenantId, StopState.GlobalTenantId, StringComparison.Ordinal))
+        {
+            query = query.IgnoreQueryFilters();
+        }
+
+        return query.Where(entry => entry.TenantId == tenantId);
     }
 }

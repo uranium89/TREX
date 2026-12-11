@@ -283,6 +283,11 @@ public sealed class KillSwitchService
         await _repository
             .SaveAsync(state, expectedRevision, cancellationToken)
             .ConfigureAwait(false);
+
+        if (scope == StopScope.Global)
+        {
+            _registry.ClearAll();
+        }
     }
 
     private static void EnsureHuman(ActorContext actor, string operation)
