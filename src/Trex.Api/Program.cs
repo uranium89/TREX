@@ -1,7 +1,9 @@
+using Trex.Infrastructure.Observability;
 using Trex.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddTrexObservability(builder.Configuration);
 builder.Services.AddTrexPersistence(builder.Configuration);
 builder.Services.AddHealthChecks();
 
