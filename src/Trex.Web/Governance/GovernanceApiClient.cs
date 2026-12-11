@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Trex.Application.Agent;
 using Trex.Application.Governance.Contracts;
+using Trex.Application.Graph;
 
 namespace Trex.Web.Governance;
 
@@ -171,6 +173,36 @@ public sealed class GovernanceApiClient
             $"/api/governance/engagements/{id}/scope/evaluate",
             request,
             cancellationToken);
+
+    public Task<GraphView> GetGraphAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<GraphView>($"/api/governance/engagements/{id}/graph", cancellationToken);
+
+    public Task<CoverageReport> GetCoverageAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<CoverageReport>($"/api/governance/engagements/{id}/coverage", cancellationToken);
+
+    public async Task<IReadOnlyList<IntentView>> ListIntentsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<IntentView>>(
+            $"/api/governance/engagements/{id}/intents", cancellationToken).ConfigureAwait(false);
+
+    public Task<TracePage> ListTracesAsync(
+        Guid id,
+        int limit = 20,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<TracePage>(
+            $"/api/governance/engagements/{id}/traces?limit={limit}", cancellationToken);
+
+    public Task<TraceDetail> GetTraceAsync(
+        Guid engagementId,
+        Guid traceId,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<TraceDetail>(
+            $"/api/governance/engagements/{engagementId}/traces/{traceId}", cancellationToken);
 
     public async Task<IReadOnlyList<TemplateListItem>> ListTemplatesAsync(
         CancellationToken cancellationToken = default) =>

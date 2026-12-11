@@ -30,6 +30,7 @@ else
         <h1>@detail.Name</h1>
         <span class="@StateClass(detail.State)">@detail.State</span>
         <a href="/engagements">Back to engagements</a>
+        <a href="@($"/engagements/{Id}/runtime")">Runtime graph &amp; activity</a>
     </div>
     <p class="meta">
         Created @detail.CreatedAtUtc.ToString("u") · Updated @detail.UpdatedAtUtc.ToString("u")

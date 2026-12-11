@@ -1,4 +1,6 @@
+using Trex.Application.Agent;
 using Trex.Application.Governance.Contracts;
+using Trex.Application.Graph;
 using Trex.Domain.Audit;
 using Trex.Domain.Engagements;
 using Trex.Domain.Governance;
@@ -122,6 +124,36 @@ internal static class GovernanceMapper
         template.Budget is null ? null : (int)template.Budget.MaxDuration.TotalSeconds,
         template.RateLimits.Select(ToSummary).ToArray(),
         template.ToolProfiles);
+
+    public static GraphView ToView(GraphSnapshot snapshot) => new(
+        snapshot.Assets.Select(asset => new GraphAssetView(
+            asset.Id, asset.Type, asset.Value, asset.Source, asset.Provenance, asset.DiscoveredAtUtc)).ToArray(),
+        snapshot.AssetEdges.Select(edge => new GraphAssetEdgeView(
+            edge.Id, edge.FromAssetId, edge.ToAssetId, edge.Relationship, edge.Provenance)).ToArray(),
+        snapshot.Nodes.Select(node => new GraphNodeView(
+            node.Id, node.Type, node.Key, node.Label, node.Coverage, node.Provenance,
+            node.CreatedAtUtc, node.UpdatedAtUtc)).ToArray(),
+        snapshot.NodeEdges.Select(edge => new GraphNodeEdgeView(
+            edge.Id, edge.FromNodeId, edge.ToNodeId, edge.EdgeType, edge.Provenance)).ToArray(),
+        snapshot.Anchors.Select(anchor => new GraphAnchorView(
+            anchor.Id, anchor.NodeId, anchor.AssetId, anchor.EvidenceReference, anchor.Provenance)).ToArray());
+
+    public static IntentView ToView(Trex.Domain.Agent.Intent intent) => new(
+        intent.Id,
+        intent.PlanId,
+        intent.Kind,
+        intent.Goal,
+        intent.TargetHost,
+        intent.TargetPort,
+        intent.ActionName,
+        intent.ActionClass,
+        intent.Status,
+        intent.PolicyOutcome,
+        intent.Attempts,
+        intent.ClaimedBy,
+        intent.ClaimedAtUtc,
+        intent.CreatedAtUtc,
+        intent.UpdatedAtUtc);
 
     public static string Describe(ScopeRule rule) =>
         rule.Ports is null ? rule.Pattern : $"{rule.Pattern}:{rule.Ports.Value}";

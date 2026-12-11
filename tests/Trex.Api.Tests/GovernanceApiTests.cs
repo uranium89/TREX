@@ -7,9 +7,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Trex.Application.Agent;
 using Trex.Application.Governance.Contracts;
+using Trex.Application.Graph;
 using Trex.Domain.Agent;
 using Trex.Domain.Engagements;
 using Trex.Domain.Governance;
+using Trex.Domain.Graph;
+using Trex.Domain.Scope;
 
 namespace Trex.Api.Tests;
 
@@ -219,6 +222,60 @@ public sealed class GovernanceApiTests(ApiFactory factory)
             Client("operator-2", NewTenant()),
             $"/api/governance/engagements/{engagement.Id}/traces");
         Assert.Empty(otherTenant.Items);
+    }
+
+    [Fact]
+    public async Task Graph_coverage_and_intents_are_tenant_scoped_and_partial()
+    {
+        var tenant = NewTenant();
+        var client = Client("operator-1", tenant);
+        var engagement = await CreateEngagementAsync(client, "Runtime view");
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var graph = scope.ServiceProvider.GetRequiredService<GraphService>();
+            var host = Asset.Create(
+                tenant, engagement.Id, AssetType.Host, "app.lab.example", "test", "seed", DateTimeOffset.UtcNow);
+            var node = ExplorationNode.Create(
+                tenant, engagement.Id, ExplorationNodeType.Goal, "goal-1", "Check app",
+                ExplorationCoverage.Explored, "test", DateTimeOffset.UtcNow);
+            await graph.AddAssetAsync(host);
+            await graph.UpsertNodeAsync(node);
+            await graph.AddAnchorAsync(ExplorationAnchor.Create(
+                tenant, engagement.Id, node.Id, host.Id, "evidence-1", "test"));
+
+            var plans = scope.ServiceProvider.GetRequiredService<IPlanRepository>();
+            var plan = Plan.Create(
+                tenant, engagement.Id, "plan-key", "Assess", "graph-v1", "R", "mock", DateTimeOffset.UtcNow);
+            await plans.SaveAsync(plan, [
+                Intent.Create(
+                    tenant, engagement.Id, plan.Id, IntentKind.Recon, "Read",
+                    "app.lab.example", 443, "http.get", Domain.Governance.ActionClass.Passive,
+                    "Read.", IntentPolicyOutcome.Allow, DateTimeOffset.UtcNow)
+            ]);
+        }
+
+        var graphView = await GetAsync<GraphView>(
+            client, $"/api/governance/engagements/{engagement.Id}/graph");
+        var coverage = await GetAsync<CoverageReport>(
+            client, $"/api/governance/engagements/{engagement.Id}/coverage");
+        var intents = await GetAsync<List<IntentView>>(
+            client, $"/api/governance/engagements/{engagement.Id}/intents");
+
+        Assert.Single(graphView.Assets);
+        Assert.Single(graphView.Nodes);
+        Assert.False(coverage.IsComplete);
+        Assert.Equal(ExplorationCoverage.Explored, coverage.Assets.Single().Status);
+        Assert.Single(intents);
+        Assert.Equal(IntentStatus.Pending, intents[0].Status);
+
+        var otherTenant = Client("operator-2", NewTenant());
+        var otherGraph = await GetAsync<GraphView>(
+            otherTenant, $"/api/governance/engagements/{engagement.Id}/graph");
+        var otherIntents = await GetAsync<List<IntentView>>(
+            otherTenant, $"/api/governance/engagements/{engagement.Id}/intents");
+        Assert.Empty(otherGraph.Assets);
+        Assert.Empty(otherIntents);
     }
 
     [Fact]
