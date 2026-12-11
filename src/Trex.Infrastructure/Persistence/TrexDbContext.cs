@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
+using Trex.Infrastructure.Evidence;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Llm;
@@ -64,6 +65,10 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<RateLimitCounterRecord> RateLimitCounters => Set<RateLimitCounterRecord>();
 
+    public DbSet<EvidenceRecordRecord> EvidenceRecords => Set<EvidenceRecordRecord>();
+
+    public DbSet<EvidenceBlobRecord> EvidenceBlobs => Set<EvidenceBlobRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -75,6 +80,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigurePlanner(modelBuilder);
         ConfigureTraces(modelBuilder);
         ConfigureRateLimits(modelBuilder);
+        ConfigureEvidence(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -696,5 +702,51 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         audit.HasIndex(entry => new { entry.TenantId, entry.EntryHash })
             .IsUnique()
             .HasDatabaseName("ux_audit_entries_tenant_hash");
+    }
+
+    private static void ConfigureEvidence(ModelBuilder modelBuilder)
+    {
+        var record = modelBuilder.Entity<EvidenceRecordRecord>();
+        record.ToTable("evidence_records");
+        record.HasKey(item => new { item.TenantId, item.Id });
+        record.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        record.Property(item => item.Id).HasColumnName("id");
+        record.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        record.Property(item => item.WorkerId).HasColumnName("worker_id").HasMaxLength(200);
+        record.Property(item => item.ToolId).HasColumnName("tool_id");
+        record.Property(item => item.ToolName).HasColumnName("tool_name").HasMaxLength(200);
+        record.Property(item => item.ToolVersion).HasColumnName("tool_version");
+        record.Property(item => item.ActionName).HasColumnName("action_name").HasMaxLength(200);
+        record.Property(item => item.CorrelationId).HasColumnName("correlation_id").HasMaxLength(200);
+        record.Property(item => item.TargetHost).HasColumnName("target_host").HasMaxLength(253);
+        record.Property(item => item.TargetPort).HasColumnName("target_port");
+        record.Property(item => item.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+        record.Property(item => item.FailureReason).HasColumnName("failure_reason").HasMaxLength(2000);
+        record.Property(item => item.RequestContentType).HasColumnName("request_content_type").HasMaxLength(200);
+        record.Property(item => item.RequestSha256).HasColumnName("request_sha256").HasMaxLength(64);
+        record.Property(item => item.RequestLength).HasColumnName("request_length");
+        record.Property(item => item.RequestKeyId).HasColumnName("request_key_id").HasMaxLength(100);
+        record.Property(item => item.RequestStatus).HasColumnName("request_status").HasConversion<string>().HasMaxLength(20);
+        record.Property(item => item.RequestRedactionSummary).HasColumnName("request_redaction_summary").HasMaxLength(500);
+        record.Property(item => item.ResponseContentType).HasColumnName("response_content_type").HasMaxLength(200);
+        record.Property(item => item.ResponseSha256).HasColumnName("response_sha256").HasMaxLength(64);
+        record.Property(item => item.ResponseLength).HasColumnName("response_length");
+        record.Property(item => item.ResponseKeyId).HasColumnName("response_key_id").HasMaxLength(100);
+        record.Property(item => item.ResponseStatus).HasColumnName("response_status").HasConversion<string>().HasMaxLength(20);
+        record.Property(item => item.ResponseRedactionSummary).HasColumnName("response_redaction_summary").HasMaxLength(500);
+        record.Property(item => item.LabelsJson).HasColumnName("labels_json").HasColumnType("text");
+        record.Property(item => item.CapturedAtUtc).HasColumnName("captured_at_utc");
+        record.HasIndex(item => new { item.TenantId, item.EngagementId, item.CapturedAtUtc })
+            .HasDatabaseName("ix_evidence_records_tenant_engagement_time");
+
+        var blob = modelBuilder.Entity<EvidenceBlobRecord>();
+        blob.ToTable("evidence_blobs");
+        blob.HasKey(item => new { item.TenantId, item.Sha256 });
+        blob.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        blob.Property(item => item.Sha256).HasColumnName("sha256").HasMaxLength(64);
+        blob.Property(item => item.Ciphertext).HasColumnName("ciphertext").HasColumnType("bytea");
+        blob.Property(item => item.KeyId).HasColumnName("key_id").HasMaxLength(100);
+        blob.Property(item => item.PlaintextLength).HasColumnName("plaintext_length");
+        blob.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
     }
 }

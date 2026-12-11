@@ -88,7 +88,10 @@ public sealed record ToolExecutionEvidence(
     string TargetHost,
     int TargetPort,
     bool IsError,
-    string Output);
+    string Output,
+    string WorkerId = "unknown",
+    string CorrelationId = "",
+    string? RequestContent = null);
 
 public interface IGovernedToolDispatcher
 {
@@ -111,9 +114,16 @@ public interface IToolExecutionSandbox
         CancellationToken cancellationToken = default);
 }
 
+public sealed record ToolEvidenceCaptureResult(
+    string Reference,
+    bool Complete,
+    bool Truncated,
+    bool Redacted,
+    string Summary);
+
 public interface IToolEvidenceCapture
 {
-    Task<string> CaptureAsync(
+    Task<ToolEvidenceCaptureResult> CaptureAsync(
         ToolExecutionEvidence evidence,
         CancellationToken cancellationToken = default);
 }
