@@ -78,6 +78,9 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<FindingRetestRecord> FindingRetests => Set<FindingRetestRecord>();
 
+    public DbSet<BrowserCaptureSessionRecord> BrowserCaptureSessions =>
+        Set<BrowserCaptureSessionRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -836,5 +839,23 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         retest.Property(item => item.EvidenceQuote).HasColumnName("evidence_quote").HasMaxLength(2000);
         retest.HasIndex(item => new { item.TenantId, item.FindingId, item.RetestedAtUtc })
             .HasDatabaseName("ix_finding_retests_tenant_finding_time");
+
+        var session = modelBuilder.Entity<BrowserCaptureSessionRecord>();
+        session.ToTable("browser_capture_sessions");
+        session.HasKey(item => new { item.TenantId, item.Id });
+        session.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        session.Property(item => item.Id).HasColumnName("id");
+        session.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        session.Property(item => item.TargetHost).HasColumnName("target_host").HasMaxLength(253);
+        session.Property(item => item.TargetPort).HasColumnName("target_port");
+        session.Property(item => item.State).HasColumnName("state").HasConversion<string>().HasMaxLength(20);
+        session.Property(item => item.StartedBy).HasColumnName("started_by").HasMaxLength(200);
+        session.Property(item => item.StartedAtUtc).HasColumnName("started_at_utc");
+        session.Property(item => item.StoppedBy).HasColumnName("stopped_by").HasMaxLength(200);
+        session.Property(item => item.StoppedAtUtc).HasColumnName("stopped_at_utc");
+        session.Property(item => item.StopReason).HasColumnName("stop_reason").HasMaxLength(2000);
+        session.Property(item => item.Revision).HasColumnName("revision").IsConcurrencyToken();
+        session.HasIndex(item => new { item.TenantId, item.EngagementId, item.State })
+            .HasDatabaseName("ix_browser_capture_sessions_tenant_engagement_state");
     }
 }
