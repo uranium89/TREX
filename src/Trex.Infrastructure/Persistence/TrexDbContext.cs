@@ -4,6 +4,7 @@ using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Evidence;
+using Trex.Infrastructure.Findings;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Llm;
@@ -69,6 +70,12 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<EvidenceBlobRecord> EvidenceBlobs => Set<EvidenceBlobRecord>();
 
+    public DbSet<FindingRecord> Findings => Set<FindingRecord>();
+
+    public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
+
+    public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -81,6 +88,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureTraces(modelBuilder);
         ConfigureRateLimits(modelBuilder);
         ConfigureEvidence(modelBuilder);
+        ConfigureFindings(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -748,5 +756,63 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         blob.Property(item => item.KeyId).HasColumnName("key_id").HasMaxLength(100);
         blob.Property(item => item.PlaintextLength).HasColumnName("plaintext_length");
         blob.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+    }
+
+    private static void ConfigureFindings(ModelBuilder modelBuilder)
+    {
+        var finding = modelBuilder.Entity<FindingRecord>();
+        finding.ToTable("findings");
+        finding.HasKey(item => new { item.TenantId, item.Id });
+        finding.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        finding.Property(item => item.Id).HasColumnName("id");
+        finding.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        finding.Property(item => item.Title).HasColumnName("title").HasMaxLength(300);
+        finding.Property(item => item.Summary).HasColumnName("summary").HasMaxLength(8000);
+        finding.Property(item => item.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+        finding.Property(item => item.CvssV4Vector).HasColumnName("cvss_v4_vector").HasMaxLength(500);
+        finding.Property(item => item.CvssScore).HasColumnName("cvss_score").HasPrecision(3, 1);
+        finding.Property(item => item.SeveritySource).HasColumnName("severity_source").HasConversion<string>().HasMaxLength(20);
+        finding.Property(item => item.SeverityReviewedBy).HasColumnName("severity_reviewed_by").HasMaxLength(200);
+        finding.Property(item => item.CweId).HasColumnName("cwe_id").HasMaxLength(20);
+        finding.Property(item => item.AffectedHost).HasColumnName("affected_host").HasMaxLength(253);
+        finding.Property(item => item.AffectedPort).HasColumnName("affected_port");
+        finding.Property(item => item.SourceKind).HasColumnName("source_kind").HasConversion<string>().HasMaxLength(30);
+        finding.Property(item => item.SourceReference).HasColumnName("source_reference").HasMaxLength(500);
+        finding.Property(item => item.OriginalClaim).HasColumnName("original_claim").HasMaxLength(8000);
+        finding.Property(item => item.CreatedBy).HasColumnName("created_by").HasMaxLength(200);
+        finding.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        finding.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        finding.Property(item => item.VerifiedBy).HasColumnName("verified_by").HasMaxLength(200);
+        finding.Property(item => item.VerifiedAtUtc).HasColumnName("verified_at_utc");
+        finding.Property(item => item.Revision).HasColumnName("revision").IsConcurrencyToken();
+        finding.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
+            .HasDatabaseName("ix_findings_tenant_engagement_status");
+
+        var evidence = modelBuilder.Entity<FindingEvidenceRecord>();
+        evidence.ToTable("finding_evidence");
+        evidence.HasKey(item => new { item.TenantId, item.FindingId, item.EvidenceId, item.Direction });
+        evidence.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        evidence.Property(item => item.FindingId).HasColumnName("finding_id");
+        evidence.Property(item => item.EvidenceId).HasColumnName("evidence_id");
+        evidence.Property(item => item.Direction).HasColumnName("direction").HasConversion<string>().HasMaxLength(20);
+        evidence.Property(item => item.Sha256).HasColumnName("sha256").HasMaxLength(64);
+        evidence.Property(item => item.Quote).HasColumnName("quote").HasMaxLength(2000);
+
+        var transition = modelBuilder.Entity<FindingTransitionRecord>();
+        transition.ToTable("finding_transitions");
+        transition.HasKey(item => new { item.TenantId, item.Id });
+        transition.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        transition.Property(item => item.Id).HasColumnName("id");
+        transition.Property(item => item.FindingId).HasColumnName("finding_id");
+        transition.Property(item => item.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(30);
+        transition.Property(item => item.FromStatus).HasColumnName("from_status").HasConversion<string>().HasMaxLength(20);
+        transition.Property(item => item.ToStatus).HasColumnName("to_status").HasConversion<string>().HasMaxLength(20);
+        transition.Property(item => item.ActorId).HasColumnName("actor_id").HasMaxLength(200);
+        transition.Property(item => item.OccurredAtUtc).HasColumnName("occurred_at_utc");
+        transition.Property(item => item.Reason).HasColumnName("reason").HasMaxLength(2000);
+        transition.Property(item => item.EvidenceReference).HasColumnName("evidence_reference").HasMaxLength(200);
+        transition.Property(item => item.Detail).HasColumnName("detail").HasMaxLength(2000);
+        transition.HasIndex(item => new { item.TenantId, item.FindingId, item.OccurredAtUtc })
+            .HasDatabaseName("ix_finding_transitions_tenant_finding_time");
     }
 }
