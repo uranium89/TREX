@@ -554,6 +554,160 @@ namespace Trex.Infrastructure.Persistence.Migrations
                     b.ToTable("stop_states", (string)null);
                 });
 
+            modelBuilder.Entity("Trex.Infrastructure.Llm.BudgetPolicyRecord", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("EngagementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("engagement_id");
+
+                    b.Property<long>("EngagementTokenCap")
+                        .HasColumnType("bigint")
+                        .HasColumnName("engagement_token_cap");
+
+                    b.Property<long>("EngagementTurnCap")
+                        .HasColumnType("bigint")
+                        .HasColumnName("engagement_turn_cap");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("WorkerTokenCap")
+                        .HasColumnType("bigint")
+                        .HasColumnName("worker_token_cap");
+
+                    b.Property<long>("WorkerTurnCap")
+                        .HasColumnType("bigint")
+                        .HasColumnName("worker_turn_cap");
+
+                    b.Property<int>("WrapUpThresholdPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("wrap_up_threshold_percent");
+
+                    b.HasKey("TenantId", "EngagementId");
+
+                    b.ToTable("llm_budget_policies", (string)null);
+                });
+
+            modelBuilder.Entity("Trex.Infrastructure.Llm.BudgetReservationRecord", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long?>("ActualTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("actual_tokens");
+
+                    b.Property<Guid>("EngagementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("engagement_id");
+
+                    b.Property<long>("EstimatedTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("estimated_tokens");
+
+                    b.Property<string>("IntentId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("intent_id");
+
+                    b.Property<bool>("IsEstimated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_estimated");
+
+                    b.Property<DateTimeOffset?>("ReconciledAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reconciled_at_utc");
+
+                    b.Property<DateTimeOffset>("ReservedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reserved_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("WorkerId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "EngagementId")
+                        .HasDatabaseName("ix_llm_budget_reservations_engagement");
+
+                    b.ToTable("llm_budget_reservations", (string)null);
+                });
+
+            modelBuilder.Entity("Trex.Infrastructure.Llm.BudgetUsageRecord", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("EngagementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("engagement_id");
+
+                    b.Property<string>("Scope")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("WorkerId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("worker_id");
+
+                    b.Property<long>("TokenCap")
+                        .HasColumnType("bigint")
+                        .HasColumnName("token_cap");
+
+                    b.Property<long>("TokensUsed")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens_used");
+
+                    b.Property<long>("TurnCap")
+                        .HasColumnType("bigint")
+                        .HasColumnName("turn_cap");
+
+                    b.Property<long>("TurnsUsed")
+                        .HasColumnType("bigint")
+                        .HasColumnName("turns_used");
+
+                    b.HasKey("TenantId", "EngagementId", "Scope", "WorkerId");
+
+                    b.ToTable("llm_budget_usage", (string)null);
+                });
+
             modelBuilder.Entity("Trex.Infrastructure.Llm.LlmProviderSelectionRecord", b =>
                 {
                     b.Property<string>("TenantId")

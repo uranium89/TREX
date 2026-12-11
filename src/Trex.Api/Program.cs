@@ -18,6 +18,7 @@ builder.Services.AddTrexEngagements();
 builder.Services.AddTrexGovernance();
 builder.Services.AddTrexScope();
 builder.Services.AddTrexLlm(builder.Configuration);
+builder.Services.AddTrexBudgets();
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GovernanceExceptionHandler>();

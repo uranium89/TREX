@@ -31,11 +31,18 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<LlmProviderSelectionRecord> LlmProviderSelections => Set<LlmProviderSelectionRecord>();
 
+    public DbSet<BudgetPolicyRecord> BudgetPolicies => Set<BudgetPolicyRecord>();
+
+    public DbSet<BudgetUsageRecord> BudgetUsages => Set<BudgetUsageRecord>();
+
+    public DbSet<BudgetReservationRecord> BudgetReservations => Set<BudgetReservationRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         ConfigureLlmProviderSelections(modelBuilder);
+        ConfigureBudgets(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -352,6 +359,52 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasMaxLength(100);
         selection.Property(item => item.UpdatedAtUtc)
             .HasColumnName("updated_at_utc");
+    }
+
+    private static void ConfigureBudgets(ModelBuilder modelBuilder)
+    {
+        var policy = modelBuilder.Entity<BudgetPolicyRecord>();
+        policy.ToTable("llm_budget_policies");
+        policy.HasKey(item => new { item.TenantId, item.EngagementId });
+        policy.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        policy.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        policy.Property(item => item.EngagementTokenCap).HasColumnName("engagement_token_cap");
+        policy.Property(item => item.EngagementTurnCap).HasColumnName("engagement_turn_cap");
+        policy.Property(item => item.WorkerTokenCap).HasColumnName("worker_token_cap");
+        policy.Property(item => item.WorkerTurnCap).HasColumnName("worker_turn_cap");
+        policy.Property(item => item.WrapUpThresholdPercent).HasColumnName("wrap_up_threshold_percent");
+        policy.Property(item => item.Revision).HasColumnName("revision").IsConcurrencyToken();
+        policy.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        policy.Property(item => item.UpdatedBy).HasColumnName("updated_by").HasMaxLength(200);
+
+        var usage = modelBuilder.Entity<BudgetUsageRecord>();
+        usage.ToTable("llm_budget_usage");
+        usage.HasKey(item => new { item.TenantId, item.EngagementId, item.Scope, item.WorkerId });
+        usage.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        usage.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        usage.Property(item => item.Scope).HasColumnName("scope").HasConversion<string>().HasMaxLength(20);
+        usage.Property(item => item.WorkerId).HasColumnName("worker_id").HasMaxLength(200);
+        usage.Property(item => item.TokenCap).HasColumnName("token_cap");
+        usage.Property(item => item.TurnCap).HasColumnName("turn_cap");
+        usage.Property(item => item.TokensUsed).HasColumnName("tokens_used");
+        usage.Property(item => item.TurnsUsed).HasColumnName("turns_used");
+
+        var reservation = modelBuilder.Entity<BudgetReservationRecord>();
+        reservation.ToTable("llm_budget_reservations");
+        reservation.HasKey(item => new { item.TenantId, item.Id });
+        reservation.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        reservation.Property(item => item.Id).HasColumnName("id");
+        reservation.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        reservation.Property(item => item.WorkerId).HasColumnName("worker_id").HasMaxLength(200);
+        reservation.Property(item => item.IntentId).HasColumnName("intent_id").HasMaxLength(200);
+        reservation.Property(item => item.EstimatedTokens).HasColumnName("estimated_tokens");
+        reservation.Property(item => item.ActualTokens).HasColumnName("actual_tokens");
+        reservation.Property(item => item.IsEstimated).HasColumnName("is_estimated");
+        reservation.Property(item => item.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+        reservation.Property(item => item.ReservedAtUtc).HasColumnName("reserved_at_utc");
+        reservation.Property(item => item.ReconciledAtUtc).HasColumnName("reconciled_at_utc");
+        reservation.HasIndex(item => new { item.TenantId, item.EngagementId })
+            .HasDatabaseName("ix_llm_budget_reservations_engagement");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
