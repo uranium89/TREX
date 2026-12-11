@@ -1,0 +1,294 @@
+using System.Security.Cryptography;
+using System.Text;
+
+using Trex.Application.Audit;
+using Trex.Application.Engagements;
+using Trex.Application.Evidence;
+using Trex.Application.Time;
+using Trex.Domain.Audit;
+using Trex.Domain.Evidence;
+using Trex.Domain.Findings;
+
+namespace Trex.Application.Findings;
+
+public sealed record FindingDraft(
+    string TenantId,
+    Guid EngagementId,
+    string Title,
+    string Summary,
+    string CvssV4Vector,
+    decimal CvssScore,
+    string? CweId,
+    string AffectedHost,
+    int AffectedPort,
+    FindingSourceKind SourceKind,
+    string SourceReference);
+
+public interface IFindingRepository
+{
+    Task AddAsync(Finding finding, CancellationToken cancellationToken = default);
+
+    Task<Finding?> FindAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default);
+
+    Task SaveAsync(
+        Finding finding,
+        long expectedRevision,
+        CancellationToken cancellationToken = default);
+
+    Task AddTransitionAsync(
+        FindingTransition transition,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Finding>> ListForEngagementAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<FindingTransition>> ListTransitionsAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Finding lifecycle service. Verification reads evidence through the integrity-checked
+/// reader, requires an exact quote match, requires human severity review, and appends
+/// transitions/audit records instead of rewriting the original claim.
+/// </summary>
+public sealed class FindingService
+{
+    private readonly IFindingRepository _repository;
+    private readonly IEvidenceReader _evidence;
+    private readonly AuditService _audit;
+    private readonly IClock _clock;
+
+    public FindingService(
+        IFindingRepository repository,
+        IEvidenceReader evidence,
+        AuditService audit,
+        IClock clock)
+    {
+        _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
+        _audit = audit ?? throw new ArgumentNullException(nameof(audit));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    }
+
+    public async Task<Finding> CreateAsync(
+        FindingDraft draft,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(actor);
+
+        var now = _clock.UtcNow;
+        var finding = Finding.Create(
+            Guid.NewGuid(),
+            draft.TenantId,
+            draft.EngagementId,
+            draft.Title,
+            draft.Summary,
+            draft.CvssV4Vector,
+            draft.CvssScore,
+            draft.CweId,
+            draft.AffectedHost,
+            draft.AffectedPort,
+            draft.SourceKind,
+            draft.SourceReference,
+            actor.Id,
+            now);
+
+        await _repository.AddAsync(finding, cancellationToken).ConfigureAwait(false);
+        await _repository.AddTransitionAsync(
+            finding.Transition(
+                FindingTransitionKind.Created,
+                FindingStatus.Proposed,
+                actor.Id,
+                now,
+                reason: "Finding proposed.",
+                detail: finding.SourceKind.ToString()),
+            cancellationToken).ConfigureAwait(false);
+        await AuditAsync(
+            finding,
+            actor,
+            "finding.created",
+            $"Finding '{finding.Title}' created with source {finding.SourceKind}.",
+            correlationId,
+            AuditOutcome.Recorded,
+            cancellationToken).ConfigureAwait(false);
+        return finding;
+    }
+
+    public async Task<Finding> ReviewSeverityAsync(
+        string tenantId,
+        Guid findingId,
+        string cvssV4Vector,
+        decimal cvssScore,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+
+        var finding = await LoadAsync(tenantId, findingId, cancellationToken).ConfigureAwait(false);
+        var expectedRevision = finding.Revision;
+        var now = _clock.UtcNow;
+        finding.ReviewSeverity(cvssV4Vector, cvssScore, actor.Id, now);
+        await _repository.SaveAsync(finding, expectedRevision, cancellationToken).ConfigureAwait(false);
+        await _repository.AddTransitionAsync(
+            finding.Transition(
+                FindingTransitionKind.SeverityReviewed,
+                FindingStatus.Proposed,
+                actor.Id,
+                now,
+                reason: "Human severity review recorded.",
+                detail: $"CVSS v4 score {cvssScore}."),
+            cancellationToken).ConfigureAwait(false);
+        await AuditAsync(
+            finding,
+            actor,
+            "finding.severity.reviewed",
+            $"Finding severity reviewed as CVSS v4 {cvssScore}.",
+            correlationId,
+            AuditOutcome.Allowed,
+            cancellationToken).ConfigureAwait(false);
+        return finding;
+    }
+
+    public async Task<Finding> VerifyAsync(
+        string tenantId,
+        Guid findingId,
+        Guid evidenceId,
+        EvidenceDirection direction,
+        string quote,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(quote);
+
+        var finding = await LoadAsync(tenantId, findingId, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var content = await _evidence
+                .ReadAsync(
+                    tenantId,
+                    finding.EngagementId,
+                    evidenceId,
+                    direction,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!content.Content.Contains(quote, StringComparison.Ordinal))
+            {
+                throw new FindingVerificationException(
+                    "The exact quote was not found in the integrity-checked evidence content.");
+            }
+
+            var expectedRevision = finding.Revision;
+            var now = _clock.UtcNow;
+            finding.Verify(
+                new FindingEvidenceProof(
+                    evidenceId,
+                    direction,
+                    content.Sha256,
+                    quote,
+                    now),
+                actor.Id,
+                now);
+
+            await _repository.SaveAsync(finding, expectedRevision, cancellationToken)
+                .ConfigureAwait(false);
+            await _repository.AddTransitionAsync(
+                finding.Transition(
+                    FindingTransitionKind.Verified,
+                    FindingStatus.Proposed,
+                    actor.Id,
+                    now,
+                    reason: "Exact quote matched stored evidence.",
+                    evidenceReference: $"evidence:{evidenceId:D}",
+                    detail: $"contentSha256={content.Sha256}; quoteSha256={Hash(quote)}"),
+                cancellationToken).ConfigureAwait(false);
+            await AuditAsync(
+                finding,
+                actor,
+                "finding.verified",
+                $"Finding verified against evidence {evidenceId:D} ({direction}); "
+                + $"contentSha256={content.Sha256}; quoteSha256={Hash(quote)}.",
+                correlationId,
+                AuditOutcome.Allowed,
+                cancellationToken).ConfigureAwait(false);
+            return finding;
+        }
+        catch (Exception exception) when (
+            exception is FindingVerificationException or EvidenceReadException)
+        {
+            await AuditAsync(
+                finding,
+                actor,
+                "finding.verification.denied",
+                $"Finding verification failed: {exception.Message}",
+                correlationId,
+                AuditOutcome.Denied,
+                cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public Task<Finding?> GetAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default) =>
+        _repository.FindAsync(tenantId, findingId, cancellationToken);
+
+    public Task<IReadOnlyList<Finding>> ListForEngagementAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        _repository.ListForEngagementAsync(tenantId, engagementId, cancellationToken);
+
+    public Task<IReadOnlyList<FindingTransition>> ListTransitionsAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default) =>
+        _repository.ListTransitionsAsync(tenantId, findingId, cancellationToken);
+
+    private async Task<Finding> LoadAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken) =>
+        await _repository.FindAsync(tenantId, findingId, cancellationToken).ConfigureAwait(false)
+        ?? throw new FindingVerificationException("Finding does not exist.");
+
+    private Task<AuditEntry> AuditAsync(
+        Finding finding,
+        ActorContext actor,
+        string action,
+        string reason,
+        string correlationId,
+        AuditOutcome outcome,
+        CancellationToken cancellationToken) =>
+        _audit.AppendAsync(
+            new AuditEntryDraft
+            {
+                TenantId = finding.TenantId,
+                EngagementId = finding.EngagementId.ToString("D"),
+                ActorId = actor.Id,
+                ActorCategory = actor.Category,
+                Action = action,
+                OccurredAtUtc = _clock.UtcNow,
+                CorrelationId = correlationId,
+                Outcome = outcome,
+                Reason = reason
+            },
+            cancellationToken);
+
+    private static string Hash(string value) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+}
