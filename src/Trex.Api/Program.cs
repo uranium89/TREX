@@ -1,10 +1,12 @@
 using System.Text.Json.Serialization;
 
+using Trex.Api.Export;
 using Trex.Api.Governance;
 using Trex.Api.Identity;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
+using Trex.Infrastructure.Findings;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Identity;
@@ -26,6 +28,9 @@ builder.Services.AddTrexLlm(builder.Configuration);
 builder.Services.AddTrexBudgets();
 builder.Services.AddTrexGraph();
 builder.Services.AddTrexTools();
+builder.Services.AddScoped<Trex.Application.Findings.IFindingRepository,
+    Trex.Infrastructure.Findings.EfFindingRepository>();
+builder.Services.AddScoped<Trex.Application.Export.FindingExportService>();
 builder.Services.AddTrexIdentity();
 var oidcAuthority = builder.Configuration["Oidc:Authority"];
 if (string.IsNullOrWhiteSpace(oidcAuthority))
@@ -91,6 +96,7 @@ app.MapGet("/", () => Results.Ok(new
 app.MapHealthChecks("/health");
 app.MapGovernanceEndpoints();
 app.MapIdentityEndpoints();
+app.MapExportEndpoints();
 
 app.Run();
 

@@ -58,6 +58,33 @@ public sealed class IdentityApiTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Export_and_openapi_endpoints_enforce_authentication_and_capability()
+    {
+        var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        await admin.PostAsJsonAsync("/auth/oidc/exchange", new { idToken = "admin-token" });
+
+        var openapi = await admin.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, openapi.StatusCode);
+
+        var engagementId = Guid.NewGuid();
+        var json = await admin.GetAsync($"/api/export/findings/{engagementId}?format=json");
+        Assert.Equal(HttpStatusCode.OK, json.StatusCode);
+        var sarif = await admin.GetAsync($"/api/export/findings/{engagementId}?format=sarif");
+        Assert.Equal(HttpStatusCode.OK, sarif.StatusCode);
+
+        var anonymous = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync($"/api/export/findings/{engagementId}")).StatusCode);
+
+        var op = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        await op.PostAsJsonAsync("/auth/oidc/exchange", new { idToken = "operator-token" });
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await op.GetAsync($"/api/export/findings/{engagementId}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Logout_revokes_the_session()
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
