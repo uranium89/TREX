@@ -7,6 +7,7 @@ using Trex.Infrastructure.Evidence;
 using Trex.Infrastructure.Findings;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
+using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Tools;
 
@@ -81,6 +82,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
     public DbSet<BrowserCaptureSessionRecord> BrowserCaptureSessions =>
         Set<BrowserCaptureSessionRecord>();
 
+    public DbSet<AuthSessionRecord> AuthSessions => Set<AuthSessionRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -94,6 +97,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureRateLimits(modelBuilder);
         ConfigureEvidence(modelBuilder);
         ConfigureFindings(modelBuilder);
+        ConfigureAuthSessions(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -857,5 +861,23 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         session.Property(item => item.Revision).HasColumnName("revision").IsConcurrencyToken();
         session.HasIndex(item => new { item.TenantId, item.EngagementId, item.State })
             .HasDatabaseName("ix_browser_capture_sessions_tenant_engagement_state");
+    }
+
+    private static void ConfigureAuthSessions(ModelBuilder modelBuilder)
+    {
+        var auth = modelBuilder.Entity<AuthSessionRecord>();
+        auth.ToTable("auth_sessions");
+        auth.HasKey(item => item.SessionHash);
+        auth.Property(item => item.SessionHash).HasColumnName("session_hash").HasMaxLength(64);
+        auth.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        auth.Property(item => item.Subject).HasColumnName("subject").HasMaxLength(255);
+        auth.Property(item => item.RolesJson).HasColumnName("roles_json").HasColumnType("text");
+        auth.Property(item => item.DisplayName).HasColumnName("display_name").HasMaxLength(255);
+        auth.Property(item => item.IssuedAtUtc).HasColumnName("issued_at_utc");
+        auth.Property(item => item.ExpiresAtUtc).HasColumnName("expires_at_utc");
+        auth.Property(item => item.RevokedAtUtc).HasColumnName("revoked_at_utc");
+        auth.Property(item => item.LastSeenAtUtc).HasColumnName("last_seen_at_utc");
+        auth.HasIndex(item => new { item.TenantId, item.ExpiresAtUtc })
+            .HasDatabaseName("ix_auth_sessions_tenant_expiry");
     }
 }

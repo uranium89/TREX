@@ -1,11 +1,13 @@
 using System.Text.Json.Serialization;
 
 using Trex.Api.Governance;
+using Trex.Api.Identity;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
+using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Observability;
 using Trex.Infrastructure.Persistence;
@@ -24,6 +26,24 @@ builder.Services.AddTrexLlm(builder.Configuration);
 builder.Services.AddTrexBudgets();
 builder.Services.AddTrexGraph();
 builder.Services.AddTrexTools();
+builder.Services.AddTrexIdentity();
+var oidcAuthority = builder.Configuration["Oidc:Authority"];
+if (string.IsNullOrWhiteSpace(oidcAuthority))
+{
+    builder.Services.AddSingleton<Trex.Application.Identity.IOidcTokenValidator,
+        UnavailableOidcTokenValidator>();
+}
+else
+{
+    builder.Services.AddSingleton<Trex.Application.Identity.IOidcTokenValidator>(
+        new Trex.Application.Identity.OidcTokenValidator(new Trex.Application.Identity.OidcOptions
+        {
+            Authority = oidcAuthority,
+            Audience = builder.Configuration["Oidc:Audience"] ?? "trex-api",
+            Issuer = builder.Configuration["Oidc:Issuer"],
+            RequireHttpsMetadata = builder.Configuration.GetValue("Oidc:RequireHttpsMetadata", true)
+        }));
+}
 builder.Services.AddTrexAgentRuntime();
 builder.Services.AddTrexTraces();
 builder.Services.AddHealthChecks();
@@ -39,6 +59,7 @@ var app = builder.Build();
 await app.Services.MigrateTrexDatabaseAsync();
 
 app.UseExceptionHandler();
+app.UseMiddleware<IdentitySessionMiddleware>();
 
 app.MapGet("/", () => Results.Ok(new
 {
@@ -48,6 +69,7 @@ app.MapGet("/", () => Results.Ok(new
 
 app.MapHealthChecks("/health");
 app.MapGovernanceEndpoints();
+app.MapIdentityEndpoints();
 
 app.Run();
 

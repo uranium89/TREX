@@ -1,0 +1,21 @@
+using Microsoft.Extensions.DependencyInjection;
+
+using Trex.Application.Identity;
+
+namespace Trex.Infrastructure.Identity;
+
+public static class IdentityServiceCollectionExtensions
+{
+    public static IServiceCollection AddTrexIdentity(
+        this IServiceCollection services,
+        SessionOptions? sessionOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IAuthSessionStore, EfAuthSessionStore>();
+        services.AddSingleton((sessionOptions ?? new SessionOptions()).Validate());
+        services.AddScoped<SessionService>();
+        services.AddSingleton<IAuthorizationService, RbacAuthorizationService>();
+        return services;
+    }
+}
