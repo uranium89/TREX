@@ -27,6 +27,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trex.Infrastructure.Tests",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trex.Observability.Tests", "tests\Trex.Observability.Tests\Trex.Observability.Tests.csproj", "{039BD826-6CCF-4BD3-AA2E-2FBC68EDE669}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trex.Governance.Tests", "tests\Trex.Governance.Tests\Trex.Governance.Tests.csproj", "{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -157,6 +159,18 @@ Global
 		{039BD826-6CCF-4BD3-AA2E-2FBC68EDE669}.Release|x64.Build.0 = Release|Any CPU
 		{039BD826-6CCF-4BD3-AA2E-2FBC68EDE669}.Release|x86.ActiveCfg = Release|Any CPU
 		{039BD826-6CCF-4BD3-AA2E-2FBC68EDE669}.Release|x86.Build.0 = Release|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Debug|x64.Build.0 = Debug|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Debug|x86.Build.0 = Debug|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Release|x64.ActiveCfg = Release|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Release|x64.Build.0 = Release|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Release|x86.ActiveCfg = Release|Any CPU
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -172,5 +186,6 @@ Global
 		{E4B3B1C7-4A70-4FFE-9A8E-42DB74244E53} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{687D9398-4AA2-4A6B-BE79-DA1C967B6755} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{039BD826-6CCF-4BD3-AA2E-2FBC68EDE669} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{D2BCD975-2CAD-43ED-A1DF-70EFFA2F6F22} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
