@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using Trex.Application.Identity;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
@@ -98,6 +99,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureEvidence(modelBuilder);
         ConfigureFindings(modelBuilder);
         ConfigureAuthSessions(modelBuilder);
+        ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -879,5 +881,42 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         auth.Property(item => item.LastSeenAtUtc).HasColumnName("last_seen_at_utc");
         auth.HasIndex(item => new { item.TenantId, item.ExpiresAtUtc })
             .HasDatabaseName("ix_auth_sessions_tenant_expiry");
+    }
+
+    private static void ApplyTenantFilters(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var tenantProperty = entityType.ClrType.GetProperty("TenantId");
+            if (tenantProperty?.PropertyType != typeof(string))
+            {
+                continue;
+            }
+
+            var parameter = System.Linq.Expressions.Expression.Parameter(entityType.ClrType, "entity");
+            var tenantValue = System.Linq.Expressions.Expression.Call(
+                typeof(EF),
+                nameof(EF.Property),
+                [typeof(string)],
+                parameter,
+                System.Linq.Expressions.Expression.Constant("TenantId"));
+            var current = System.Linq.Expressions.Expression.Property(
+                null,
+                typeof(TenantFilterState),
+                nameof(TenantFilterState.TenantId));
+            var unset = System.Linq.Expressions.Expression.Equal(
+                current,
+                System.Linq.Expressions.Expression.Constant(null, typeof(string)));
+            var matches = System.Linq.Expressions.Expression.Equal(tenantValue, current);
+            var body = System.Linq.Expressions.Expression.OrElse(unset, matches);
+            modelBuilder.Entity(entityType.ClrType).HasQueryFilter(
+                System.Linq.Expressions.Expression.Lambda(body, parameter));
+        }
+
+        // Global kill-switch state is intentionally visible to every tenant.
+        modelBuilder.Entity<StopStateRecord>().HasQueryFilter(
+            state => TenantFilterState.TenantId == null
+                || state.TenantId == TenantFilterState.TenantId
+                || state.TenantId == Trex.Domain.Governance.StopState.GlobalTenantId);
     }
 }

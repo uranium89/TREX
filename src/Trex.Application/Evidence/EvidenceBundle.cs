@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Trex.Application.Findings;
+using Trex.Application.Identity;
 using Trex.Application.Time;
 using Trex.Domain.Evidence;
 using Trex.Domain.Findings;
@@ -107,19 +108,22 @@ public sealed class EvidenceBundleService
     private readonly IFindingRepository _findings;
     private readonly IEvidenceBundleSigner _signer;
     private readonly IClock _clock;
+    private readonly ITenantContext? _tenant;
 
     public EvidenceBundleService(
         IEvidenceRepository evidence,
         IEvidenceReader reader,
         IFindingRepository findings,
         IEvidenceBundleSigner signer,
-        IClock clock)
+        IClock clock,
+        ITenantContext? tenant = null)
     {
         _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
         _signer = signer ?? throw new ArgumentNullException(nameof(signer));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _tenant = tenant;
     }
 
     public async Task<EvidenceBundleResult> ExportAsync(
@@ -128,6 +132,7 @@ public sealed class EvidenceBundleService
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        TenantGuard.Ensure(_tenant, tenantId);
 
         var findings = await _findings
             .ListForEngagementAsync(tenantId, engagementId, cancellationToken)

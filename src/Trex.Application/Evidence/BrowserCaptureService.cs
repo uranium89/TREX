@@ -3,6 +3,7 @@ using System.Text;
 
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
+using Trex.Application.Identity;
 using Trex.Application.Sandbox;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
@@ -90,6 +91,7 @@ public sealed class BrowserCaptureService
     private readonly AuditService _audit;
     private readonly IClock _clock;
     private readonly BrowserCaptureOptions _options;
+    private readonly ITenantContext? _tenant;
 
     public BrowserCaptureService(
         IBrowserCaptureSessionStore sessions,
@@ -97,7 +99,8 @@ public sealed class BrowserCaptureService
         EvidenceCaptureService evidence,
         AuditService audit,
         IClock clock,
-        BrowserCaptureOptions? options = null)
+        BrowserCaptureOptions? options = null,
+        ITenantContext? tenant = null)
     {
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _egress = egress ?? throw new ArgumentNullException(nameof(egress));
@@ -105,6 +108,7 @@ public sealed class BrowserCaptureService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _options = (options ?? new BrowserCaptureOptions()).Validate();
+        _tenant = tenant;
     }
 
     public async Task<BrowserCaptureSession> StartAsync(
@@ -117,6 +121,7 @@ public sealed class BrowserCaptureService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        TenantGuard.Ensure(_tenant, tenantId);
 
         await EnsureAuthorizedAsync(
             tenantId,
@@ -169,6 +174,7 @@ public sealed class BrowserCaptureService
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        TenantGuard.Ensure(_tenant, tenantId);
 
         var session = await LoadAsync(tenantId, sessionId, cancellationToken).ConfigureAwait(false);
         if (!session.IsActive)

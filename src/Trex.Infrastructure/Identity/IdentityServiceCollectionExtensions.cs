@@ -13,6 +13,7 @@ public static class IdentityServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<IAuthSessionStore, EfAuthSessionStore>();
+        services.AddScoped<ITenantContext, TenantContext>();
         services.AddSingleton((sessionOptions ?? new SessionOptions()).Validate());
         services.AddScoped<SessionService>();
         services.AddSingleton<IAuthorizationService, RbacAuthorizationService>();

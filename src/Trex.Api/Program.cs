@@ -60,6 +60,27 @@ await app.Services.MigrateTrexDatabaseAsync();
 
 app.UseExceptionHandler();
 app.UseMiddleware<IdentitySessionMiddleware>();
+app.Use(async (context, next) =>
+{
+    var tenant = context.RequestServices.GetRequiredService<Trex.Application.Identity.ITenantContext>();
+    if (context.Items[IdentityEndpoints.UserItemKey] is Trex.Application.Identity.AuthenticatedUser user)
+    {
+        tenant.SetTenant(user.TenantId);
+    }
+    else if (Trex.Api.Governance.ApiCaller.TryRead(context) is { } caller)
+    {
+        tenant.SetTenant(caller.TenantId);
+    }
+
+    try
+    {
+        await next(context);
+    }
+    finally
+    {
+        tenant.Clear();
+    }
+});
 
 app.MapGet("/", () => Results.Ok(new
 {

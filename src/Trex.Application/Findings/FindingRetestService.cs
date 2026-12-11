@@ -3,6 +3,7 @@ using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Evidence;
 using Trex.Application.Governance;
+using Trex.Application.Identity;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 using Trex.Domain.Evidence;
@@ -37,6 +38,7 @@ public sealed class FindingRetestService
     private readonly ActionPolicyEvaluator _policy;
     private readonly AuditService _audit;
     private readonly IClock _clock;
+    private readonly ITenantContext? _tenant;
 
     public FindingRetestService(
         IFindingRepository repository,
@@ -44,7 +46,8 @@ public sealed class FindingRetestService
         IRoeRepository roeRepository,
         ActionPolicyEvaluator policy,
         AuditService audit,
-        IClock clock)
+        IClock clock,
+        ITenantContext? tenant = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
@@ -52,6 +55,7 @@ public sealed class FindingRetestService
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _tenant = tenant;
     }
 
     public async Task<FindingRetest> RetestAsync(
@@ -65,6 +69,7 @@ public sealed class FindingRetestService
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
         cancellationToken.ThrowIfCancellationRequested();
+        TenantGuard.Ensure(_tenant, tenantId);
 
         var finding = await _repository.FindAsync(tenantId, findingId, cancellationToken)
             .ConfigureAwait(false)
