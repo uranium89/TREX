@@ -8,6 +8,12 @@ namespace Trex.Infrastructure.Tests;
 [Collection(PostgresTestGroup.Name)]
 public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
 {
+    private static readonly string[] ExpectedMigrations =
+    [
+        "20261211090639_InitialCreate",
+        "20261211094820_AddAuditLog"
+    ];
+
     [Fact]
     public async Task Migration_creates_system_settings_schema_and_history()
     {
@@ -18,7 +24,7 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         await migrator.MigrateAsync();
 
         var applied = await dbContext.Database.GetAppliedMigrationsAsync();
-        Assert.Single(applied);
+        Assert.Equal(ExpectedMigrations, applied.Order(StringComparer.Ordinal).ToArray());
 
         var columns = await dbContext.Database
             .SqlQueryRaw<string>(
@@ -46,7 +52,7 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         await using var verificationContext = PostgresFixture.CreateDbContext(connectionString);
         var applied = await verificationContext.Database.GetAppliedMigrationsAsync();
 
-        Assert.Single(applied);
+        Assert.Equal(ExpectedMigrations, applied.Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
