@@ -124,6 +124,19 @@ public sealed class DockerSandboxRunnerTests
     }
 
     [Fact]
+    public async Task Engagement_network_has_no_direct_egress_route()
+    {
+        await PrepareAsync();
+        await using var handle = await new DockerSandboxRunner().CreateAsync(NewSpec());
+
+        var inspect = await DockerAsync(
+            "network", "inspect", handle.NetworkName, "--format", "{{.Internal}}");
+
+        Assert.Equal(0, inspect.ExitCode);
+        Assert.Equal("true", inspect.StandardOutput.Trim());
+    }
+
+    [Fact]
     public async Task Execute_after_stop_is_explicitly_rejected()
     {
         await PrepareAsync();
