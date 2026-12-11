@@ -1,8 +1,13 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Testcontainers.PostgreSql;
+
+using Trex.Application.Identity;
 
 namespace Trex.Api.Tests;
 
@@ -42,6 +47,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["ConnectionStrings:Trex"] = _container.GetConnectionString(),
                 ["Database:AutoMigrate"] = "true"
             });
+        });
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IOidcTokenValidator>();
+            services.AddSingleton<IOidcTokenValidator, StubOidcTokenValidator>();
         });
     }
 }
