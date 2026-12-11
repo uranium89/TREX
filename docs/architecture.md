@@ -47,5 +47,8 @@ assessment behavior exists in this foundation milestone.
 
 ## Decisions
 
-Architecture decisions are recorded in [`docs/adr`](adr/). Material changes to persistence,
+Architecture decisions are recorded in [docs/adr](docs/adr/). Material changes to persistence,
 model access, isolation, or authorization require an ADR before implementation.
+
+Persistence details, migration commands, and the tenant-isolation caveat are documented in
+[docs/database.md](../database.md).

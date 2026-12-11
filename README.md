@@ -42,10 +42,16 @@ See [docs/ci.md](docs/ci.md) for required checks and local equivalents.
 
 ## Run the API
 
+The API requires a PostgreSQL connection string (see [docs/database.md](docs/database.md)):
+
 ```sh
+export ConnectionStrings__Trex='Host=localhost;Port=5432;Database=trex;Username=trex;Password=<local-only>'
 dotnet run --project src/Trex.Api
 curl http://localhost:5202/health
 ```
+
+Startup applies pending migrations once through a PostgreSQL advisory lock. See
+[docs/database.md](docs/database.md) for local setup and migration commands.
 
 ## Safety invariants
 

@@ -1,8 +1,13 @@
+using Trex.Infrastructure.Persistence;
+
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddTrexPersistence(builder.Configuration);
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+await app.Services.MigrateTrexDatabaseAsync();
 
 app.MapGet("/", () => Results.Ok(new
 {

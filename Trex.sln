@@ -23,6 +23,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trex.Architecture.Tests", "tests\Trex.Architecture.Tests\Trex.Architecture.Tests.csproj", "{E4B3B1C7-4A70-4FFE-9A8E-42DB74244E53}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trex.Infrastructure.Tests", "tests\Trex.Infrastructure.Tests\Trex.Infrastructure.Tests.csproj", "{687D9398-4AA2-4A6B-BE79-DA1C967B6755}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -129,6 +131,18 @@ Global
 		{E4B3B1C7-4A70-4FFE-9A8E-42DB74244E53}.Release|x64.Build.0 = Release|Any CPU
 		{E4B3B1C7-4A70-4FFE-9A8E-42DB74244E53}.Release|x86.ActiveCfg = Release|Any CPU
 		{E4B3B1C7-4A70-4FFE-9A8E-42DB74244E53}.Release|x86.Build.0 = Release|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Debug|x64.Build.0 = Debug|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Debug|x86.Build.0 = Debug|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Release|Any CPU.Build.0 = Release|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Release|x64.ActiveCfg = Release|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Release|x64.Build.0 = Release|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Release|x86.ActiveCfg = Release|Any CPU
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -142,5 +156,6 @@ Global
 		{C8A93B6F-A32B-4B98-9497-2A78EB56EF5C} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{40B54491-7CA0-4B6D-940C-6AF766B2F087} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{E4B3B1C7-4A70-4FFE-9A8E-42DB74244E53} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{687D9398-4AA2-4A6B-BE79-DA1C967B6755} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
