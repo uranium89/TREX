@@ -252,6 +252,11 @@ public sealed class RulesOfEngagement : IEngagementAuthorization
         ValidateRequired(correlationId, nameof(correlationId), MaxCorrelationIdLength);
         _ = actorCategory;
 
+        if (string.Equals(actorId.Trim(), CreatedBy, StringComparison.Ordinal))
+        {
+            throw new SelfApprovalException(actorId.Trim());
+        }
+
         var approvedAt = approvedAtUtc.ToUniversalTime();
         if (approvedAt >= ValidUntilUtc)
         {

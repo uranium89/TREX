@@ -112,6 +112,17 @@ public sealed class RoeService
             .FindCurrentApprovedAsync(tenantId, engagementId, cancellationToken)
             .ConfigureAwait(false);
 
+        // Validate and persist the new approval before retiring the old one. A self-approval
+        // attempt or a failed save must not leave the engagement without a current approval.
+        var expectedRevision = roe.Revision;
+        roe.Approve(actor.Id, actor.Category, _clock.UtcNow, correlationId);
+
+        await _audit.AppendAsync(
+            Audit(roe, actor, correlationId, _clock.UtcNow, "roe.approved", $"RoE v{roe.Version} approved."),
+            cancellationToken).ConfigureAwait(false);
+
+        await _roeRepository.SaveAsync(roe, expectedRevision, cancellationToken).ConfigureAwait(false);
+
         if (current is not null && current.Id != roe.Id)
         {
             var previousRevision = current.Revision;
@@ -130,14 +141,6 @@ public sealed class RoeService
                 .ConfigureAwait(false);
         }
 
-        var expectedRevision = roe.Revision;
-        roe.Approve(actor.Id, actor.Category, _clock.UtcNow, correlationId);
-
-        await _audit.AppendAsync(
-            Audit(roe, actor, correlationId, _clock.UtcNow, "roe.approved", $"RoE v{roe.Version} approved."),
-            cancellationToken).ConfigureAwait(false);
-
-        await _roeRepository.SaveAsync(roe, expectedRevision, cancellationToken).ConfigureAwait(false);
         return roe;
     }
 

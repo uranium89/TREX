@@ -1,0 +1,121 @@
+@page "/templates"
+@rendermode InteractiveServer
+@using Trex.Web.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@using Trex.Application.Governance.Contracts
+
+<PageTitle>Engagement templates</PageTitle>
+
+<h1>Engagement templates</h1>
+<p class="lede">
+    Templates store configuration only. Starting from one creates a Draft engagement that
+    still needs a newly authored and approved Rules of Engagement.
+</p>
+
+@if (loading)
+{
+    <p role="status" aria-live="polite">Loading templates…</p>
+}
+else if (error is not null)
+{
+    <div class="alert error" role="alert">
+        <p>@error</p>
+        <button type="button" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+else if (templates.Count == 0)
+{
+    <div class="alert info">
+        <p>No templates are configured for this tenant.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <caption>Non-authorizing templates</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Budget</th>
+                    <th scope="col">Rate limits</th>
+                    <th scope="col">Tool profiles</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var template in templates)
+                {
+                    <tr @key="template.Id">
+                        <td>@template.Name</td>
+                        <td>v@template.Version</td>
+                        <td>
+                            @if (template.BudgetMaxActions is null)
+                            {
+                                <span class="muted">Not set</span>
+                            }
+                            else
+                            {
+                                <span>@template.BudgetMaxActions actions / @template.BudgetMaxTokens tokens / @template.BudgetMaxDurationSeconds s</span>
+                            }
+                        </td>
+                        <td>
+                            @if (template.RateLimits.Count == 0)
+                            {
+                                <span class="muted">None</span>
+                            }
+                            else
+                            {
+                                <ul class="list-plain">
+                                    @foreach (var limit in template.RateLimits)
+                                    {
+                                        <li>@limit.Name: @limit.MaxActions / @limit.Window</li>
+                                    }
+                                </ul>
+                            }
+                        </td>
+                        <td>
+                            @if (template.ToolProfiles.Count == 0)
+                            {
+                                <span class="muted">None</span>
+                            }
+                            else
+                            {
+                                <span>@string.Join(", ", template.ToolProfiles)</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<TemplateListItem> templates = [];
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            templates = await Api.ListTemplatesAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

@@ -1,7 +1,15 @@
 ﻿@page "/"
+@inject NavigationManager Navigation
 
-<PageTitle>TREX foundation</PageTitle>
+<PageTitle>TREX governance</PageTitle>
 
-<h1>TREX</h1>
+<h1>TREX governance</h1>
 
-<p>Foundation milestone: build, test, persistence, and observability baselines only.</p>
+<p>Redirecting to the engagement workspace…</p>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo("/engagements");
+    }
+}

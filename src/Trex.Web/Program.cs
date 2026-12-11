@@ -1,10 +1,19 @@
 using Trex.Web.Components;
+using Trex.Web.Governance;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddHttpClient<GovernanceApiClient>(client =>
+{
+    var baseAddress = builder.Configuration.GetValue("TrexApi:BaseAddress", "http://localhost:5202/")
+        ?? "http://localhost:5202/";
+    client.BaseAddress = new Uri(baseAddress, UriKind.Absolute);
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
 
 var app = builder.Build();
 

@@ -108,6 +108,24 @@ public sealed class RoeServiceTests
     }
 
     [Fact]
+    public async Task Self_approval_of_an_amendment_does_not_retire_the_current_approval()
+    {
+        var (service, engagements, _, _) = CreateService();
+        var engagement = await engagements.AddAsync(EngagementState.Draft);
+        await service.CreateDraftAsync("tenant-a", engagement.Id, Content(), Actor, "c1");
+        await service.ApproveAsync("tenant-a", engagement.Id, 1, Reviewer, "c2");
+        await service.CreateDraftAsync(
+            "tenant-a", engagement.Id, Content(allow: "new.lab.example"), Actor, "c3");
+
+        await Assert.ThrowsAsync<SelfApprovalException>(
+            () => service.ApproveAsync("tenant-a", engagement.Id, 2, Actor, "c4"));
+
+        var current = await service.FindCurrentApprovedAsync("tenant-a", engagement.Id);
+        Assert.Equal(1, current!.Version);
+        Assert.Equal(RoeStatus.Approved, current.Status);
+    }
+
+    [Fact]
     public async Task Terminal_engagements_cannot_receive_new_authorization()
     {
         var (service, engagements, _, _) = CreateService();

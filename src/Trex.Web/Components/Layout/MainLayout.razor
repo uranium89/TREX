@@ -1,6 +1,24 @@
 ﻿@inherits LayoutComponentBase
+@inject Trex.Web.Governance.GovernanceApiClient Api
 
-@Body
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="/engagements">TREX</a>
+        <nav aria-label="Primary">
+            <a href="/engagements">Engagements</a>
+            <a href="/templates">Templates</a>
+        </nav>
+        <p class="dev-identity">
+            Development identity: <strong>@Api.ActorId</strong> · tenant <strong>@Api.TenantId</strong>
+        </p>
+    </header>
+
+    <main id="main" tabindex="-1">
+        @Body
+    </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.

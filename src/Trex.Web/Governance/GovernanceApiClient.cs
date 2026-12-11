@@ -1,0 +1,251 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using Trex.Application.Governance.Contracts;
+
+namespace Trex.Web.Governance;
+
+/// <summary>
+/// Typed client for the governance API. Identity is supplied by the server-side host
+/// configuration until OIDC (#37) lands; no sensitive values are written to browser storage.
+/// </summary>
+public sealed class GovernanceApiClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly HttpClient _http;
+
+    public GovernanceApiClient(HttpClient http, IConfiguration configuration)
+    {
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        TenantId = configuration.GetValue("Trex:TenantId", "default") ?? "default";
+        ActorId = configuration.GetValue("Trex:WebActorId", "web-operator") ?? "web-operator";
+        _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Tenant-Id", TenantId);
+        _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Actor-Id", ActorId);
+    }
+
+    public string TenantId { get; }
+
+    public string ActorId { get; }
+
+    public async Task<IReadOnlyList<EngagementListItem>> ListEngagementsAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<EngagementListItem>>("/api/governance/engagements", cancellationToken)
+            .ConfigureAwait(false);
+
+    public Task<EngagementDetailView?> GetEngagementAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<EngagementDetailView?>($"/api/governance/engagements/{id}", cancellationToken);
+
+    public Task<EngagementListItem> CreateEngagementAsync(
+        CreateEngagementRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementListItem>(
+            HttpMethod.Post, "/api/governance/engagements", request, cancellationToken);
+
+    public Task<EngagementListItem> TransitionAsync(
+        Guid id,
+        string action,
+        TransitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementListItem>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{id}/{action}",
+            request,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<RoeSummary>> ListRoeAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<RoeSummary>>(
+            $"/api/governance/engagements/{id}/roe", cancellationToken).ConfigureAwait(false);
+
+    public Task<RoeSummary> CreateRoeAsync(
+        Guid id,
+        CreateRoeRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<RoeSummary>(
+            HttpMethod.Post, $"/api/governance/engagements/{id}/roe", request, cancellationToken);
+
+    public Task<RoeSummary> ApproveRoeAsync(
+        Guid id,
+        int version,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<RoeSummary>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{id}/roe/{version}/approve",
+            new { },
+            cancellationToken);
+
+    public Task<ActionPolicySummary?> GetPolicyAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<ActionPolicySummary?>(
+            $"/api/governance/engagements/{id}/policy", cancellationToken);
+
+    public Task<ActionPolicySummary> ConfigurePolicyAsync(
+        Guid id,
+        ConfigureActionPolicyRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ActionPolicySummary>(
+            HttpMethod.Put, $"/api/governance/engagements/{id}/policy", request, cancellationToken);
+
+    public async Task<IReadOnlyList<ApprovalSummary>> ListApprovalsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<ApprovalSummary>>(
+            $"/api/governance/engagements/{id}/approvals", cancellationToken).ConfigureAwait(false);
+
+    public Task<ApprovalSummary> CreateApprovalAsync(
+        Guid id,
+        CreateApprovalRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ApprovalSummary>(
+            HttpMethod.Post, $"/api/governance/engagements/{id}/approvals", request, cancellationToken);
+
+    public Task<ApprovalSummary> ApproveApprovalAsync(
+        Guid approvalId,
+        DecisionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ApprovalSummary>(
+            HttpMethod.Post,
+            $"/api/governance/approvals/{approvalId}/approve",
+            request,
+            cancellationToken);
+
+    public Task<ApprovalSummary> DenyApprovalAsync(
+        Guid approvalId,
+        DecisionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ApprovalSummary>(
+            HttpMethod.Post,
+            $"/api/governance/approvals/{approvalId}/deny",
+            request,
+            cancellationToken);
+
+    public Task<StopSummary> StopEngagementAsync(
+        Guid id,
+        StopRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StopSummary>(
+            HttpMethod.Post, $"/api/governance/engagements/{id}/stop", request, cancellationToken);
+
+    public Task<StopSummary> ClearEngagementStopAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StopSummary>(
+            HttpMethod.Post, $"/api/governance/engagements/{id}/clear-stop", new { }, cancellationToken);
+
+    public Task<StopSummary> StopGlobalAsync(
+        StopRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StopSummary>(
+            HttpMethod.Post, "/api/governance/stop/global", request, cancellationToken);
+
+    public Task<StopSummary> ClearGlobalStopAsync(
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StopSummary>(
+            HttpMethod.Post, "/api/governance/clear-global-stop", new { }, cancellationToken);
+
+    public async Task<IReadOnlyList<AuditEntryView>> ListAuditAsync(
+        Guid id,
+        int limit = 50,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<AuditEntryView>>(
+            $"/api/governance/engagements/{id}/audit?limit={limit}", cancellationToken).ConfigureAwait(false);
+
+    public Task<ScopeDecisionView> EvaluateScopeAsync(
+        Guid id,
+        ScopeEvaluationRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ScopeDecisionView>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{id}/scope/evaluate",
+            request,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<TemplateListItem>> ListTemplatesAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<TemplateListItem>>(
+            "/api/governance/templates", cancellationToken).ConfigureAwait(false);
+
+    private async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        using var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false);
+        return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<T> SendAsync<T>(
+        HttpMethod method,
+        string path,
+        object body,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, path)
+        {
+            Content = JsonContent.Create(body, options: JsonOptions)
+        };
+        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return await ReadAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        var value = await response.Content
+            .ReadFromJsonAsync<T>(JsonOptions, cancellationToken)
+            .ConfigureAwait(false);
+
+        return value ?? throw new GovernanceApiException(
+            response.StatusCode,
+            "The API returned an empty response.");
+    }
+
+    private static async Task<string> ReadProblemDetailAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var problem = await response.Content
+                .ReadFromJsonAsync<ProblemDetail>(JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(problem?.Detail))
+            {
+                return problem.Detail;
+            }
+
+            if (!string.IsNullOrWhiteSpace(problem?.Title))
+            {
+                return problem.Title;
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall through to the generic message.
+        }
+
+        return $"The API request failed with status {(int)response.StatusCode}.";
+    }
+
+    private sealed record ProblemDetail(string? Title, string? Detail);
+}
+
+/// <summary>Raised for a non-success governance API response.</summary>
+public sealed class GovernanceApiException(HttpStatusCode statusCode, string detail) : Exception(detail)
+{
+    public HttpStatusCode StatusCode { get; } = statusCode;
+}

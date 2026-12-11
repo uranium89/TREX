@@ -57,6 +57,20 @@ TREX uses OpenTelemetry for traces and metrics and a structured JSON log pipelin
 with redaction enabled by default. Tests verify that secrets and target-derived data are not
 emitted. See [docs/observability.md](docs/observability.md).
 
+## Governance workspace
+
+The Blazor host provides the M1 engagement workspace at `/engagements` and `/templates`.
+It talks to the governance API at `/api/governance`.
+
+```sh
+dotnet run --project src/Trex.Api
+dotnet run --project src/Trex.Web
+```
+
+The UI/API currently use a development `X-Actor-Id` header instead of authentication. Do not
+expose them to an untrusted network until OIDC/RBAC (#37) lands. See
+[docs/ui.md](docs/ui.md) and [docs/adr/0010-governance-operations-ui.md](docs/adr/0010-governance-operations-ui.md).
+
 ## Safety invariants
 
 The non-negotiable product safety invariants are documented in
