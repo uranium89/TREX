@@ -100,7 +100,7 @@ public static partial class SensitiveDataRedactor
     private static partial Regex AwsAccessKeyPattern();
 
     [GeneratedRegex(
-        @"\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|client[_-]?secret)\b\s*[:=]\s*(""[^""]*""|'[^']*'|[^\s,;]+)",
+        @"\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|cookie|set[_-]?cookie|client[_-]?secret)\b\s*[:=]\s*(""[^""]*""|'[^']*'|[^\s,;]+)",
         RegexOptions.IgnoreCase | RegexOptions.NonBacktracking,
         250)]
     private static partial Regex SecretAssignmentPattern();

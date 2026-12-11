@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using Trex.Application.Evidence;
+using Trex.Application.Sandbox;
 using Trex.Application.Tools;
 
 namespace Trex.Infrastructure.Evidence;
@@ -63,6 +64,23 @@ public static class EvidenceServiceCollectionExtensions
 
         services.AddSingleton<IEvidenceBundleSigner>(new EcdsaEvidenceBundleSigner(signing));
         services.AddScoped<EvidenceBundleService>();
+        return services;
+    }
+
+    public static IServiceCollection AddTrexBrowserCapture(
+        this IServiceCollection services,
+        BrowserCaptureOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IBrowserCaptureSessionStore, EfBrowserCaptureSessionStore>();
+        services.AddScoped(sp => new BrowserCaptureService(
+            sp.GetRequiredService<IBrowserCaptureSessionStore>(),
+            sp.GetRequiredService<IEgressAuthorizer>(),
+            sp.GetRequiredService<EvidenceCaptureService>(),
+            sp.GetRequiredService<Application.Audit.AuditService>(),
+            sp.GetRequiredService<Application.Time.IClock>(),
+            options));
         return services;
     }
 }
