@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using Trex.Infrastructure.Audit;
+using Trex.Infrastructure.Engagements;
 
 namespace Trex.Infrastructure.Persistence;
 
@@ -14,11 +15,14 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<AuditEntryRecord> AuditEntries => Set<AuditEntryRecord>();
 
+    public DbSet<EngagementRecord> Engagements => Set<EngagementRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
+        ConfigureEngagements(modelBuilder);
 
         var setting = modelBuilder.Entity<SystemSetting>();
         setting.ToTable("system_settings");
@@ -36,6 +40,37 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasColumnName("updated_at_utc");
         setting.HasIndex(item => item.Key)
             .HasDatabaseName("ix_system_settings_key");
+    }
+
+    private static void ConfigureEngagements(ModelBuilder modelBuilder)
+    {
+        var engagement = modelBuilder.Entity<EngagementRecord>();
+        engagement.ToTable("engagements");
+        engagement.HasKey(item => new { item.TenantId, item.Id });
+        engagement.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        engagement.Property(item => item.Id)
+            .HasColumnName("id");
+        engagement.Property(item => item.Name)
+            .HasColumnName("name")
+            .HasMaxLength(200);
+        engagement.Property(item => item.State)
+            .HasColumnName("state")
+            .HasConversion<string>()
+            .HasMaxLength(30);
+        engagement.Property(item => item.CreatedAtUtc)
+            .HasColumnName("created_at_utc");
+        engagement.Property(item => item.UpdatedAtUtc)
+            .HasColumnName("updated_at_utc");
+        engagement.Property(item => item.CreatedBy)
+            .HasColumnName("created_by")
+            .HasMaxLength(200);
+        engagement.Property(item => item.Version)
+            .HasColumnName("version")
+            .IsConcurrencyToken();
+        engagement.HasIndex(item => new { item.TenantId, item.State })
+            .HasDatabaseName("ix_engagements_tenant_state");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)

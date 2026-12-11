@@ -11,7 +11,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
     private static readonly string[] ExpectedMigrations =
     [
         "20261211090639_InitialCreate",
-        "20261211094820_AddAuditLog"
+        "20261211094820_AddAuditLog",
+        "20261211095853_AddEngagements"
     ];
 
     [Fact]
