@@ -11,6 +11,7 @@ using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Integrations;
+using Trex.Infrastructure.Integrations.Siem;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Security;
@@ -101,6 +102,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<TicketLinkRecord> TicketLinks => Set<TicketLinkRecord>();
 
+    public DbSet<SiemConfigurationRecord> SiemConfigurations => Set<SiemConfigurationRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -119,6 +122,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureRetention(modelBuilder);
         ConfigureArchives(modelBuilder);
         ConfigureIntegrations(modelBuilder);
+        ConfigureSiem(modelBuilder);
         ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
@@ -1020,5 +1024,17 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         link.Property(item => item.ExternalId).HasColumnName("external_id").HasMaxLength(200);
         link.Property(item => item.Url).HasColumnName("url").HasMaxLength(1000);
         link.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+    }
+
+    private static void ConfigureSiem(ModelBuilder modelBuilder)
+    {
+        var siem = modelBuilder.Entity<SiemConfigurationRecord>();
+        siem.ToTable("siem_configs");
+        siem.HasKey(item => item.TenantId);
+        siem.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        siem.Property(item => item.IsEnabled).HasColumnName("is_enabled");
+        siem.Property(item => item.Format).HasColumnName("format").HasConversion<string>().HasMaxLength(20);
+        siem.Property(item => item.Endpoint).HasColumnName("endpoint").HasMaxLength(500);
+        siem.Property(item => item.TokenSecretName).HasColumnName("token_secret_name").HasMaxLength(200);
     }
 }
