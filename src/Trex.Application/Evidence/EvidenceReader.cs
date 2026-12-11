@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Trex.Application.Evidence;
+using Trex.Application.Identity;
 using Trex.Domain.Evidence;
 
 namespace Trex.Application.Evidence;
@@ -36,7 +37,8 @@ public interface IEvidenceReader
 public sealed class EvidenceReader(
     IEvidenceRepository repository,
     IEvidenceBlobStore blobs,
-    IEvidenceProtector protector) : IEvidenceReader
+    IEvidenceProtector protector,
+    ITenantContext? tenant = null) : IEvidenceReader
 {
     private static readonly UTF8Encoding StrictUtf8 = new(
         encoderShouldEmitUTF8Identifier: false,
@@ -50,6 +52,7 @@ public sealed class EvidenceReader(
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        TenantGuard.Ensure(tenant, tenantId);
 
         var record = await repository.FindAsync(tenantId, evidenceId, cancellationToken)
             .ConfigureAwait(false)

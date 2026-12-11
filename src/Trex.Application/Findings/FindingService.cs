@@ -4,6 +4,7 @@ using System.Text;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Evidence;
+using Trex.Application.Identity;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 using Trex.Domain.Evidence;
@@ -73,17 +74,20 @@ public sealed class FindingService
     private readonly IEvidenceReader _evidence;
     private readonly AuditService _audit;
     private readonly IClock _clock;
+    private readonly ITenantContext? _tenant;
 
     public FindingService(
         IFindingRepository repository,
         IEvidenceReader evidence,
         AuditService audit,
-        IClock clock)
+        IClock clock,
+        ITenantContext? tenant = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _tenant = tenant;
     }
 
     public async Task<Finding> CreateAsync(
@@ -94,6 +98,7 @@ public sealed class FindingService
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(actor);
+        TenantGuard.Ensure(_tenant, draft.TenantId);
 
         var now = _clock.UtcNow;
         var finding = Finding.Create(
@@ -271,9 +276,13 @@ public sealed class FindingService
     private async Task<Finding> LoadAsync(
         string tenantId,
         Guid findingId,
-        CancellationToken cancellationToken) =>
-        await _repository.FindAsync(tenantId, findingId, cancellationToken).ConfigureAwait(false)
-        ?? throw new FindingVerificationException("Finding does not exist.");
+        CancellationToken cancellationToken)
+    {
+        TenantGuard.Ensure(_tenant, tenantId);
+        return await _repository.FindAsync(tenantId, findingId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new FindingVerificationException("Finding does not exist.");
+    }
 
     private Task<AuditEntry> AuditAsync(
         Finding finding,

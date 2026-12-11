@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
+using Trex.Application.Identity;
 using Trex.Application.Time;
 using Trex.Domain.Evidence;
 
@@ -119,6 +120,7 @@ public sealed class EvidenceCaptureService
     private readonly IEvidenceRepository _repository;
     private readonly IClock _clock;
     private readonly EvidenceCaptureOptions _options;
+    private readonly ITenantContext? _tenant;
 
     public EvidenceCaptureService(
         IEvidenceRedactor redactor,
@@ -126,7 +128,8 @@ public sealed class EvidenceCaptureService
         IEvidenceBlobStore blobs,
         IEvidenceRepository repository,
         IClock clock,
-        EvidenceCaptureOptions? options = null)
+        EvidenceCaptureOptions? options = null,
+        ITenantContext? tenant = null)
     {
         _redactor = redactor ?? throw new ArgumentNullException(nameof(redactor));
         _protector = protector ?? throw new ArgumentNullException(nameof(protector));
@@ -134,6 +137,7 @@ public sealed class EvidenceCaptureService
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _options = (options ?? new EvidenceCaptureOptions()).Validate();
+        _tenant = tenant;
     }
 
     public async Task<EvidenceCaptureOutcome> CaptureAsync(
@@ -141,6 +145,7 @@ public sealed class EvidenceCaptureService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        TenantGuard.Ensure(_tenant, input.TenantId);
 
         var evidenceId = Guid.NewGuid();
         var capturedAt = _clock.UtcNow;

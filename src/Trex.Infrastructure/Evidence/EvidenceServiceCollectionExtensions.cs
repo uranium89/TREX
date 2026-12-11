@@ -44,7 +44,8 @@ public static class EvidenceServiceCollectionExtensions
             sp.GetRequiredService<IEvidenceBlobStore>(),
             sp.GetRequiredService<IEvidenceRepository>(),
             sp.GetRequiredService<Application.Time.IClock>(),
-            options.Capture));
+            options.Capture,
+            sp.GetService<Application.Identity.ITenantContext>()));
         services.AddScoped<IEvidenceReader, EvidenceReader>();
         services.AddScoped<EvidenceAccessService>();
         services.AddScoped<IToolEvidenceCapture, PersistentToolEvidenceCapture>();
@@ -80,7 +81,8 @@ public static class EvidenceServiceCollectionExtensions
             sp.GetRequiredService<EvidenceCaptureService>(),
             sp.GetRequiredService<Application.Audit.AuditService>(),
             sp.GetRequiredService<Application.Time.IClock>(),
-            options));
+            options,
+            sp.GetService<Application.Identity.ITenantContext>()));
         return services;
     }
 }

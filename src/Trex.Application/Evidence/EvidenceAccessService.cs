@@ -1,5 +1,6 @@
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
+using Trex.Application.Identity;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 using Trex.Domain.Evidence;
@@ -60,17 +61,20 @@ public sealed class EvidenceAccessService
     private readonly IEvidenceAccessPolicy _policy;
     private readonly AuditService _audit;
     private readonly IClock _clock;
+    private readonly ITenantContext? _tenant;
 
     public EvidenceAccessService(
         IEvidenceReader reader,
         IEvidenceAccessPolicy policy,
         AuditService audit,
-        IClock clock)
+        IClock clock,
+        ITenantContext? tenant = null)
     {
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _tenant = tenant;
     }
 
     public async Task<EvidenceContent> ReadAsync(
@@ -84,6 +88,7 @@ public sealed class EvidenceAccessService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        TenantGuard.Ensure(_tenant, tenantId);
 
         if (!_policy.IsAllowed(level, actor))
         {
