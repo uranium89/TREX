@@ -18,6 +18,10 @@ public static class GovernanceServiceCollectionExtensions
         services.AddScoped<ActionPolicyService>();
         services.AddScoped<ApprovalService>();
         services.AddScoped<ActionPolicyEvaluator>();
+        services.AddScoped<IStopStateRepository, EfStopStateRepository>();
+        services.AddSingleton<IWorkCancellationRegistry, InMemoryWorkCancellationRegistry>();
+        services.AddScoped<KillSwitchService>();
+        services.AddScoped<WorkGate>();
         return services;
     }
 }

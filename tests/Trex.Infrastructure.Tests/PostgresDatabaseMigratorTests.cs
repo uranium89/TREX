@@ -14,7 +14,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261211094820_AddAuditLog",
         "20261211095853_AddEngagements",
         "20261211100948_AddRulesOfEngagement",
-        "20261211103205_AddActionPoliciesAndApprovals"
+        "20261211103205_AddActionPoliciesAndApprovals",
+        "20261211104406_AddStopStates"
     ];
 
     [Fact]
