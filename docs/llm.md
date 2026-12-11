@@ -69,3 +69,24 @@ responses for offline tests: ordered text, tool calls, usage metadata, delays, e
 failures, cancellation, and replay. An empty script throws `UnexpectedMockRequestException`
 rather than returning a success-shaped default. Tests must use this or another local fake;
 CI never calls a real provider.
+
+
+## Live provider verification
+
+CI never calls real providers. To verify a configured provider manually:
+
+```sh
+export TREX_LIVE_LLM=1
+export TREX_LIVE_PROVIDER=openai   # openai, azure-openai, anthropic, or ollama
+export TREX_LIVE_BASE_URL='https://api.openai.com/v1'
+export TREX_LIVE_API_KEY='<secret>'
+export TREX_LIVE_MODEL='<model>'
+# Azure only:
+# export TREX_LIVE_DEPLOYMENT='<deployment>'
+# export TREX_LIVE_API_VERSION='2024-10-21'
+
+dotnet test tests/Trex.AgentRuntime.Tests --filter FullyQualifiedName~LiveProviderSmokeTests
+```
+
+The smoke test is marked skipped by default because live credentials, endpoints, and spend
+authorization are environment-specific. Never commit keys or provider response bodies.
