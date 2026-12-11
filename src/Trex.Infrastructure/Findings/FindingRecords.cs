@@ -146,3 +146,60 @@ public sealed class FindingTransitionRecord
         EvidenceReference,
         Detail);
 }
+public sealed class FindingRetestRecord
+{
+    public Guid Id { get; set; }
+    public string TenantId { get; set; } = string.Empty;
+    public Guid FindingId { get; set; }
+    public FindingRetestResult Result { get; set; }
+    public DateTimeOffset RetestedAtUtc { get; set; }
+    public string RoeReference { get; set; } = string.Empty;
+    public string Method { get; set; } = string.Empty;
+    public int ToolVersion { get; set; }
+    public string ActorId { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+    public Guid? EvidenceId { get; set; }
+    public EvidenceDirection? EvidenceDirection { get; set; }
+    public string? EvidenceSha256 { get; set; }
+    public string? EvidenceQuote { get; set; }
+
+    public static FindingRetestRecord FromDomain(FindingRetest retest) => new()
+    {
+        Id = retest.Id,
+        TenantId = retest.TenantId,
+        FindingId = retest.FindingId,
+        Result = retest.Result,
+        RetestedAtUtc = retest.RetestedAtUtc,
+        RoeReference = retest.RoeReference,
+        Method = retest.Method,
+        ToolVersion = retest.ToolVersion,
+        ActorId = retest.ActorId,
+        Notes = retest.Notes,
+        EvidenceId = retest.Evidence?.EvidenceId,
+        EvidenceDirection = retest.Evidence?.Direction,
+        EvidenceSha256 = retest.Evidence?.Sha256,
+        EvidenceQuote = retest.Evidence?.Quote
+    };
+
+    public FindingRetest ToDomain() => FindingRetest.Rehydrate(
+        Id,
+        TenantId,
+        FindingId,
+        Result,
+        RetestedAtUtc,
+        RoeReference,
+        Method,
+        ToolVersion,
+        ActorId,
+        Notes,
+        EvidenceId is null
+            || EvidenceDirection is null
+            || EvidenceSha256 is null
+            || EvidenceQuote is null
+            ? null
+            : FindingEvidenceReference.Create(
+                EvidenceId.Value,
+                EvidenceDirection.Value,
+                EvidenceSha256,
+                EvidenceQuote));
+}

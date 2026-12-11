@@ -25,7 +25,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261211132834_AddExecutionTraces",
         "20261211135743_AddRateLimitCounters",
         "20261211162447_AddEvidence",
-        "20261211164315_AddFindings"
+        "20261211164315_AddFindings",
+        "20261211165758_AddFindingRetests"
     ];
 
     [Fact]

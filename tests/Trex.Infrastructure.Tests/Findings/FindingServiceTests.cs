@@ -362,5 +362,16 @@ public sealed class FindingServiceTests
                     .Where(transition => transition.TenantId == tenantId
                         && transition.FindingId == findingId)
                     .ToArray());
+
+        public Task AddRetestAsync(
+            FindingRetest retest,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<FindingRetest>> ListRetestsAsync(
+            string tenantId,
+            Guid findingId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

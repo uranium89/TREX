@@ -51,6 +51,15 @@ public interface IFindingRepository
         string tenantId,
         Guid findingId,
         CancellationToken cancellationToken = default);
+
+    Task AddRetestAsync(
+        FindingRetest retest,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<FindingRetest>> ListRetestsAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
