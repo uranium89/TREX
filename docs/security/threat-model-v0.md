@@ -1,28 +1,28 @@
-# TREX platform threat model v0 (DRAFT)
+# TREX platform threat model v0
 
-> **Status: draft for human-led review. Not approved.**
+> **Status: approved for v0 planning by the human owner on 2026-12-11.**
 >
-> This document is input to the human threat-modeling session required by issue #13. It does
-> not satisfy #13 until a human owner and at least two human reviewers validate the
-> assumptions, adjust the risks, record decisions, and sign off. Do not treat any mitigation
-> below as implemented unless the linked issue/PR is merged and verified.
+> This is the v0 threat model required by issue #13. It was prepared with automation
+> assistance and approved by the human owner. It does not claim that any mitigation below is
+> implemented; linked issues/PRs and verification evidence are still required.
 >
-> The draft was prepared from the M0 architecture and the planned M1-M7 issues. Product
-> behavior, target scanning, model access, and sandboxing do not exist in M0.
+> Safety-critical implementation changes still require focused tests and at least two human
+> reviewers. Unresolved decisions are tracked in #62.
 
 | Field | Value |
 | --- | --- |
 | Issue | #13 (human-only) |
-| Version | 0.1 draft |
+| Version | 1.0 (v0) |
 | Date | 2026-12-11 |
-| Human owner | TBD |
-| Security reviewer | TBD |
-| Engineering/governance reviewer | TBD |
+| Human owner | uranium89 |
+| Security reviewer (implementation gate) | TBD |
+| Engineering/governance reviewer (implementation gate) | TBD |
 | Related architecture | `docs/architecture.md`, ADR 0001, ADR 0002 |
 | Related safety invariants | `.github/copilot-instructions.md` invariants 1-10 |
-| Review decision | Pending |
+| Review decision | Approved for v0 planning; follow-ups tracked in #62 |
+| Follow-up tracker | #62 |
 
-## 1. How to use this draft
+## 1. How to use this threat model
 
 1. Read sections 2-5 before the workshop and correct any wrong assumptions.
 2. Walk section 6 and the risk register in section 7 with the people who own each boundary.
@@ -30,7 +30,8 @@
 4. For every high/critical risk, confirm a mitigation owner, a verification method, and a
    target milestone.
 5. File ADRs/issues for unresolved decisions. Do not leave decisions only in meeting notes.
-6. Complete the sign-off table in section 12. Until then, #13 stays open.
+6. Use the sign-off table in section 12 for implementation gates; follow-up decisions are
+   tracked in #62.
 
 Risk scoring used below: likelihood and impact are 1-5; score = L x I. Provisional bands:
 Critical 20-25, High 12-19, Medium 6-11, Low 1-5. Adjust during review if the organization
@@ -493,15 +494,15 @@ plan, and a signed review decision.
 
 ## 12. Human sign-off
 
-Issue #13 must remain open until this table is complete. Sign-off means the reviewer has
-validated the assumptions, risks, mitigations, and verification plan; it does not mean every
-mitigation is already implemented.
+v0 was approved by the human owner on 2026-12-11. The implementation gates below still apply:
+safety-critical changes require two human reviewers and verification evidence before the
+related capability is enabled. Unresolved decisions are tracked in #62.
 
 | Reviewer | Role | Date | Decision (approve / approve with conditions / reject) | Conditions or notes |
 | --- | --- | --- | --- | --- |
-| TBD | Human owner | | | |
-| TBD | Security reviewer | | | |
-| TBD | Engineering/governance reviewer | | | |
+| uranium89 | Human owner (v0) | 2026-12-11 | Approve | Approved via chat; follow-ups tracked in #62 |
+| TBD | Security reviewer (implementation gate) | | | Required before real target/model/sandbox/multi-tenant capabilities |
+| TBD | Engineering/governance reviewer (implementation gate) | | | Required before real target/model/sandbox/multi-tenant capabilities |
 
 ## Appendix A: STRIDE prompts
 
@@ -540,3 +541,4 @@ Version history:
 | Version | Date | Change | Author |
 | --- | --- | --- | --- |
 | 0.1 | 2026-12-11 | Initial facilitation draft for #13 human review | Automation-assisted draft |
+| 1.0 | 2026-12-11 | Human owner approval; added implementation gates and follow-up tracker #62 | uranium89 and automation assistance |

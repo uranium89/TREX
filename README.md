@@ -63,8 +63,10 @@ The non-negotiable product safety invariants are documented in
 [.github/copilot-instructions.md](.github/copilot-instructions.md). Do not add assessment
 behavior that bypasses governance, scope, approval, audit, or egress controls.
 
-A draft platform threat model for the human-led review in #13 is in
-[docs/security/threat-model-v0.md](docs/security/threat-model-v0.md). It is not approved.
+The approved v0 platform threat model is in
+[docs/security/threat-model-v0.md](docs/security/threat-model-v0.md). It records provisional
+risks and mitigation gates; it does not claim the mitigations are implemented. Unresolved
+decisions are tracked in #62.
 
 ## Decisions
 

@@ -1,8 +1,9 @@
 # Security documentation
 
-- [Platform threat model v0 (draft)](threat-model-v0.md) - facilitation draft for the
-  human-led threat-modeling session in issue #13. It is **not approved** and does not close
-  the issue. A human owner and at least two human reviewers must complete the sign-off table.
+- [Platform threat model v0](threat-model-v0.md) - approved by the human owner on
+  2026-12-11 for v0 planning. It does not claim that mitigations are implemented. Unresolved
+  decisions are tracked in issue #62; safety-critical implementation changes still require
+  two human reviewers.
 
 Related material:
 

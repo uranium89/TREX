@@ -52,5 +52,6 @@ model access, isolation, or authorization require an ADR before implementation.
 
 Persistence details, migration commands, and the tenant-isolation caveat are documented in
 [docs/database.md](../database.md). Telemetry configuration and redaction rules are in
-[docs/observability.md](../observability.md). The platform threat model draft for #13 is in
-[docs/security/threat-model-v0.md](../security/threat-model-v0.md) and is pending human review.
+[docs/observability.md](../observability.md). The approved v0 threat model is in
+[docs/security/threat-model-v0.md](../security/threat-model-v0.md); unresolved decisions are
+tracked in #62.
