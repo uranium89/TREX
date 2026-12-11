@@ -49,4 +49,20 @@ public static class EvidenceServiceCollectionExtensions
         services.AddScoped<IToolEvidenceCapture, PersistentToolEvidenceCapture>();
         return services;
     }
+
+    /// <summary>
+    /// Registers signed-bundle export. The signing key is supplied by the secret store; the
+    /// verifier CLI can be used independently with a public key and key id.
+    /// </summary>
+    public static IServiceCollection AddTrexEvidenceBundles(
+        this IServiceCollection services,
+        EvidenceSigningOptions signing)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(signing);
+
+        services.AddSingleton<IEvidenceBundleSigner>(new EcdsaEvidenceBundleSigner(signing));
+        services.AddScoped<EvidenceBundleService>();
+        return services;
+    }
 }
