@@ -1,0 +1,3 @@
+[*.cs]
+# Test names use descriptive underscores for readability.
+dotnet_diagnostic.CA1707.severity = none

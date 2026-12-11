@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Trex.Infrastructure</RootNamespace>
+    <AssemblyName>Trex.Infrastructure</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trex.Application\Trex.Application.csproj" />
+    <ProjectReference Include="..\Trex.Domain\Trex.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

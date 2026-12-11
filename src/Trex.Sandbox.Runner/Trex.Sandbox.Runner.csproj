@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Trex.Sandbox.Runner</RootNamespace>
+    <AssemblyName>Trex.Sandbox.Runner</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trex.Application\Trex.Application.csproj" />
+    <ProjectReference Include="..\Trex.Domain\Trex.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

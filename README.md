@@ -1,2 +1,58 @@
 # TREX
+
 AI autonomous penetration testing system. Self-hosted, model-agnostic, evidence-backed findings.
+
+TREX is defensive-assurance software for **authorized** security assessments only. This
+repository is at the foundation milestone: it establishes build, test, persistence, and
+observability baselines. It does not contain assessment behavior, exploit payloads, or
+real-target tooling.
+
+## Repository layout
+
+```text
+src/Trex.Domain            Domain rules and invariants (no framework dependencies)
+src/Trex.Application       Use cases and ports
+src/Trex.Infrastructure    PostgreSQL, external adapters, telemetry exporters
+src/Trex.Api               ASP.NET Core API host
+src/Trex.Web               Blazor web host
+src/Trex.Agents            Planner/worker orchestration
+src/Trex.Sandbox.Runner    Sandbox process host
+tests/                     Unit, architecture, and integration tests
+docs/                      Architecture, operations, and ADRs
+```
+
+See [docs/architecture.md](docs/architecture.md) for dependency rules.
+
+## Prerequisites
+
+- .NET SDK 10.0.405 or a compatible .NET 10 feature band (see `global.json`).
+- Docker for PostgreSQL integration tests and, later, container builds.
+
+## Build and test
+
+```sh
+dotnet restore
+dotnet build --configuration Release
+dotnet test --configuration Release
+dotnet format --verify-no-changes
+```
+
+CI runs the same commands plus CodeQL, dependency review, and CycloneDX SBOM generation.
+See [docs/ci.md](docs/ci.md) for required checks and local equivalents.
+
+## Run the API
+
+```sh
+dotnet run --project src/Trex.Api
+curl http://localhost:5202/health
+```
+
+## Safety invariants
+
+The non-negotiable product safety invariants are documented in
+[.github/copilot-instructions.md](.github/copilot-instructions.md). Do not add assessment
+behavior that bypasses governance, scope, approval, audit, or egress controls.
+
+## Decisions
+
+Architecture decisions are recorded in [docs/adr](docs/adr/).
