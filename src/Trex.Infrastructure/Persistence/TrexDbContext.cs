@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Governance;
+using Trex.Infrastructure.Llm;
 
 namespace Trex.Infrastructure.Persistence;
 
@@ -28,9 +29,13 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<EngagementTemplateRecord> EngagementTemplates => Set<EngagementTemplateRecord>();
 
+    public DbSet<LlmProviderSelectionRecord> LlmProviderSelections => Set<LlmProviderSelectionRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        ConfigureLlmProviderSelections(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -327,6 +332,26 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasColumnName("updated_at_utc");
         template.HasIndex(item => new { item.TenantId, item.Name })
             .HasDatabaseName("ix_engagement_templates_tenant_name");
+    }
+
+    private static void ConfigureLlmProviderSelections(ModelBuilder modelBuilder)
+    {
+        var selection = modelBuilder.Entity<LlmProviderSelectionRecord>();
+        selection.ToTable("llm_provider_selections");
+        selection.HasKey(item => new { item.TenantId, item.EngagementId, item.IntentId });
+        selection.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        selection.Property(item => item.EngagementId)
+            .HasColumnName("engagement_id");
+        selection.Property(item => item.IntentId)
+            .HasColumnName("intent_id")
+            .HasMaxLength(200);
+        selection.Property(item => item.Provider)
+            .HasColumnName("provider")
+            .HasMaxLength(100);
+        selection.Property(item => item.UpdatedAtUtc)
+            .HasColumnName("updated_at_utc");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
