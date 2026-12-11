@@ -59,7 +59,7 @@ public sealed class UnconfiguredToolSandbox : IToolExecutionSandbox
 /// <summary>Fail closed until M4 supplies the evidence capture adapter.</summary>
 public sealed class UnconfiguredEvidenceCapture : IToolEvidenceCapture
 {
-    public Task<string> CaptureAsync(
+    public Task<ToolEvidenceCaptureResult> CaptureAsync(
         ToolExecutionEvidence evidence,
         CancellationToken cancellationToken = default) =>
         throw new InvalidOperationException("No tool evidence capture adapter is configured.");

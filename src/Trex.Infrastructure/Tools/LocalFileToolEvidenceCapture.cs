@@ -21,7 +21,7 @@ public sealed class LocalFileToolEvidenceCapture(LocalEvidenceOptions? options =
     private readonly string _directory = options?.Directory
         ?? Path.Combine(Path.GetTempPath(), "trex-local-evidence");
 
-    public async Task<string> CaptureAsync(
+    public async Task<ToolEvidenceCaptureResult> CaptureAsync(
         ToolExecutionEvidence evidence,
         CancellationToken cancellationToken = default)
     {
@@ -35,6 +35,11 @@ public sealed class LocalFileToolEvidenceCapture(LocalEvidenceOptions? options =
             JsonSerializer.Serialize(evidence, JsonOptions),
             cancellationToken).ConfigureAwait(false);
 
-        return $"local-file:{path}";
+        return new ToolEvidenceCaptureResult(
+            $"local-file:{path}",
+            Complete: true,
+            Truncated: false,
+            Redacted: false,
+            "Local lab evidence captured without production redaction or encryption.");
     }
 }

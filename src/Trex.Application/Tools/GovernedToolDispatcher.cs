@@ -273,7 +273,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                     cancellationToken).ConfigureAwait(false);
             }
 
-            var evidenceReference = await _evidence
+            var captured = await _evidence
                 .CaptureAsync(
                     new ToolExecutionEvidence(
                         tenantId,
@@ -284,7 +284,10 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                         host,
                         port,
                         execution.IsError,
-                        execution.Output),
+                        execution.Output,
+                        actor.Id,
+                        correlationId,
+                        arguments.GetRawText()),
                     cancellationToken)
                 .ConfigureAwait(false);
 
@@ -293,18 +296,22 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 engagementId,
                 actor,
                 "tool.invoked",
-                $"Tool '{tool.Name}' v{tool.Version} executed against {host}:{port}; evidence {evidenceReference}.",
+                $"Tool '{tool.Name}' v{tool.Version} executed against {host}:{port}; evidence {captured.Reference}. {captured.Summary}",
                 correlationId,
                 execution.IsError ? AuditOutcome.Denied : AuditOutcome.Allowed,
                 cancellationToken).ConfigureAwait(false);
 
             return new ToolDispatchResult(
                 execution.IsError ? ToolDispatchOutcome.Failed : ToolDispatchOutcome.Allowed,
-                execution.IsError ? "Tool returned an error." : "Tool executed.",
+                execution.IsError
+                    ? $"Tool returned an error. {captured.Summary}"
+                    : captured.Complete
+                        ? "Tool executed."
+                        : $"Tool executed; {captured.Summary}",
                 tool.Name,
                 tool.Version,
                 decision.ScopeDecision,
-                execution with { EvidenceReferences = [evidenceReference] });
+                execution with { EvidenceReferences = [captured.Reference] });
         }
         catch (OperationCanceledException)
         {

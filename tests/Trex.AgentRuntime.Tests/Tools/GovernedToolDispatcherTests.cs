@@ -503,13 +503,15 @@ public sealed class GovernedToolDispatcherTests
         public int Calls { get; private set; }
         public bool Fail { get; set; }
 
-        public Task<string> CaptureAsync(
+        public Task<ToolEvidenceCaptureResult> CaptureAsync(
             ToolExecutionEvidence evidence, CancellationToken cancellationToken = default)
         {
             Calls++;
             return Fail
                 ? throw new InvalidOperationException("evidence failed")
-                : Task.FromResult("evidence-1");
+                : Task.FromResult(new ToolEvidenceCaptureResult(
+                    "evidence-1", Complete: true, Truncated: false, Redacted: false,
+                    "Evidence captured completely."));
         }
     }
 
