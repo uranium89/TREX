@@ -32,6 +32,20 @@ public sealed class SensitiveDataRedactorTests
         Assert.DoesNotContain("AKIAIOSFODNN7EXAMPLE", redacted, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Redacts_personal_data_shapes()
+    {
+        const string input =
+            "contact user@example.com ssn 123-45-6789 card 4111111111111111";
+
+        var redacted = SensitiveDataRedactor.Redact(input);
+
+        Assert.NotNull(redacted);
+        Assert.DoesNotContain("user@example.com", redacted, StringComparison.Ordinal);
+        Assert.DoesNotContain("123-45-6789", redacted, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111111111111111", redacted, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Password")]
     [InlineData("client_secret")]
@@ -41,6 +55,10 @@ public sealed class SensitiveDataRedactorTests
     [InlineData("response_body")]
     [InlineData("target_url")]
     [InlineData("tool_output")]
+    [InlineData("email")]
+    [InlineData("ssn")]
+    [InlineData("credit_card")]
+    [InlineData("phone")]
     public void Redacts_sensitive_and_target_derived_attribute_keys(string key)
     {
         var redacted = SensitiveDataRedactor.RedactValue(key, "sensitive value");
