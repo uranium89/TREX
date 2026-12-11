@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Trex.Api</RootNamespace>
+    <AssemblyName>Trex.Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trex.Application\Trex.Application.csproj" />
+    <ProjectReference Include="..\Trex.Infrastructure\Trex.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

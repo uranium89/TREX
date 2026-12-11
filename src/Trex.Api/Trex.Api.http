@@ -1,0 +1,9 @@
+@Trex.Api_HostAddress = http://localhost:5202
+
+GET {{Trex.Api_HostAddress}}/health
+Accept: text/plain
+
+###
+
+GET {{Trex.Api_HostAddress}}/
+Accept: application/json
