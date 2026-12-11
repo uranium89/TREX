@@ -61,3 +61,11 @@ Provider `Type` accepts `openai`, `azure-openai`, `openai-compatible`, `ollama`,
 - Streaming is available through `LlmGateway.StreamAsync`; OpenAI-compatible providers use
   SSE. Anthropic currently emits one completed update.
 - Do not log prompts, API keys, provider bodies, or target data.
+
+## Deterministic mock
+
+`Trex.Application.Llm.Testing.DeterministicMockChatClient` provides scripted `IChatClient`
+responses for offline tests: ordered text, tool calls, usage metadata, delays, explicit
+failures, cancellation, and replay. An empty script throws `UnexpectedMockRequestException`
+rather than returning a success-shaped default. Tests must use this or another local fake;
+CI never calls a real provider.
