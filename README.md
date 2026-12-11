@@ -53,6 +53,10 @@ curl http://localhost:5202/health
 Startup applies pending migrations once through a PostgreSQL advisory lock. See
 [docs/database.md](docs/database.md) for local setup and migration commands.
 
+TREX uses OpenTelemetry for traces and metrics and a structured JSON log pipeline
+with redaction enabled by default. Tests verify that secrets and target-derived data are not
+emitted. See [docs/observability.md](docs/observability.md).
+
 ## Safety invariants
 
 The non-negotiable product safety invariants are documented in
