@@ -83,6 +83,21 @@ public sealed class KillSwitchServiceTests
     }
 
     [Fact]
+    public async Task Clearing_a_global_stop_allows_new_work()
+    {
+        var repository = new FakeStopStateRepository();
+        var registry = new InMemoryWorkCancellationRegistry();
+        var service = CreateService(repository, registry, new CapturingAuditLog());
+
+        await service.StopGlobalAsync(Human, "global", "c1");
+        await service.ClearGlobalAsync(new ActorContext("human-2", AuditActorCategory.Human), "c2");
+
+        using var lease = registry.Register("tenant-a", EngagementId, Guid.NewGuid());
+        Assert.False(lease.Token.IsCancellationRequested);
+        await service.EnsureNotStoppedAsync("tenant-a", EngagementId);
+    }
+
+    [Fact]
     public async Task Non_human_cannot_stop_or_clear()
     {
         var repository = new FakeStopStateRepository();

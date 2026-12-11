@@ -65,6 +65,14 @@ public sealed class InMemoryWorkCancellationRegistry : IWorkCancellationRegistry
         }
     }
 
+    public void ClearAll()
+    {
+        lock (_gate)
+        {
+            _globalStopped = false;
+        }
+    }
+
     private void DisposeRegistration(Guid workId)
     {
         if (_leases.TryRemove(workId, out var registration))

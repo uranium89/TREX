@@ -11,4 +11,7 @@ public interface IWorkCancellationRegistry
     void CancelEngagement(string tenantId, Guid engagementId);
 
     void CancelAll();
+
+    /// <summary>Allows newly registered work after a global stop is cleared.</summary>
+    void ClearAll();
 }

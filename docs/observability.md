@@ -1,5 +1,9 @@
 # Observability baseline
 
+Operational service-level objectives and the repeatable load/soak harness are documented in
+[`docs/slo.md`](slo.md). Recorded results and known bottlenecks are in
+[`docs/operations/load-and-soak-results.md`](operations/load-and-soak-results.md).
+
 TREX uses OpenTelemetry for traces and metrics and a structured JSON console log pipeline
 with redaction enabled by default. All telemetry is local or sent to an operator-controlled
 collector; the baseline never contacts a model provider or assessment target.
