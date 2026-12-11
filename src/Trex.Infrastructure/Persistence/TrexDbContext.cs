@@ -24,6 +24,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<ApprovalRequestRecord> ApprovalRequests => Set<ApprovalRequestRecord>();
 
+    public DbSet<StopStateRecord> StopStates => Set<StopStateRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -33,6 +35,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
+        ConfigureStopStates(modelBuilder);
 
         var setting = modelBuilder.Entity<SystemSetting>();
         setting.ToTable("system_settings");
@@ -232,6 +235,44 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .IsConcurrencyToken();
         approval.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
             .HasDatabaseName("ix_approval_requests_tenant_status");
+    }
+
+    private static void ConfigureStopStates(ModelBuilder modelBuilder)
+    {
+        var stop = modelBuilder.Entity<StopStateRecord>();
+        stop.ToTable("stop_states");
+        stop.HasKey(item => new { item.TenantId, item.Scope, item.EngagementId });
+        stop.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        stop.Property(item => item.Scope)
+            .HasColumnName("scope")
+            .HasConversion<string>()
+            .HasMaxLength(20);
+        stop.Property(item => item.EngagementId)
+            .HasColumnName("engagement_id");
+        stop.Property(item => item.IsStopped)
+            .HasColumnName("is_stopped");
+        stop.Property(item => item.Reason)
+            .HasColumnName("reason")
+            .HasMaxLength(1000);
+        stop.Property(item => item.StoppedBy)
+            .HasColumnName("stopped_by")
+            .HasMaxLength(200);
+        stop.Property(item => item.StoppedByCategory)
+            .HasColumnName("stopped_by_category")
+            .HasConversion<string>()
+            .HasMaxLength(20);
+        stop.Property(item => item.StoppedAtUtc)
+            .HasColumnName("stopped_at_utc");
+        stop.Property(item => item.ClearedBy)
+            .HasColumnName("cleared_by")
+            .HasMaxLength(200);
+        stop.Property(item => item.ClearedAtUtc)
+            .HasColumnName("cleared_at_utc");
+        stop.Property(item => item.Revision)
+            .HasColumnName("revision")
+            .IsConcurrencyToken();
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
