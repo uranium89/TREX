@@ -1,0 +1,106 @@
+image:
+  repository: ghcr.io/example/trex-api
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+api:
+  replicas: 2
+  port: 8080
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  readinessPath: /health
+  livenessPath: /health
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+# Workers are disabled until a dedicated worker host is deployed. When enabled, the same
+# image is used and TREX_ROLE=worker must select a worker entrypoint in that image.
+worker:
+  enabled: false
+  replicas: 1
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  terminationGracePeriodSeconds: 90
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: trex.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+config:
+  Database__AutoMigrate: "true"
+  Auth__AllowHeaderFallback: "false"
+  Oidc__Authority: ""
+  Oidc__Audience: "trex-api"
+  Oidc__RequireHttpsMetadata: "true"
+
+# Name of a pre-created Secret containing ConnectionStrings__Trex, Oidc__ClientSecret,
+# evidence/signing keys, and KMS credentials. Never put secret values in values.yaml.
+existingSecret: trex-secrets
+
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 8200
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  fsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

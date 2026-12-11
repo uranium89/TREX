@@ -1,0 +1,7 @@
+TREX {{ .Chart.AppVersion }} deployed as {{ include "trex.fullname" . }}.
+
+- API service: {{ include "trex.fullname" . }}:{{ .Values.service.port }}
+- Ensure the Secret {{ .Values.existingSecret }} contains ConnectionStrings__Trex and the
+  OIDC/evidence/KMS credentials.
+- Planner leadership uses a PostgreSQL advisory lock, so only one replica schedules work.
+- Verify backups/restores and graceful worker drain using docs/operations/ha-and-backup.md.
