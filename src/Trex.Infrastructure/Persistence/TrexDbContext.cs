@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
+using Trex.Infrastructure.Governance;
 
 namespace Trex.Infrastructure.Persistence;
 
@@ -17,12 +18,15 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<EngagementRecord> Engagements => Set<EngagementRecord>();
 
+    public DbSet<RulesOfEngagementRecord> RoeVersions => Set<RulesOfEngagementRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
+        ConfigureRulesOfEngagement(modelBuilder);
 
         var setting = modelBuilder.Entity<SystemSetting>();
         setting.ToTable("system_settings");
@@ -71,6 +75,77 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .IsConcurrencyToken();
         engagement.HasIndex(item => new { item.TenantId, item.State })
             .HasDatabaseName("ix_engagements_tenant_state");
+    }
+
+    private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)
+    {
+        var roe = modelBuilder.Entity<RulesOfEngagementRecord>();
+        roe.ToTable("rules_of_engagement");
+        roe.HasKey(item => new { item.TenantId, item.EngagementId, item.Version });
+        roe.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        roe.Property(item => item.Id)
+            .HasColumnName("id");
+        roe.Property(item => item.EngagementId)
+            .HasColumnName("engagement_id");
+        roe.Property(item => item.Version)
+            .HasColumnName("version");
+        roe.Property(item => item.AmendsVersion)
+            .HasColumnName("amends_version");
+        roe.Property(item => item.Status)
+            .HasColumnName("status")
+            .HasConversion<string>()
+            .HasMaxLength(20);
+        roe.Property(item => item.AuthorizingParty)
+            .HasColumnName("authorizing_party")
+            .HasMaxLength(300);
+        roe.Property(item => item.DocumentHash)
+            .HasColumnName("document_hash")
+            .HasMaxLength(64);
+        roe.Property(item => item.SignatureMetadata)
+            .HasColumnName("signature_metadata")
+            .HasMaxLength(2000);
+        roe.Property(item => item.ValidFromUtc)
+            .HasColumnName("valid_from_utc");
+        roe.Property(item => item.ValidUntilUtc)
+            .HasColumnName("valid_until_utc");
+        roe.Property(item => item.TimeZoneId)
+            .HasColumnName("time_zone_id")
+            .HasMaxLength(100);
+        roe.Property(item => item.AllowRulesJson)
+            .HasColumnName("allow_rules_json")
+            .HasColumnType("text");
+        roe.Property(item => item.DenyRulesJson)
+            .HasColumnName("deny_rules_json")
+            .HasColumnType("text");
+        roe.Property(item => item.PermittedActionClassesJson)
+            .HasColumnName("permitted_action_classes_json")
+            .HasColumnType("text");
+        roe.Property(item => item.RateLimitsJson)
+            .HasColumnName("rate_limits_json")
+            .HasColumnType("text");
+        roe.Property(item => item.CreatedBy)
+            .HasColumnName("created_by")
+            .HasMaxLength(200);
+        roe.Property(item => item.CreatedAtUtc)
+            .HasColumnName("created_at_utc");
+        roe.Property(item => item.ApprovedBy)
+            .HasColumnName("approved_by")
+            .HasMaxLength(200);
+        roe.Property(item => item.ApprovedAtUtc)
+            .HasColumnName("approved_at_utc");
+        roe.Property(item => item.ApprovalCorrelationId)
+            .HasColumnName("approval_correlation_id")
+            .HasMaxLength(200);
+        roe.Property(item => item.Revision)
+            .HasColumnName("revision")
+            .IsConcurrencyToken();
+        roe.HasIndex(item => new { item.TenantId, item.Id })
+            .IsUnique()
+            .HasDatabaseName("ux_rules_of_engagement_tenant_id");
+        roe.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
+            .HasDatabaseName("ix_rules_of_engagement_tenant_status");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
