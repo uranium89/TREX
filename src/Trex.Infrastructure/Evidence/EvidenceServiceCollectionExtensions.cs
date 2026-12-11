@@ -10,6 +10,10 @@ public sealed record EvidenceServiceOptions
     public EvidenceCaptureOptions Capture { get; init; } = new();
 
     public EvidenceEncryptionOptions Encryption { get; init; } = new();
+
+    public EvidenceRedactionOptions Redaction { get; init; } = new();
+
+    public EvidenceAccessOptions Access { get; init; } = new();
 }
 
 public static class EvidenceServiceCollectionExtensions
@@ -26,8 +30,11 @@ public static class EvidenceServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(options);
 
         var encryption = options.Encryption;
-        services.AddSingleton<IEvidenceRedactor, RedactingEvidenceRedactor>();
+        services.AddSingleton<IEvidenceRedactor>(
+            new RedactingEvidenceRedactor(options.Redaction));
         services.AddSingleton<IEvidenceProtector>(new AesGcmEvidenceProtector(encryption));
+        services.AddSingleton<IEvidenceAccessPolicy>(
+            new ConfiguredEvidenceAccessPolicy(options.Access));
         services.AddScoped<IEvidenceRepository, EfEvidenceRepository>();
         services.AddScoped<IEvidenceBlobStore, EfEvidenceBlobStore>();
         services.AddScoped(sp => new EvidenceCaptureService(
@@ -37,6 +44,8 @@ public static class EvidenceServiceCollectionExtensions
             sp.GetRequiredService<IEvidenceRepository>(),
             sp.GetRequiredService<Application.Time.IClock>(),
             options.Capture));
+        services.AddScoped<IEvidenceReader, EvidenceReader>();
+        services.AddScoped<EvidenceAccessService>();
         services.AddScoped<IToolEvidenceCapture, PersistentToolEvidenceCapture>();
         return services;
     }

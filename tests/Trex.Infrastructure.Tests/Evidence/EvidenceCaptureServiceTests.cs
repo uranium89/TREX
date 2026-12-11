@@ -56,6 +56,45 @@ public sealed class EvidenceCaptureServiceTests
     }
 
     [Fact]
+    public async Task Personal_data_is_redacted_before_encryption()
+    {
+        var harness = CreateHarness();
+        var input = Input(
+            """{"email":"user@example.com","ssn":"123-45-6789","card":"4111111111111111"}""",
+            "contact user@example.com or 123-45-6789");
+
+        var outcome = await harness.Service.CaptureAsync(input);
+
+        Assert.Equal(EvidenceCaptureStatus.Redacted, outcome.Status);
+        var record = await harness.Repository.FindAsync("tenant-a", outcome.EvidenceId);
+        var request = Decrypt(harness, record!, EvidenceDirection.Request);
+        var response = Decrypt(harness, record!, EvidenceDirection.Response);
+
+        Assert.DoesNotContain("user@example.com", request, StringComparison.Ordinal);
+        Assert.DoesNotContain("123-45-6789", request, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111111111111111", request, StringComparison.Ordinal);
+        Assert.DoesNotContain("user@example.com", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("123-45-6789", response, StringComparison.Ordinal);
+        Assert.Contains("[REDACTED]", request, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_allowlisted_false_positive_is_preserved()
+    {
+        var redactor = new RedactingEvidenceRedactor(new EvidenceRedactionOptions
+        {
+            AllowlistedValues = ["user@example.com"]
+        });
+
+        var result = redactor.Redact(
+            """{"email":"user@example.com","token":"secret-value"}""",
+            "application/json");
+
+        Assert.Contains("user@example.com", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-value", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Oversized_content_is_truncated_and_marked_partial()
     {
         var harness = CreateHarness(maxContentBytes: 1024);
@@ -173,6 +212,19 @@ public sealed class EvidenceCaptureServiceTests
         response,
         "application/json",
         IsError: false);
+
+    private static string Decrypt(
+        Harness harness,
+        EvidenceRecord record,
+        EvidenceDirection direction)
+    {
+        var reference = direction == EvidenceDirection.Request ? record.Request : record.Response;
+        var blob = harness.Blobs.FindAsync("tenant-a", reference!.Sha256).GetAwaiter().GetResult();
+        return Encoding.UTF8.GetString(harness.Protector.Unprotect(
+            blob!.Ciphertext,
+            blob.KeyId,
+            Aad("tenant-a", EngagementId, record.Id, direction)));
+    }
 
     private static string Aad(
         string tenant,

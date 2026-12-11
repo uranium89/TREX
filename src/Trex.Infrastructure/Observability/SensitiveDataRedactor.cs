@@ -23,7 +23,15 @@ public static partial class SensitiveDataRedactor
         "cookie",
         "credential",
         "private_key",
-        "session_id"
+        "session_id",
+        "email",
+        "ssn",
+        "social_security",
+        "credit_card",
+        "card_number",
+        "date_of_birth",
+        "dob",
+        "phone"
     ];
 
     private static readonly string[] TargetDerivedKeyFragments =
@@ -68,6 +76,9 @@ public static partial class SensitiveDataRedactor
         redacted = SecretAssignmentPattern().Replace(redacted, "$1=" + RedactedValue);
         redacted = TargetAssignmentPattern().Replace(redacted, "$1=" + RedactedValue);
         redacted = ConnectionStringPasswordPattern().Replace(redacted, "password=" + RedactedValue);
+        redacted = EmailPattern().Replace(redacted, RedactedValue);
+        redacted = SsnPattern().Replace(redacted, RedactedValue);
+        redacted = PaymentCardPattern().Replace(redacted, RedactedValue);
 
         return redacted;
     }
@@ -102,4 +113,19 @@ public static partial class SensitiveDataRedactor
 
     [GeneratedRegex(@"\b(?:password|pwd)\s*=\s*[^;\s]+", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, 250)]
     private static partial Regex ConnectionStringPasswordPattern();
+
+    [GeneratedRegex(
+        @"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        250)]
+    private static partial Regex EmailPattern();
+
+    [GeneratedRegex(@"\b\d{3}-\d{2}-\d{4}\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 250)]
+    private static partial Regex SsnPattern();
+
+    [GeneratedRegex(
+        @"\b(?:4\d{12}(?:\d{3})?|5[1-5]\d{14}|3[47]\d{13})\b",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        250)]
+    private static partial Regex PaymentCardPattern();
 }
