@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Governance;
@@ -55,6 +56,10 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<ToolAllowlistRecord> ToolAllowlists => Set<ToolAllowlistRecord>();
 
+    public DbSet<PlanRecord> Plans => Set<PlanRecord>();
+
+    public DbSet<IntentRecord> Intents => Set<IntentRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -63,6 +68,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureBudgets(modelBuilder);
         ConfigureGraph(modelBuilder);
         ConfigureTools(modelBuilder);
+        ConfigurePlanner(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -548,6 +554,57 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         allowlist.Property(item => item.Revision).HasColumnName("revision");
         allowlist.Property(item => item.ApprovedBy).HasColumnName("approved_by").HasMaxLength(200);
         allowlist.Property(item => item.ApprovedAtUtc).HasColumnName("approved_at_utc");
+    }
+
+    private static void ConfigurePlanner(ModelBuilder modelBuilder)
+    {
+        var plan = modelBuilder.Entity<PlanRecord>();
+        plan.ToTable("plans");
+        plan.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        plan.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        plan.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        plan.Property(item => item.Id).HasColumnName("id");
+        plan.Property(item => item.PlanKey).HasColumnName("plan_key").HasMaxLength(300);
+        plan.Property(item => item.Goal).HasColumnName("goal").HasMaxLength(1000);
+        plan.Property(item => item.GraphVersion).HasColumnName("graph_version").HasMaxLength(100);
+        plan.Property(item => item.Rationale).HasColumnName("rationale").HasMaxLength(2000);
+        plan.Property(item => item.ModelProvider).HasColumnName("model_provider").HasMaxLength(100);
+        plan.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        plan.HasIndex(item => new { item.TenantId, item.EngagementId, item.PlanKey })
+            .IsUnique()
+            .HasDatabaseName("ux_plans_tenant_key");
+
+        var intent = modelBuilder.Entity<IntentRecord>();
+        intent.ToTable("intents");
+        intent.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        intent.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        intent.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        intent.Property(item => item.Id).HasColumnName("id");
+        intent.Property(item => item.PlanId).HasColumnName("plan_id");
+        intent.Property(item => item.DedupKey).HasColumnName("dedup_key").HasMaxLength(64);
+        intent.Property(item => item.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(20);
+        intent.Property(item => item.Goal).HasColumnName("goal").HasMaxLength(1000);
+        intent.Property(item => item.TargetHost).HasColumnName("target_host").HasMaxLength(253);
+        intent.Property(item => item.TargetPort).HasColumnName("target_port");
+        intent.Property(item => item.ActionName).HasColumnName("action_name").HasMaxLength(200);
+        intent.Property(item => item.ActionClass).HasColumnName("action_class").HasConversion<string>().HasMaxLength(30);
+        intent.Property(item => item.Rationale).HasColumnName("rationale").HasMaxLength(1000);
+        intent.Property(item => item.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+        intent.Property(item => item.PolicyOutcome)
+            .HasColumnName("policy_outcome")
+            .HasConversion<string>()
+            .HasMaxLength(30);
+        intent.Property(item => item.Attempts).HasColumnName("attempts");
+        intent.Property(item => item.ClaimedBy).HasColumnName("claimed_by").HasMaxLength(200);
+        intent.Property(item => item.ClaimedAtUtc).HasColumnName("claimed_at_utc");
+        intent.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        intent.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        intent.Property(item => item.Revision).HasColumnName("revision").IsConcurrencyToken();
+        intent.HasIndex(item => new { item.TenantId, item.EngagementId, item.DedupKey })
+            .IsUnique()
+            .HasDatabaseName("ux_intents_tenant_dedup");
+        intent.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
+            .HasDatabaseName("ix_intents_tenant_status");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
