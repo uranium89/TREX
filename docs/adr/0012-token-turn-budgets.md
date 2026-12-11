@@ -26,6 +26,9 @@ when a cap is reached.
 - `BudgetService` denies when no policy exists or a reservation fails. Near the cap it
   returns `WrapUpRequired` so planners/workers produce a bounded wrap-up; at the cap no new
   model call is allowed.
+- `BudgetedLlmGateway` exposes the reservation decision (including `WrapUpRequired`) with the
+  response. Planner restricts near-cap plans to wrap-up/report work; worker skips new tool
+  calls and records a bounded wrap-up observation.
 - `BudgetedLlmGateway` reserves before each call and reconciles after:
   - known provider usage replaces the estimate;
   - missing/estimated usage retains the estimate;

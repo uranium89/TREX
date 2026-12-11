@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
+using Trex.AgentRuntime.Tests.Support;
 using Trex.Application.Agent;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
@@ -110,6 +111,33 @@ public sealed class PlannerServiceTests
     }
 
     [Fact]
+    public async Task Near_cap_planner_creates_only_a_bounded_wrap_up()
+    {
+        var harness = CreateHarness(ActionOnlyProposal(), wrapUp: true);
+
+        var result = await harness.Planner.PlanAsync(
+            "tenant-a", EngagementId, Request(), Actor, "c1");
+
+        var intent = Assert.Single(result.Intents);
+        Assert.Equal(IntentKind.WrapUp, intent.Kind);
+        Assert.Null(intent.ActionName);
+        Assert.Contains("wrap-up", result.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Exhausted_rate_limit_blocks_planning()
+    {
+        var harness = CreateHarness(ValidProposal(), rateAllowed: false);
+
+        var result = await harness.Planner.PlanAsync(
+            "tenant-a", EngagementId, Request(), Actor, "c1");
+
+        Assert.Equal(PlanStatus.Blocked, result.Status);
+        Assert.Empty(result.Intents);
+        Assert.Empty(harness.Mock.Requests);
+    }
+
+    [Fact]
     public async Task Missing_approved_roe_blocks_planning()
     {
         var harness = CreateHarness(ValidProposal(), includeRoe: false);
@@ -151,12 +179,32 @@ public sealed class PlannerServiceTests
         { "version":1, "rationale":"No work needed.", "intents":[] }
         """;
 
+    private static string ActionOnlyProposal() => JsonSerializer.Serialize(new
+    {
+        version = 1,
+        rationale = "Read the login page.",
+        intents = new[]
+        {
+            new
+            {
+                kind = "Recon",
+                goal = "Read the login page",
+                target = new { host = "app.lab.example", port = 443 },
+                action = new { name = "http.get", @class = "Passive" },
+                rationale = "Baseline read."
+            }
+        },
+        toolCalls = Array.Empty<object>()
+    });
+
     private static Harness CreateHarness(
         string modelText,
         bool allowlisted = true,
         bool includeRoe = true,
         EngagementState engagementState = EngagementState.Running,
-        bool allowBudget = true)
+        bool allowBudget = true,
+        bool wrapUp = false,
+        bool rateAllowed = true)
     {
         var audit = new CapturingAuditLog();
         var auditService = new AuditService(audit, new FixedClock());
@@ -217,13 +265,23 @@ public sealed class PlannerServiceTests
             "tenant-a", EngagementId, 100_000, 100, 100_000, 100, 10, Now, "human-1");
         var budgetService = new BudgetService(
             new FakeBudgetPolicyRepository(budgetPolicy),
-            new FakeBudgetAccounting(allowBudget),
+            new FakeBudgetAccounting(allowBudget, wrapUp),
             auditService,
             new FixedClock());
         var budgeted = new BudgetedLlmGateway(llmGateway, budgetService);
 
         var planner = new PlannerService(
-            engagements, killSwitch, roes, graph, plans, tools, actionPolicy, budgeted, auditService, new FixedClock());
+            engagements,
+            killSwitch,
+            roes,
+            graph,
+            plans,
+            tools,
+            actionPolicy,
+            new RateLimitService(new TestRateLimitStore(rateAllowed)),
+            budgeted,
+            auditService,
+            new FixedClock());
         return new Harness(planner, killSwitch, plans, mock, audit);
     }
 
@@ -534,7 +592,7 @@ public sealed class PlannerServiceTests
             Task.CompletedTask;
     }
 
-    private sealed class FakeBudgetAccounting(bool allow) : IBudgetAccountingStore
+    private sealed class FakeBudgetAccounting(bool allow, bool wrapUp) : IBudgetAccountingStore
     {
         public Task<BudgetReservation?> TryReserveAsync(
             BudgetPolicy policy, string tenantId, Guid engagementId, string workerId,
@@ -549,8 +607,20 @@ public sealed class PlannerServiceTests
             return Task.FromResult<BudgetReservation?>(new BudgetReservation(
                 Guid.NewGuid(), tenantId, engagementId, workerId, intentId, estimatedTokens,
                 reservedAtUtc,
-                new BudgetUsage(BudgetScope.Engagement, string.Empty, 100_000, 100, estimatedTokens, 1),
-                new BudgetUsage(BudgetScope.Worker, workerId, 100_000, 100, estimatedTokens, 1)));
+                new BudgetUsage(
+                    BudgetScope.Engagement,
+                    string.Empty,
+                    100_000,
+                    100,
+                    wrapUp ? 99_999 : estimatedTokens,
+                    wrapUp ? 99 : 1),
+                new BudgetUsage(
+                    BudgetScope.Worker,
+                    workerId,
+                    100_000,
+                    100,
+                    wrapUp ? 99_999 : estimatedTokens,
+                    wrapUp ? 99 : 1)));
         }
 
         public Task ReconcileAsync(

@@ -31,6 +31,7 @@ public sealed class PlannerService
     private readonly IPlanRepository _planRepository;
     private readonly IToolRegistryRepository _tools;
     private readonly ActionPolicyEvaluator _policy;
+    private readonly RateLimitService _rateLimits;
     private readonly BudgetedLlmGateway _gateway;
     private readonly AuditService _audit;
     private readonly IClock _clock;
@@ -43,6 +44,7 @@ public sealed class PlannerService
         IPlanRepository planRepository,
         IToolRegistryRepository tools,
         ActionPolicyEvaluator policy,
+        RateLimitService rateLimits,
         BudgetedLlmGateway gateway,
         AuditService audit,
         IClock clock)
@@ -54,6 +56,7 @@ public sealed class PlannerService
         _planRepository = planRepository ?? throw new ArgumentNullException(nameof(planRepository));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _rateLimits = rateLimits ?? throw new ArgumentNullException(nameof(rateLimits));
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -110,6 +113,21 @@ public sealed class PlannerService
             return await BlockedAsync(
                 tenantId, engagementId, actor, correlationId,
                 "A current approved Rules of Engagement is required.", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var rateLimit = await _rateLimits.CheckAsync(
+            tenantId,
+            engagementId,
+            roe.RateLimits,
+            "tool",
+            1,
+            _clock.UtcNow,
+            cancellationToken).ConfigureAwait(false);
+        if (!rateLimit.Allowed)
+        {
+            return await BlockedAsync(
+                tenantId, engagementId, actor, correlationId, rateLimit.Reason, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -219,6 +237,12 @@ public sealed class PlannerService
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var proposed in proposal.Intents)
         {
+            if (modelResponse.WrapUpRequired
+                && proposed.Kind is not (ProposedIntentKind.WrapUp or ProposedIntentKind.Report))
+            {
+                continue;
+            }
+
             var intent = await BuildIntentAsync(
                 tenantId, engagementId, actor, correlationId, plan.Id, proposed, cancellationToken)
                 .ConfigureAwait(false);
@@ -227,6 +251,23 @@ public sealed class PlannerService
             {
                 intents.Add(intent);
             }
+        }
+
+        if (modelResponse.WrapUpRequired && intents.Count == 0)
+        {
+            intents.Add(Intent.Create(
+                tenantId,
+                engagementId,
+                plan.Id,
+                IntentKind.WrapUp,
+                "Budget wrap-up: summarize progress and stop.",
+                null,
+                null,
+                null,
+                null,
+                "Budget is near its cap; no new assessment work may be planned.",
+                IntentPolicyOutcome.Allow,
+                _clock.UtcNow));
         }
 
         var saved = await _planRepository
@@ -244,7 +285,8 @@ public sealed class PlannerService
             actor,
             "planner.plan.created",
             $"Plan {saved.Id} {status} with {persistedForPlan.Length} intents; "
-            + $"{proposal.Intents.Count} proposals, provider {saved.ModelProvider}.",
+            + $"{proposal.Intents.Count} proposals, provider {saved.ModelProvider}"
+            + (modelResponse.WrapUpRequired ? " (wrap-up)." : "."),
             correlationId,
             AuditOutcome.Allowed,
             cancellationToken).ConfigureAwait(false);
@@ -253,7 +295,9 @@ public sealed class PlannerService
             status,
             status == PlanStatus.NoWork
                 ? "Planner produced no validated work."
-                : "Planner created bounded intents.",
+                : modelResponse.WrapUpRequired
+                    ? "Budget near cap; planner created a bounded wrap-up."
+                    : "Planner created bounded intents.",
             saved,
             persistedForPlan,
             saved.ModelProvider);

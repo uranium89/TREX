@@ -19,6 +19,8 @@ public static class GovernanceServiceCollectionExtensions
         services.AddScoped<ApprovalService>();
         services.AddScoped<ActionPolicyEvaluator>();
         services.AddScoped<IStopStateRepository, EfStopStateRepository>();
+        services.AddScoped<IRateLimitStore, EfRateLimitStore>();
+        services.AddScoped<RateLimitService>();
         services.AddSingleton<IWorkCancellationRegistry, InMemoryWorkCancellationRegistry>();
         services.AddScoped<KillSwitchService>();
         services.AddScoped<WorkGate>();
