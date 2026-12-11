@@ -25,6 +25,7 @@ builder.Services.AddTrexBudgets();
 builder.Services.AddTrexGraph();
 builder.Services.AddTrexTools();
 builder.Services.AddTrexAgentRuntime();
+builder.Services.AddTrexTraces();
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GovernanceExceptionHandler>();

@@ -60,6 +60,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<IntentRecord> Intents => Set<IntentRecord>();
 
+    public DbSet<ExecutionTraceRecord> ExecutionTraces => Set<ExecutionTraceRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -69,6 +71,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureGraph(modelBuilder);
         ConfigureTools(modelBuilder);
         ConfigurePlanner(modelBuilder);
+        ConfigureTraces(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -605,6 +608,30 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasDatabaseName("ux_intents_tenant_dedup");
         intent.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
             .HasDatabaseName("ix_intents_tenant_status");
+    }
+
+    private static void ConfigureTraces(ModelBuilder modelBuilder)
+    {
+        var trace = modelBuilder.Entity<ExecutionTraceRecord>();
+        trace.ToTable("execution_traces");
+        trace.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        trace.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        trace.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        trace.Property(item => item.Id).HasColumnName("id");
+        trace.Property(item => item.IntentId).HasColumnName("intent_id");
+        trace.Property(item => item.WorkerId).HasColumnName("worker_id").HasMaxLength(200);
+        trace.Property(item => item.ToolName).HasColumnName("tool_name").HasMaxLength(200);
+        trace.Property(item => item.Source).HasColumnName("source").HasConversion<string>().HasMaxLength(20);
+        trace.Property(item => item.Outcome).HasColumnName("outcome").HasConversion<string>().HasMaxLength(20);
+        trace.Property(item => item.Content).HasColumnName("content").HasColumnType("text");
+        trace.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
+        trace.Property(item => item.Truncated).HasColumnName("truncated");
+        trace.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        trace.Property(item => item.ExpiresAtUtc).HasColumnName("expires_at_utc");
+        trace.HasIndex(item => new { item.TenantId, item.EngagementId, item.CreatedAtUtc })
+            .HasDatabaseName("ix_execution_traces_engagement_created");
+        trace.HasIndex(item => new { item.TenantId, item.EngagementId, item.IntentId })
+            .HasDatabaseName("ix_execution_traces_intent");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
