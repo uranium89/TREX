@@ -10,6 +10,7 @@ using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Llm;
+using Trex.Infrastructure.Security;
 using Trex.Infrastructure.Tools;
 
 namespace Trex.Infrastructure.Persistence;
@@ -85,6 +86,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<AuthSessionRecord> AuthSessions => Set<AuthSessionRecord>();
 
+    public DbSet<SecretRecord> Secrets => Set<SecretRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -99,6 +102,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureEvidence(modelBuilder);
         ConfigureFindings(modelBuilder);
         ConfigureAuthSessions(modelBuilder);
+        ConfigureSecrets(modelBuilder);
         ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
@@ -918,5 +922,16 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             state => TenantFilterState.TenantId == null
                 || state.TenantId == TenantFilterState.TenantId
                 || state.TenantId == Trex.Domain.Governance.StopState.GlobalTenantId);
+    }
+
+    private static void ConfigureSecrets(ModelBuilder modelBuilder)
+    {
+        var secret = modelBuilder.Entity<SecretRecord>();
+        secret.ToTable("secrets");
+        secret.HasKey(item => new { item.TenantId, item.Name });
+        secret.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        secret.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        secret.Property(item => item.EnvelopeJson).HasColumnName("envelope_json").HasColumnType("text");
+        secret.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
     }
 }
