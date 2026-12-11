@@ -76,7 +76,8 @@ public interface IToolRegistryRepository
 public sealed record ToolExecutionResult(
     bool IsError,
     string Output,
-    IReadOnlyList<string> EvidenceReferences);
+    IReadOnlyList<string> EvidenceReferences,
+    int? StatusCode = null);
 
 public sealed record ToolExecutionEvidence(
     string TenantId,

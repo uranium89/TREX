@@ -139,6 +139,38 @@ public sealed class GovernedToolDispatcherTests
     }
 
     [Fact]
+    public async Task Transient_throttling_responses_are_retried_within_the_bound()
+    {
+        var harness = await CreateHarnessAsync();
+        harness.Sandbox.Results.Enqueue(new ToolExecutionResult(false, "throttled", [], 429));
+        harness.Sandbox.Results.Enqueue(new ToolExecutionResult(false, "throttled", [], 503));
+
+        var result = await harness.Dispatcher.InvokeAsync(
+            "tenant-a", EngagementId, "http.get", Arguments(), Actor, "corr");
+
+        Assert.Equal(ToolDispatchOutcome.Allowed, result.Outcome);
+        Assert.Equal(3, harness.Sandbox.Calls);
+        Assert.Equal(2, harness.Audit.Entries.Count(entry => entry.Action == "tool.retry"));
+    }
+
+    [Fact]
+    public async Task Persistent_throttling_stops_after_the_attempt_bound()
+    {
+        var harness = await CreateHarnessAsync();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            harness.Sandbox.Results.Enqueue(new ToolExecutionResult(true, "throttled", [], 429));
+        }
+
+        var result = await harness.Dispatcher.InvokeAsync(
+            "tenant-a", EngagementId, "http.get", Arguments(), Actor, "corr");
+
+        Assert.Equal(ToolDispatchOutcome.Failed, result.Outcome);
+        Assert.Equal(3, harness.Sandbox.Calls);
+        Assert.Equal(2, harness.Audit.Entries.Count(entry => entry.Action == "tool.retry"));
+    }
+
+    [Fact]
     public async Task Sandbox_or_evidence_failure_is_surfaced_and_audited()
     {
         var harness = await CreateHarnessAsync();
@@ -448,6 +480,7 @@ public sealed class GovernedToolDispatcherTests
     {
         public int Calls { get; private set; }
         public bool Fail { get; set; }
+        public Queue<ToolExecutionResult> Results { get; } = new();
 
         public Task<ToolExecutionResult> ExecuteAsync(
             ToolDefinition tool, JsonElement arguments, CancellationToken cancellationToken = default)
@@ -458,7 +491,10 @@ public sealed class GovernedToolDispatcherTests
                 throw new InvalidOperationException("sandbox failed");
             }
 
-            return Task.FromResult(new ToolExecutionResult(false, "ok", []));
+            return Task.FromResult(
+                Results.Count > 0
+                    ? Results.Dequeue()
+                    : new ToolExecutionResult(false, "ok", []));
         }
     }
 

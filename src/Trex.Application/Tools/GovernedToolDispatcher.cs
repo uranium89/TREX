@@ -3,6 +3,7 @@ using System.Text.Json;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Governance;
+using Trex.Application.Sandbox;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 using Trex.Domain.Governance;
@@ -27,6 +28,8 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
     private readonly IToolEvidenceCapture _evidence;
     private readonly AuditService _audit;
     private readonly IClock _clock;
+    private readonly HostNoiseGovernor? _noise;
+    private readonly BoundedRetryPolicy _retry;
 
     public GovernedToolDispatcher(
         IToolRegistryRepository repository,
@@ -38,7 +41,9 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
         IToolExecutionSandbox sandbox,
         IToolEvidenceCapture evidence,
         AuditService audit,
-        IClock clock)
+        IClock clock,
+        HostNoiseGovernor? noise = null,
+        BoundedRetryPolicy? retry = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
@@ -50,6 +55,8 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
         _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _noise = noise;
+        _retry = retry ?? new BoundedRetryPolicy();
     }
 
     public async Task<ToolDispatchResult> InvokeAsync(
@@ -243,9 +250,28 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
 
         try
         {
-            var execution = await _sandbox
-                .ExecuteAsync(tool, arguments, cancellationToken)
-                .ConfigureAwait(false);
+            var (execution, noiseReason) = await ExecuteWithNoiseAsync(
+                tenantId,
+                engagementId,
+                tool,
+                arguments,
+                host,
+                roe,
+                actor,
+                correlationId,
+                cancellationToken).ConfigureAwait(false);
+            if (execution is null)
+            {
+                return await DenyAsync(
+                    tenantId,
+                    engagementId,
+                    tool.Name,
+                    tool.Version,
+                    noiseReason,
+                    actor,
+                    correlationId,
+                    cancellationToken).ConfigureAwait(false);
+            }
 
             var evidenceReference = await _evidence
                 .CaptureAsync(
@@ -302,6 +328,73 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 tool.Version,
                 decision.ScopeDecision,
                 null);
+        }
+    }
+
+    private async Task<(ToolExecutionResult? Execution, string Reason)> ExecuteWithNoiseAsync(
+        string tenantId,
+        Guid engagementId,
+        ToolDefinition tool,
+        JsonElement arguments,
+        string host,
+        RulesOfEngagement roe,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        var policy = HostNoisePolicy.FromRoe(roe.RateLimits);
+        for (var attempt = 1; ; attempt++)
+        {
+            IHostNoiseLease? lease = null;
+            if (_noise is not null)
+            {
+                var acquisition = await _noise
+                    .TryAcquireAsync(
+                        tenantId,
+                        engagementId,
+                        host,
+                        policy,
+                        _clock.UtcNow,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (!acquisition.Allowed)
+                {
+                    return (null, acquisition.Reason);
+                }
+
+                lease = acquisition.Lease;
+            }
+
+            ToolExecutionResult execution;
+            try
+            {
+                execution = await _sandbox
+                    .ExecuteAsync(tool, arguments, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                if (lease is not null)
+                {
+                    await lease.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+
+            if (!_retry.ShouldRetry(attempt, execution.StatusCode))
+            {
+                return (execution, string.Empty);
+            }
+
+            await AuditAsync(
+                tenantId,
+                engagementId,
+                actor,
+                "tool.retry",
+                $"Tool '{tool.Name}' returned transient status {execution.StatusCode}; retry {attempt + 1} of {_retry.MaxAttempts}.",
+                correlationId,
+                AuditOutcome.Denied,
+                cancellationToken).ConfigureAwait(false);
+            await Task.Delay(_retry.DelayFor(attempt), cancellationToken).ConfigureAwait(false);
         }
     }
 
