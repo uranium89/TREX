@@ -9,6 +9,7 @@ using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Observability;
 using Trex.Infrastructure.Persistence;
 using Trex.Infrastructure.Scope;
+using Trex.Infrastructure.Tools;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +22,7 @@ builder.Services.AddTrexScope();
 builder.Services.AddTrexLlm(builder.Configuration);
 builder.Services.AddTrexBudgets();
 builder.Services.AddTrexGraph();
+builder.Services.AddTrexTools();
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GovernanceExceptionHandler>();
