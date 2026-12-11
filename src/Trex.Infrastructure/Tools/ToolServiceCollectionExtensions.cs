@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
+using Trex.Application.Sandbox;
 using Trex.Application.Tools;
 
 namespace Trex.Infrastructure.Tools;
@@ -17,6 +18,9 @@ public static class ToolServiceCollectionExtensions
         services.AddScoped<ToolRegistryService>();
         services.AddScoped<IToolExecutionSandbox, UnconfiguredToolSandbox>();
         services.AddScoped<IToolEvidenceCapture, UnconfiguredEvidenceCapture>();
+        services.AddSingleton<HostConcurrencyLimiter>();
+        services.AddScoped<HostNoiseGovernor>();
+        services.AddSingleton(new BoundedRetryPolicy());
         services.AddScoped<GovernedToolDispatcher>();
         services.AddScoped<IGovernedToolDispatcher>(sp => sp.GetRequiredService<GovernedToolDispatcher>());
         return services;
