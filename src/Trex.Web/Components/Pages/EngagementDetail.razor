@@ -1,0 +1,732 @@
+@page "/engagements/{Id:guid}"
+@rendermode InteractiveServer
+@using Trex.Web.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@using Trex.Application.Governance.Contracts
+@using Trex.Domain.Engagements
+@using Trex.Domain.Governance
+
+<PageTitle>Engagement @(detail?.Name ?? "detail")</PageTitle>
+
+@if (loading)
+{
+    <p role="status" aria-live="polite">Loading engagement…</p>
+}
+else if (loadError is not null)
+{
+    <div class="alert error" role="alert">
+        <h1>Could not load engagement</h1>
+        <p>@loadError</p>
+        <button type="button" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+else if (detail is null)
+{
+    <div class="alert error" role="alert">Engagement not found.</div>
+}
+else
+{
+    <div class="detail-header">
+        <h1>@detail.Name</h1>
+        <span class="@StateClass(detail.State)">@detail.State</span>
+        <a href="/engagements">Back to engagements</a>
+    </div>
+    <p class="meta">
+        Created @detail.CreatedAtUtc.ToString("u") · Updated @detail.UpdatedAtUtc.ToString("u")
+        @if (detail.TemplateId is not null)
+        {
+            <span> · Seeded from template v@detail.TemplateVersion</span>
+        }
+        @if (detail.Budget is not null)
+        {
+            <span> · Budget @detail.Budget.MaxActions actions / @detail.Budget.MaxTokens tokens / @detail.Budget.MaxDurationSeconds s</span>
+        }
+        else
+        {
+            <span> · No budget configured</span>
+        }
+    </p>
+
+    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+
+    @if (actionError is not null)
+    {
+        <div class="alert error" role="alert">@actionError</div>
+    }
+
+    @if (detail.Stop?.IsStopped == true)
+    {
+        <div class="stop-banner" role="alert">
+            <h2>Work is stopped</h2>
+            <p>
+                @detail.Stop.Reason
+                @if (detail.Stop.Scope == Trex.Domain.Governance.StopScope.Global)
+                {
+                    <span>(global stop)</span>
+                }
+            </p>
+            <p class="meta">
+                Stopped by @detail.Stop.StoppedBy at @detail.Stop.StoppedAtUtc?.ToString("u")
+            </p>
+            <div class="actions">
+                <button type="button" class="secondary" @onclick="ClearEngagementStopAsync">Clear stop</button>
+            </div>
+        </div>
+    }
+
+    <section class="panel" aria-labelledby="lifecycle-heading">
+        <h2 id="lifecycle-heading">Lifecycle actions</h2>
+        <div class="field">
+            <label for="transition-reason">Reason (optional)</label>
+            <input id="transition-reason" @bind="transitionReason" maxlength="1000" />
+        </div>
+        <div class="actions">
+            <button type="button" disabled="@(detail.State != EngagementState.Draft || busy)"
+                    @onclick='() => RequestActionAsync("submit", false)'>Submit for approval</button>
+            <button type="button" disabled="@(detail.State != EngagementState.PendingApproval || busy)"
+                    @onclick='() => RequestActionAsync("return-for-changes", false)'>Return for changes</button>
+            <button type="button" disabled="@(detail.State != EngagementState.PendingApproval || busy)"
+                    @onclick='() => RequestActionAsync("approve", false)'>Approve engagement</button>
+            <button type="button" disabled="@(detail.State != EngagementState.Approved || busy)"
+                    @onclick='() => RequestActionAsync("start", false)'>Start</button>
+            <button type="button" class="secondary" disabled="@(detail.State != EngagementState.Running || busy)"
+                    @onclick='() => RequestActionAsync("pause", true)'>Pause</button>
+            <button type="button" class="secondary" disabled="@(detail.State != EngagementState.Paused || busy)"
+                    @onclick='() => RequestActionAsync("resume", true)'>Resume</button>
+            <button type="button" disabled="@((detail.State is not (EngagementState.Running or EngagementState.Paused)) || busy)"
+                    @onclick='() => RequestActionAsync("complete", true)'>Complete</button>
+            <button type="button" class="danger" disabled="@(IsTerminal || busy)"
+                    @onclick='() => RequestActionAsync("abort", true)'>Abort</button>
+        </div>
+        @if (confirmingAction is not null)
+        {
+            <div class="alert info" role="status">
+                Press <strong>@confirmingAction</strong> again to confirm, or
+                <button type="button" class="ghost" @onclick="CancelConfirmation">Cancel</button>.
+            </div>
+        }
+        <div class="actions">
+            <button type="button" class="danger" disabled="@(busy)" @onclick="StopEngagementAsync">
+                Stop engagement now
+            </button>
+            <input aria-label="Stop reason" @bind="stopReason" maxlength="1000" placeholder="Stop reason" />
+        </div>
+    </section>
+
+    <div class="grid two">
+        <section class="panel" aria-labelledby="roe-heading">
+            <h2 id="roe-heading">Rules of Engagement</h2>
+            @if (detail.ApprovedRoe is null)
+            {
+                <p class="alert info">No approved RoE is current. Work cannot start.</p>
+            }
+            else
+            {
+                <p><strong>Approved v@detail.ApprovedRoe.Version</strong> — @detail.ApprovedRoe.AuthorizingParty</p>
+                <p class="meta">
+                    Window @detail.ApprovedRoe.ValidFromUtc.ToString("u") to
+                    @detail.ApprovedRoe.ValidUntilUtc.ToString("u") (@detail.ApprovedRoe.TimeZoneId)
+                </p>
+                <h3>Target scope</h3>
+                <ul class="list-plain">
+                    @foreach (var rule in detail.ApprovedRoe.AllowRules)
+                    {
+                        <li>Allow: @rule</li>
+                    }
+                    @foreach (var rule in detail.ApprovedRoe.DenyRules)
+                    {
+                        <li>Deny: @rule</li>
+                    }
+                </ul>
+                <h3>Permitted action classes</h3>
+                <p>@string.Join(", ", detail.ApprovedRoe.PermittedActionClasses)</p>
+                <h3>Rate limits</h3>
+                <ul class="list-plain">
+                    @foreach (var limit in detail.ApprovedRoe.RateLimits)
+                    {
+                        <li>@limit.Name: @limit.MaxActions / @limit.Window</li>
+                    }
+                </ul>
+            }
+
+            <h3>Version history</h3>
+            @if (roes.Count == 0)
+            {
+                <p class="muted">No RoE drafts yet.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table>
+                        <caption>RoE versions</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Version</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Window</th>
+                                <th scope="col">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var roe in roes)
+                            {
+                                <tr @key="roe.Id">
+                                    <td>v@roe.Version</td>
+                                    <td><span class="badge">@roe.Status</span></td>
+                                    <td>@roe.ValidFromUtc.ToString("u") – @roe.ValidUntilUtc.ToString("u")</td>
+                                    <td>
+                                        @if (roe.Status == RoeStatus.Draft && roe.CreatedBy != Api.ActorId)
+                                        {
+                                            <button type="button" class="secondary" @onclick="() => ApproveRoeAsync(roe.Version)">
+                                                Approve
+                                            </button>
+                                        }
+                                        else if (roe.Status == RoeStatus.Draft)
+                                        {
+                                            <span class="muted">You cannot approve your own RoE.</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="policy-heading">
+            <h2 id="policy-heading">Action policy</h2>
+            @if (detail.ActionPolicy is null)
+            {
+                <p class="alert info">No policy configured. Actions will be denied.</p>
+            }
+            else
+            {
+                <p class="meta">Version @detail.ActionPolicy.Version, updated by @detail.ActionPolicy.UpdatedBy</p>
+            }
+            <div class="form-grid">
+                @foreach (var actionClass in Enum.GetValues<ActionClass>())
+                {
+                    <div class="field">
+                        <label for="@($"policy-{actionClass}")">@actionClass</label>
+                        <select id="@($"policy-{actionClass}")" value="@policyModes[actionClass]"
+                                @onchange='args => SetPolicyMode(actionClass, args.Value?.ToString())'>
+                            @foreach (var mode in Enum.GetValues<ApprovalMode>())
+                            {
+                                <option value="@mode">@mode</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+            <div class="actions">
+                <button type="button" @onclick="SavePolicyAsync" disabled="@busy">Save policy</button>
+            </div>
+            <p class="help">Destructive actions always require individual human approval.</p>
+        </section>
+    </div>
+
+    <section class="panel" aria-labelledby="approvals-heading">
+        <h2 id="approvals-heading">Approval queue</h2>
+        @if (detail.PendingApprovals.Count == 0)
+        {
+            <p class="muted">No pending approvals.</p>
+        }
+        else
+        {
+            <div class="field">
+                <label for="approval-decision-reason">Decision note (optional)</label>
+                <input id="approval-decision-reason" @bind="approvalDecisionReason" maxlength="1000" />
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <caption>Pending action approvals</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Requested by</th>
+                            <th scope="col">Action</th>
+                            <th scope="col">Target</th>
+                            <th scope="col">Reason</th>
+                            <th scope="col">Expires (UTC)</th>
+                            <th scope="col">Decision</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var approval in detail.PendingApprovals)
+                        {
+                            <tr @key="approval.Id">
+                                <td>@approval.RequestedBy</td>
+                                <td>@approval.ActionClass / @approval.ActionName</td>
+                                <td>@approval.TargetHost:@approval.TargetPort</td>
+                                <td>@approval.RequestReason</td>
+                                <td>@approval.ExpiresAtUtc.ToString("u")</td>
+                                <td>
+                                    @if (approval.RequestedBy == Api.ActorId)
+                                    {
+                                        <span class="muted">Self-approval blocked</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="secondary"
+                                                @onclick="() => ApproveApprovalAsync(approval.Id)">Approve</button>
+                                        <button type="button" class="danger"
+                                                @onclick="() => DenyApprovalAsync(approval.Id)">Deny</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="roe-draft-heading">
+        <h2 id="roe-draft-heading">Create an RoE draft</h2>
+        <p class="lede">
+            A draft is not authorization. It must be reviewed and approved by another human
+            before work can start. Approved versions are immutable; amendments create a new version.
+        </p>
+        <div class="form-grid">
+            <div class="field">
+                <label for="roe-party">Authorizing party</label>
+                <input id="roe-party" @bind="authorizingParty" maxlength="300" />
+            </div>
+            <div class="field">
+                <label for="roe-hash">Document SHA-256 hash</label>
+                <input id="roe-hash" @bind="documentHash" maxlength="64" autocomplete="off" />
+                <span class="help">64 hex characters. The signed document remains outside this system.</span>
+            </div>
+            <div class="field">
+                <label for="roe-signature">Signature metadata</label>
+                <input id="roe-signature" @bind="signatureMetadata" maxlength="2000" />
+            </div>
+            <div class="field">
+                <label for="roe-from">Valid from (UTC)</label>
+                <input id="roe-from" type="datetime-local" @bind="validFrom" />
+            </div>
+            <div class="field">
+                <label for="roe-until">Valid until (UTC)</label>
+                <input id="roe-until" type="datetime-local" @bind="validUntil" />
+            </div>
+            <div class="field">
+                <label for="roe-timezone">Time zone</label>
+                <input id="roe-timezone" @bind="timeZone" maxlength="100" />
+            </div>
+            <div class="field">
+                <label for="roe-allow">Allow rules (comma separated)</label>
+                <input id="roe-allow" @bind="allowPatterns" placeholder="app.lab.example, *.lab.example" />
+            </div>
+            <div class="field">
+                <label for="roe-deny">Deny rules (comma separated)</label>
+                <input id="roe-deny" @bind="denyPatterns" placeholder="admin.lab.example" />
+            </div>
+        </div>
+        <fieldset class="field">
+            <legend>Permitted action classes</legend>
+            <div class="checkbox-row">
+                <label><input type="checkbox" @bind="allowPassive" /> Passive</label>
+                <label><input type="checkbox" @bind="allowActiveRead" /> ActiveRead</label>
+                <label><input type="checkbox" @bind="allowActiveIntrusive" /> ActiveIntrusive</label>
+                <label><input type="checkbox" @bind="allowDestructive" /> Destructive</label>
+            </div>
+        </fieldset>
+        <div class="form-grid">
+            <div class="field">
+                <label for="roe-rate-name">Rate limit name</label>
+                <input id="roe-rate-name" @bind="rateName" maxlength="100" />
+            </div>
+            <div class="field">
+                <label for="roe-rate-max">Max actions</label>
+                <input id="roe-rate-max" type="number" min="1" @bind="rateMax" />
+            </div>
+            <div class="field">
+                <label for="roe-rate-window">Window (seconds)</label>
+                <input id="roe-rate-window" type="number" min="1" @bind="rateWindowSeconds" />
+            </div>
+        </div>
+        <div class="actions">
+            <button type="button" @onclick="CreateRoeAsync" disabled="@busy">Create RoE draft</button>
+        </div>
+    </section>
+
+    <div class="grid two">
+        <section class="panel" aria-labelledby="scope-heading">
+            <h2 id="scope-heading">Check a target</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="scope-host">Host or IP</label>
+                    <input id="scope-host" @bind="scopeHost" />
+                </div>
+                <div class="field">
+                    <label for="scope-port">Port</label>
+                    <input id="scope-port" type="number" min="1" max="65535" @bind="scopePort" />
+                </div>
+            </div>
+            <div class="actions">
+                <button type="button" class="secondary" @onclick="EvaluateScopeAsync" disabled="@busy">
+                    Evaluate scope
+                </button>
+            </div>
+            @if (scopeDecision is not null)
+            {
+                <div class="@(scopeDecision.IsAllowed ? "alert success" : "alert error")" role="status">
+                    <p><strong>@(scopeDecision.IsAllowed ? "Allowed" : "Denied")</strong>: @scopeDecision.Reason</p>
+                    <p class="meta">Resolved: @string.Join(", ", scopeDecision.ResolvedAddresses)</p>
+                </div>
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="global-stop-heading">
+            <h2 id="global-stop-heading">Global stop</h2>
+            <p class="muted">A global stop halts all tenants and engagements.</p>
+            <div class="field">
+                <label for="global-stop-reason">Global stop reason</label>
+                <input id="global-stop-reason" @bind="globalStopReason" maxlength="1000" />
+            </div>
+            <div class="actions">
+                <button type="button" class="danger" @onclick="StopGlobalAsync" disabled="@busy">
+                    Stop all work
+                </button>
+                <button type="button" class="secondary" @onclick="ClearGlobalStopAsync" disabled="@busy">
+                    Clear global stop
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <section class="panel" aria-labelledby="audit-heading">
+        <h2 id="audit-heading">Recent audited decisions</h2>
+        @if (audits.Count == 0)
+        {
+            <p class="muted">No audit records yet.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <caption>Newest audit records first</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Time (UTC)</th>
+                            <th scope="col">Actor</th>
+                            <th scope="col">Action</th>
+                            <th scope="col">Outcome</th>
+                            <th scope="col">Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in audits)
+                        {
+                            <tr @key="entry.Sequence">
+                                <td>@entry.OccurredAtUtc.ToString("u")</td>
+                                <td>@entry.ActorId (@entry.ActorCategory)</td>
+                                <td>@entry.Action</td>
+                                <td><span class="badge">@entry.Outcome</span></td>
+                                <td>@entry.Reason</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private EngagementDetailView? detail;
+    private IReadOnlyList<RoeSummary> roes = [];
+    private IReadOnlyList<AuditEntryView> audits = [];
+    private ScopeDecisionView? scopeDecision;
+    private bool loading = true;
+    private bool busy;
+    private string? loadError;
+    private string? actionError;
+    private string? statusMessage;
+    private string? confirmingAction;
+    private string transitionReason = string.Empty;
+    private string stopReason = "Operator stop.";
+    private string globalStopReason = "Platform incident.";
+    private string approvalDecisionReason = string.Empty;
+
+    private string authorizingParty = string.Empty;
+    private string documentHash = string.Empty;
+    private string signatureMetadata = string.Empty;
+    private DateTime validFrom = DateTime.UtcNow.AddHours(-1);
+    private DateTime validUntil = DateTime.UtcNow.AddDays(1);
+    private string timeZone = "UTC";
+    private string allowPatterns = "app.lab.example";
+    private string denyPatterns = "admin.lab.example";
+    private bool allowPassive = true;
+    private bool allowActiveRead = true;
+    private bool allowActiveIntrusive;
+    private bool allowDestructive;
+    private string rateName = "actions";
+    private int rateMax = 30;
+    private int rateWindowSeconds = 60;
+
+    private string scopeHost = string.Empty;
+    private int scopePort = 443;
+    private readonly Dictionary<ActionClass, ApprovalMode> policyModes = new()
+    {
+        [ActionClass.Passive] = ApprovalMode.AutoAllow,
+        [ActionClass.ActiveRead] = ApprovalMode.AutoAllow,
+        [ActionClass.ActiveIntrusive] = ApprovalMode.RequireApproval,
+        [ActionClass.Destructive] = ApprovalMode.RequireApproval
+    };
+
+    private bool IsTerminal => detail is not null
+        && detail.State is EngagementState.Completed or EngagementState.Aborted;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        loadError = null;
+        try
+        {
+            detail = await Api.GetEngagementAsync(Id);
+            if (detail is null)
+            {
+                loadError = "The engagement was not found.";
+                return;
+            }
+
+            roes = await Api.ListRoeAsync(Id);
+            audits = await Api.ListAuditAsync(Id);
+            ApplyPolicyModes(detail.ActionPolicy);
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            loadError = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ApplyPolicyModes(ActionPolicySummary? policy)
+    {
+        if (policy is null)
+        {
+            return;
+        }
+
+        foreach (var action in Enum.GetValues<ActionClass>())
+        {
+            policyModes[action] = policy.Modes.TryGetValue(action, out var mode)
+                ? mode
+                : ApprovalMode.Forbid;
+        }
+    }
+
+    private void SetPolicyMode(ActionClass action, string? value)
+    {
+        if (Enum.TryParse<ApprovalMode>(value, out var mode))
+        {
+            policyModes[action] = mode;
+        }
+    }
+
+    private async Task RequestActionAsync(string action, bool confirm)
+    {
+        actionError = null;
+        statusMessage = null;
+
+        if (confirm && confirmingAction != action)
+        {
+            confirmingAction = action;
+            statusMessage = $"Press {action} again to confirm.";
+            return;
+        }
+
+        confirmingAction = null;
+        await ExecuteAsync(async () =>
+        {
+            await Api.TransitionAsync(Id, action, new TransitionRequest(transitionReason));
+            statusMessage = $"Transition '{action}' accepted.";
+            await LoadAsync();
+        });
+    }
+
+    private void CancelConfirmation()
+    {
+        confirmingAction = null;
+        statusMessage = "Action cancelled.";
+    }
+
+    private async Task ApproveRoeAsync(int version)
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.ApproveRoeAsync(Id, version);
+            statusMessage = $"RoE v{version} approved.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task CreateRoeAsync()
+    {
+        await ExecuteAsync(async () =>
+        {
+            var actions = new List<ActionClass>();
+            if (allowPassive)
+            {
+                actions.Add(ActionClass.Passive);
+            }
+
+            if (allowActiveRead)
+            {
+                actions.Add(ActionClass.ActiveRead);
+            }
+
+            if (allowActiveIntrusive)
+            {
+                actions.Add(ActionClass.ActiveIntrusive);
+            }
+
+            if (allowDestructive)
+            {
+                actions.Add(ActionClass.Destructive);
+            }
+
+            var request = new CreateRoeRequest(
+                authorizingParty,
+                documentHash,
+                signatureMetadata,
+                Utc(validFrom),
+                Utc(validUntil),
+                timeZone,
+                SplitPatterns(allowPatterns),
+                SplitPatterns(denyPatterns),
+                actions,
+                [new RateLimitRequest(rateName, rateMax, rateWindowSeconds)]);
+
+            var created = await Api.CreateRoeAsync(Id, request);
+            statusMessage = $"RoE v{created.Version} draft created. Another human must approve it.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task SavePolicyAsync()
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.ConfigurePolicyAsync(
+                Id,
+                new ConfigureActionPolicyRequest(new Dictionary<ActionClass, ApprovalMode>(policyModes)));
+            statusMessage = "Action policy saved.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task ApproveApprovalAsync(Guid approvalId)
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.ApproveApprovalAsync(approvalId, new DecisionRequest(approvalDecisionReason));
+            statusMessage = "Approval recorded.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task DenyApprovalAsync(Guid approvalId)
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.DenyApprovalAsync(approvalId, new DecisionRequest(approvalDecisionReason));
+            statusMessage = "Approval denied.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task StopEngagementAsync()
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.StopEngagementAsync(Id, new StopRequest(stopReason));
+            statusMessage = "Engagement stopped. Active work is cancelled.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task ClearEngagementStopAsync()
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.ClearEngagementStopAsync(Id);
+            statusMessage = "Engagement stop cleared.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task StopGlobalAsync()
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.StopGlobalAsync(new StopRequest(globalStopReason));
+            statusMessage = "Global stop activated. All work is cancelled.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task ClearGlobalStopAsync()
+    {
+        await ExecuteAsync(async () =>
+        {
+            await Api.ClearGlobalStopAsync();
+            statusMessage = "Global stop cleared.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task EvaluateScopeAsync()
+    {
+        scopeDecision = null;
+        await ExecuteAsync(async () =>
+        {
+            scopeDecision = await Api.EvaluateScopeAsync(
+                Id, new ScopeEvaluationRequest(scopeHost, scopePort));
+        });
+    }
+
+    private async Task ExecuteAsync(Func<Task> operation)
+    {
+        busy = true;
+        actionError = null;
+        try
+        {
+            await operation();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string[] SplitPatterns(string value) =>
+        value.Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static DateTimeOffset Utc(DateTime value) =>
+        new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private static string StateClass(EngagementState state) => state switch
+    {
+        EngagementState.Running => "badge ok",
+        EngagementState.Paused => "badge warn",
+        EngagementState.Aborted => "badge danger",
+        _ => "badge"
+    };
+}

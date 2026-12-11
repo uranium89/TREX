@@ -1,0 +1,184 @@
+@page "/engagements"
+@rendermode InteractiveServer
+@using Trex.Web.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@inject NavigationManager Navigation
+@using Trex.Application.Governance.Contracts
+
+<PageTitle>Engagements</PageTitle>
+
+<h1>Engagements</h1>
+<p class="lede">
+    Every engagement starts as a Draft. Work cannot start until a valid, approved Rules of
+    Engagement exists and policy and scope checks pass.
+</p>
+
+@if (loading)
+{
+    <p role="status" aria-live="polite">Loading engagements…</p>
+}
+else if (loadError is not null)
+{
+    <div class="alert error" role="alert">
+        <h2>Could not load engagements</h2>
+        <p>@loadError</p>
+        <button type="button" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+else if (engagements.Count == 0)
+{
+    <div class="alert info">
+        <p>No engagements yet. Create a draft below.</p>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <caption>Engagements in tenant @Api.TenantId</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Updated (UTC)</th>
+                    <th scope="col">Template</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var engagement in engagements)
+                {
+                    <tr @key="engagement.Id">
+                        <td><a href="@($"/engagements/{engagement.Id}")">@engagement.Name</a></td>
+                        <td><span class="@StateClass(engagement.State)">@engagement.State</span></td>
+                        <td>@engagement.UpdatedAtUtc.ToString("u")</td>
+                        <td>
+                            @if (engagement.TemplateId is null)
+                            {
+                                <span class="muted">None</span>
+                            }
+                            else
+                            {
+                                <span>v@engagement.TemplateVersion</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<section class="panel" aria-labelledby="create-engagement-heading">
+    <h2 id="create-engagement-heading">Create a draft engagement</h2>
+    <div class="form-grid">
+        <div class="field">
+            <label for="engagement-name">Engagement name</label>
+            <input id="engagement-name" @bind="newName" maxlength="200" autocomplete="off" />
+        </div>
+        <div class="field">
+            <label for="engagement-template">Start from template (optional)</label>
+            <select id="engagement-template" @bind="selectedTemplateId">
+                <option value="">No template</option>
+                @foreach (var template in templates)
+                {
+                    <option value="@template.Id">@template.Name (v@template.Version)</option>
+                }
+            </select>
+            <span class="help">Templates never copy authorization, approvals, or credentials.</span>
+        </div>
+    </div>
+    <div class="actions">
+        <button type="button" @onclick="CreateAsync" disabled="@creating">
+            @(creating ? "Creating…" : "Create draft")
+        </button>
+    </div>
+    @if (createError is not null)
+    {
+        <div class="alert error" role="alert">@createError</div>
+    }
+    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+</section>
+
+@code {
+    private IReadOnlyList<EngagementListItem> engagements = [];
+    private IReadOnlyList<TemplateListItem> templates = [];
+    private bool loading = true;
+    private bool creating;
+    private string? loadError;
+    private string? createError;
+    private string? statusMessage;
+    private string newName = string.Empty;
+    private string selectedTemplateId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        loadError = null;
+        try
+        {
+            engagements = await Api.ListEngagementsAsync();
+            templates = await Api.ListTemplatesAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            loadError = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        createError = null;
+        statusMessage = null;
+
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            createError = "Enter an engagement name.";
+            return;
+        }
+
+        Guid? templateId = null;
+        if (!string.IsNullOrWhiteSpace(selectedTemplateId))
+        {
+            if (!Guid.TryParse(selectedTemplateId, out var parsed))
+            {
+                createError = "Select a valid template.";
+                return;
+            }
+
+            templateId = parsed;
+        }
+
+        creating = true;
+        try
+        {
+            var created = await Api.CreateEngagementAsync(new CreateEngagementRequest(newName, templateId));
+            statusMessage = $"Draft '{created.Name}' created.";
+            Navigation.NavigateTo($"/engagements/{created.Id}");
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            createError = exception.Message;
+        }
+        finally
+        {
+            creating = false;
+        }
+    }
+
+    private static string StateClass(Trex.Domain.Engagements.EngagementState state) => state switch
+    {
+        Trex.Domain.Engagements.EngagementState.Running => "badge ok",
+        Trex.Domain.Engagements.EngagementState.Paused => "badge warn",
+        Trex.Domain.Engagements.EngagementState.Aborted => "badge danger",
+        _ => "badge"
+    };
+}

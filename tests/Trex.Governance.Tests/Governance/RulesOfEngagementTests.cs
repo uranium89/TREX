@@ -57,6 +57,16 @@ public sealed class RulesOfEngagementTests
     }
 
     [Fact]
+    public void Requester_cannot_approve_their_own_roe()
+    {
+        var roe = CreateDraft();
+
+        Assert.Throws<SelfApprovalException>(
+            () => roe.Approve("human-1", AuditActorCategory.Human, Now, "corr-approve"));
+        Assert.Equal(RoeStatus.Draft, roe.Status);
+    }
+
+    [Fact]
     public void Approved_version_cannot_be_approved_or_mutated_again()
     {
         var roe = CreateDraft();
