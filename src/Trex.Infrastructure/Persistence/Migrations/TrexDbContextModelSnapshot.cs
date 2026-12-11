@@ -554,6 +554,37 @@ namespace Trex.Infrastructure.Persistence.Migrations
                     b.ToTable("stop_states", (string)null);
                 });
 
+            modelBuilder.Entity("Trex.Infrastructure.Llm.LlmProviderSelectionRecord", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("EngagementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("engagement_id");
+
+                    b.Property<string>("IntentId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("intent_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("TenantId", "EngagementId", "IntentId");
+
+                    b.ToTable("llm_provider_selections", (string)null);
+                });
+
             modelBuilder.Entity("Trex.Infrastructure.Persistence.SystemSetting", b =>
                 {
                     b.Property<string>("TenantId")
