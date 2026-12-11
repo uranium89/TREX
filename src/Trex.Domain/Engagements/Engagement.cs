@@ -22,7 +22,9 @@ public sealed class Engagement
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
         string createdBy,
-        long version)
+        long version,
+        Guid? templateId,
+        int? templateVersion)
     {
         TenantId = tenantId;
         Id = id;
@@ -32,6 +34,8 @@ public sealed class Engagement
         UpdatedAtUtc = updatedAtUtc;
         CreatedBy = createdBy;
         Version = version;
+        TemplateId = templateId;
+        TemplateVersion = templateVersion;
     }
 
     public string TenantId { get; }
@@ -48,6 +52,12 @@ public sealed class Engagement
 
     public string CreatedBy { get; }
 
+    /// <summary>Template that seeded this engagement, if any. Never an authorization.</summary>
+    public Guid? TemplateId { get; }
+
+    /// <summary>Exact template version captured at creation time.</summary>
+    public int? TemplateVersion { get; }
+
     /// <summary>Optimistic concurrency token incremented by every accepted transition.</summary>
     public long Version { get; private set; }
 
@@ -61,12 +71,15 @@ public sealed class Engagement
         AuditActorCategory actorCategory,
         DateTimeOffset createdAtUtc,
         string correlationId,
-        Guid? id = null)
+        Guid? id = null,
+        Guid? templateId = null,
+        int? templateVersion = null)
     {
         ValidateIdentifier(tenantId, nameof(tenantId), MaxTenantIdLength);
         ValidateIdentifier(actorId, nameof(actorId), MaxActorIdLength);
         ValidateIdentifier(correlationId, nameof(correlationId), MaxCorrelationIdLength);
         ValidateName(name);
+        ValidateTemplateReference(templateId, templateVersion);
         _ = actorCategory;
 
         var now = createdAtUtc.ToUniversalTime();
@@ -78,7 +91,9 @@ public sealed class Engagement
             now,
             now,
             actorId,
-            0);
+            0,
+            templateId,
+            templateVersion);
     }
 
     /// <summary>Rehydrates persisted state. No transition history is reconstructed here.</summary>
@@ -90,11 +105,14 @@ public sealed class Engagement
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
         string createdBy,
-        long version)
+        long version,
+        Guid? templateId = null,
+        int? templateVersion = null)
     {
         ValidateIdentifier(tenantId, nameof(tenantId), MaxTenantIdLength);
         ValidateName(name);
         ValidateIdentifier(createdBy, nameof(createdBy), MaxActorIdLength);
+        ValidateTemplateReference(templateId, templateVersion);
         ArgumentOutOfRangeException.ThrowIfNegative(version);
 
         return new Engagement(
@@ -105,7 +123,24 @@ public sealed class Engagement
             createdAtUtc.ToUniversalTime(),
             updatedAtUtc.ToUniversalTime(),
             createdBy,
-            version);
+            version,
+            templateId,
+            templateVersion);
+    }
+
+    private static void ValidateTemplateReference(Guid? templateId, int? templateVersion)
+    {
+        if (templateId is null && templateVersion is null)
+        {
+            return;
+        }
+
+        if (templateId is null || templateVersion is null || templateVersion < 1)
+        {
+            throw new ArgumentException(
+                "Template id and a positive template version must be provided together.",
+                nameof(templateId));
+        }
     }
 
     public EngagementTransitionRecord Apply(

@@ -26,11 +26,21 @@ public sealed class EngagementService
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
+    public Task<Engagement> CreateAsync(
+        string tenantId,
+        string name,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default) =>
+        CreateAsync(tenantId, name, actor, correlationId, null, null, cancellationToken);
+
     public async Task<Engagement> CreateAsync(
         string tenantId,
         string name,
         ActorContext actor,
         string correlationId,
+        Guid? templateId,
+        int? templateVersion,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -42,7 +52,9 @@ public sealed class EngagementService
             actor.Id,
             actor.Category,
             now,
-            correlationId);
+            correlationId,
+            templateId: templateId,
+            templateVersion: templateVersion);
 
         await _audit.AppendAsync(
             new AuditEntryDraft
@@ -55,7 +67,10 @@ public sealed class EngagementService
                 OccurredAtUtc = now,
                 CorrelationId = correlationId,
                 Outcome = AuditOutcome.Allowed,
-                Reason = $"Draft engagement '{engagement.Name}' created."
+                Reason = templateId is null
+                    ? $"Draft engagement '{engagement.Name}' created."
+                    : $"Draft engagement '{engagement.Name}' created from template "
+                        + $"'{templateId:D}' v{templateVersion}; authorization is still required."
             },
             cancellationToken).ConfigureAwait(false);
 

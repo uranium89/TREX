@@ -21,6 +21,10 @@ public sealed class EngagementRecord
 
     public long Version { get; set; }
 
+    public Guid? TemplateId { get; set; }
+
+    public int? TemplateVersion { get; set; }
+
     public static EngagementRecord FromDomain(Engagement engagement) => new()
     {
         TenantId = engagement.TenantId,
@@ -30,7 +34,9 @@ public sealed class EngagementRecord
         CreatedAtUtc = engagement.CreatedAtUtc,
         UpdatedAtUtc = engagement.UpdatedAtUtc,
         CreatedBy = engagement.CreatedBy,
-        Version = engagement.Version
+        Version = engagement.Version,
+        TemplateId = engagement.TemplateId,
+        TemplateVersion = engagement.TemplateVersion
     };
 
     public Engagement ToDomain() => Engagement.Rehydrate(
@@ -41,5 +47,7 @@ public sealed class EngagementRecord
         CreatedAtUtc,
         UpdatedAtUtc,
         CreatedBy,
-        Version);
+        Version,
+        TemplateId,
+        TemplateVersion);
 }

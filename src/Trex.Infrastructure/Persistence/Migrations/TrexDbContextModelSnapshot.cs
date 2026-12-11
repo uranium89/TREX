@@ -134,6 +134,14 @@ namespace Trex.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("state");
 
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<int?>("TemplateVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("template_version");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
@@ -283,6 +291,87 @@ namespace Trex.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_approval_requests_tenant_status");
 
                     b.ToTable("approval_requests", (string)null);
+                });
+
+            modelBuilder.Entity("Trex.Infrastructure.Governance.EngagementTemplateRecord", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("BudgetMaxActions")
+                        .HasColumnType("integer")
+                        .HasColumnName("budget_max_actions");
+
+                    b.Property<double?>("BudgetMaxDurationSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("budget_max_duration_seconds");
+
+                    b.Property<int?>("BudgetMaxTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("budget_max_tokens");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("ModesJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("modes_json");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("RateLimitsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("rate_limits_json");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("ToolProfilesJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tool_profiles_json");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .HasDatabaseName("ix_engagement_templates_tenant_name");
+
+                    b.ToTable("engagement_templates", (string)null);
                 });
 
             modelBuilder.Entity("Trex.Infrastructure.Governance.RulesOfEngagementRecord", b =>

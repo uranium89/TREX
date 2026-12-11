@@ -105,7 +105,7 @@ public sealed class ActionPolicy
     public ApprovalMode ModeFor(ActionClass actionClass) =>
         _modes.TryGetValue(actionClass, out var mode) ? mode : ApprovalMode.Forbid;
 
-    private static Dictionary<ActionClass, ApprovalMode> ValidateModes(
+    internal static Dictionary<ActionClass, ApprovalMode> ValidateModes(
         IReadOnlyDictionary<ActionClass, ApprovalMode> modes)
     {
         ArgumentNullException.ThrowIfNull(modes);
