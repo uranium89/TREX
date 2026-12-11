@@ -21,4 +21,10 @@ public sealed record DockerSandboxOptions
     public TimeSpan CommandTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     public bool UseReadOnlyRootFilesystem { get; init; } = true;
+
+    /// <summary>
+    /// Create the engagement network without a default route so sandboxes cannot bypass the
+    /// egress proxy. A proxy must be attached to the same network to provide connectivity.
+    /// </summary>
+    public bool UseInternalNetwork { get; init; } = true;
 }

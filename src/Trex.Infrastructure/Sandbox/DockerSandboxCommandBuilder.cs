@@ -23,20 +23,31 @@ public static partial class DockerSandboxCommandBuilder
 
     public static IReadOnlyList<string> BuildNetworkCreate(
         string networkName,
-        SandboxSpec spec)
+        SandboxSpec spec,
+        bool internalNetwork = true)
     {
         ValidateName(networkName, nameof(networkName));
         ArgumentNullException.ThrowIfNull(spec);
 
-        return
-        [
+        var arguments = new List<string>
+        {
             "network", "create",
-            "--driver", "bridge",
+            "--driver", "bridge"
+        };
+        if (internalNetwork)
+        {
+            // No default route or NAT: the proxy must be attached to this network.
+            arguments.Add("--internal");
+        }
+
+        arguments.AddRange(
+        [
             "--label", $"{ManagedLabel}=true",
             "--label", $"{EngagementLabel}={spec.EngagementId:D}",
             "--label", $"{TenantLabel}={spec.TenantId}",
             networkName
-        ];
+        ]);
+        return arguments;
     }
 
     public static IReadOnlyList<string> BuildNetworkRemove(string networkName)

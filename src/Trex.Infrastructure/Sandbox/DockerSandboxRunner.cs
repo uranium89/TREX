@@ -144,7 +144,8 @@ public sealed class DockerSandboxRunner(DockerSandboxOptions? options = null) : 
         }
 
         var create = await RunDockerAsync(
-            DockerSandboxCommandBuilder.BuildNetworkCreate(networkName, spec),
+            DockerSandboxCommandBuilder.BuildNetworkCreate(
+                networkName, spec, _options.UseInternalNetwork),
             cancellationToken).ConfigureAwait(false);
         if (create.ExitCode != 0
             && !create.StandardError.Contains("already exists", StringComparison.OrdinalIgnoreCase))
