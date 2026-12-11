@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Trex.Application.Identity;
 using Trex.Infrastructure.Agent;
+using Trex.Infrastructure.Archive;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Evidence;
@@ -93,6 +94,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<LegalHoldRecord> LegalHolds => Set<LegalHoldRecord>();
 
+    public DbSet<EngagementArchiveRecord> EngagementArchives => Set<EngagementArchiveRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -109,6 +112,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureAuthSessions(modelBuilder);
         ConfigureSecrets(modelBuilder);
         ConfigureRetention(modelBuilder);
+        ConfigureArchives(modelBuilder);
         ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
@@ -967,5 +971,25 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         hold.Property(item => item.ReleasedAtUtc).HasColumnName("released_at_utc");
         hold.HasIndex(item => new { item.TenantId, item.Scope })
             .HasDatabaseName("ix_legal_holds_tenant_scope");
+    }
+
+    private static void ConfigureArchives(ModelBuilder modelBuilder)
+    {
+        var archive = modelBuilder.Entity<EngagementArchiveRecord>();
+        archive.ToTable("engagement_archives");
+        archive.HasKey(item => new { item.TenantId, item.Id });
+        archive.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        archive.Property(item => item.Id).HasColumnName("id");
+        archive.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        archive.Property(item => item.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+        archive.Property(item => item.StoragePath).HasColumnName("storage_path").HasMaxLength(500);
+        archive.Property(item => item.CiphertextSha256).HasColumnName("ciphertext_sha256").HasMaxLength(64);
+        archive.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        archive.Property(item => item.VerifiedAtUtc).HasColumnName("verified_at_utc");
+        archive.Property(item => item.RestoredAtUtc).HasColumnName("restored_at_utc");
+        archive.Property(item => item.RestoredEngagementId).HasColumnName("restored_engagement_id");
+        archive.Property(item => item.FailureReason).HasColumnName("failure_reason").HasMaxLength(2000);
+        archive.HasIndex(item => new { item.TenantId, item.EngagementId })
+            .HasDatabaseName("ix_engagement_archives_tenant_engagement");
     }
 }
