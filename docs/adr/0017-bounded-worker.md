@@ -29,8 +29,9 @@ Crashes must not permanently strand running intents.
 - Stale `Running` claims older than `StaleClaimAfter` and below `MaxAttempts` are returned to
   Pending for restart recovery. Attempts are persisted.
 - Intent state updates are revision-guarded. All claim/completion/failure outcomes are audited.
-- Rate-limit enforcement remains #31; the worker's tool path still rechecks all existing
-  governance controls.
+- `RateLimitService` consumes the RoE rate-limit windows before each tool dispatch. Planner
+  checks availability without consuming; worker consumes atomically and denies dispatch when
+  a window is exhausted. The dedicated noise governor (#31) can extend this further.
 
 ## Consequences
 

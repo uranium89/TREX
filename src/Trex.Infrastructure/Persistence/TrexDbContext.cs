@@ -62,6 +62,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<ExecutionTraceRecord> ExecutionTraces => Set<ExecutionTraceRecord>();
 
+    public DbSet<RateLimitCounterRecord> RateLimitCounters => Set<RateLimitCounterRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -72,6 +74,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureTools(modelBuilder);
         ConfigurePlanner(modelBuilder);
         ConfigureTraces(modelBuilder);
+        ConfigureRateLimits(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -632,6 +635,19 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasDatabaseName("ix_execution_traces_engagement_created");
         trace.HasIndex(item => new { item.TenantId, item.EngagementId, item.IntentId })
             .HasDatabaseName("ix_execution_traces_intent");
+    }
+
+    private static void ConfigureRateLimits(ModelBuilder modelBuilder)
+    {
+        var counter = modelBuilder.Entity<RateLimitCounterRecord>();
+        counter.ToTable("rate_limit_counters");
+        counter.HasKey(item => new { item.TenantId, item.EngagementId, item.Bucket, item.Name });
+        counter.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        counter.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        counter.Property(item => item.Bucket).HasColumnName("bucket").HasMaxLength(100);
+        counter.Property(item => item.Name).HasColumnName("name").HasMaxLength(100);
+        counter.Property(item => item.WindowStartUtc).HasColumnName("window_start_utc");
+        counter.Property(item => item.Count).HasColumnName("count");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)

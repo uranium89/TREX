@@ -29,6 +29,8 @@ public sealed class WorkerService
     private readonly IIntentClaimStore _claims;
     private readonly IPlanRepository _plans;
     private readonly IEngagementRepository _engagements;
+    private readonly IRoeRepository _roeRepository;
+    private readonly RateLimitService _rateLimits;
     private readonly WorkGate _workGate;
     private readonly BudgetedLlmGateway _gateway;
     private readonly IGovernedToolDispatcher _tools;
@@ -42,6 +44,8 @@ public sealed class WorkerService
         IIntentClaimStore claims,
         IPlanRepository plans,
         IEngagementRepository engagements,
+        IRoeRepository roeRepository,
+        RateLimitService rateLimits,
         WorkGate workGate,
         BudgetedLlmGateway gateway,
         IGovernedToolDispatcher tools,
@@ -54,6 +58,8 @@ public sealed class WorkerService
         _claims = claims ?? throw new ArgumentNullException(nameof(claims));
         _plans = plans ?? throw new ArgumentNullException(nameof(plans));
         _engagements = engagements ?? throw new ArgumentNullException(nameof(engagements));
+        _roeRepository = roeRepository ?? throw new ArgumentNullException(nameof(roeRepository));
+        _rateLimits = rateLimits ?? throw new ArgumentNullException(nameof(rateLimits));
         _workGate = workGate ?? throw new ArgumentNullException(nameof(workGate));
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
@@ -116,6 +122,22 @@ public sealed class WorkerService
                     correlationId,
                     WorkerRunStatus.Blocked,
                     $"Engagement is not Running ({(engagement is null ? "missing" : engagement.State.ToString())}).",
+                    [],
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var roe = await _roeRepository
+                .FindCurrentApprovedAsync(tenantId, engagementId, cancellationToken)
+                .ConfigureAwait(false);
+            if (roe is null || !roe.IsValidAt(_clock.UtcNow))
+            {
+                return await FailAsync(
+                    intent,
+                    intent.Revision,
+                    actor,
+                    correlationId,
+                    WorkerRunStatus.Blocked,
+                    "A current approved Rules of Engagement is required.",
                     [],
                     cancellationToken).ConfigureAwait(false);
             }
@@ -193,6 +215,32 @@ public sealed class WorkerService
                     exception.Message, [], cancellationToken).ConfigureAwait(false);
             }
 
+            if (model.WrapUpRequired)
+            {
+                var wrapUp = await RecordObservationAsync(
+                    tenantId,
+                    engagementId,
+                    intent,
+                    0,
+                    "budget-wrap-up",
+                    ExplorationCoverage.Explored,
+                    "Budget near cap: summarize and stop without new tool calls.",
+                    null,
+                    cancellationToken).ConfigureAwait(false);
+                intent.Complete(_clock.UtcNow);
+                await _plans.SaveIntentAsync(intent, expectedRevision, cancellationToken).ConfigureAwait(false);
+                await AuditAsync(
+                    tenantId, engagementId, actor, "worker.intent.wrapped_up",
+                    $"Intent {intent.Id} completed with a bounded budget wrap-up.", correlationId,
+                    AuditOutcome.Allowed, cancellationToken).ConfigureAwait(false);
+                return new WorkerRunResult(
+                    WorkerRunStatus.Completed,
+                    "Budget near cap; worker produced a bounded wrap-up.",
+                    intent,
+                    [wrapUp],
+                    []);
+            }
+
             var toolCalls = proposal.ToolCalls.Count > 0
                 ? proposal.ToolCalls.ToArray()
                 : await SynthesizeIntentToolCallAsync(tenantId, intent, cancellationToken).ConfigureAwait(false);
@@ -210,6 +258,33 @@ public sealed class WorkerService
             for (var index = 0; index < toolCalls.Length; index++)
             {
                 var call = toolCalls[index];
+                var rateLimit = await _rateLimits
+                    .TryConsumeAsync(
+                        tenantId,
+                        engagementId,
+                        roe.RateLimits,
+                        "tool",
+                        1,
+                        _clock.UtcNow,
+                        linked.Token)
+                    .ConfigureAwait(false);
+                if (!rateLimit.Allowed)
+                {
+                    var deniedNode = await RecordObservationAsync(
+                        tenantId,
+                        engagementId,
+                        intent,
+                        index,
+                        call.Tool,
+                        ExplorationCoverage.Denied,
+                        rateLimit.Reason,
+                        null,
+                        cancellationToken).ConfigureAwait(false);
+                    nodes.Add(deniedNode);
+                    failed = true;
+                    break;
+                }
+
                 var result = await _tools
                     .InvokeAsync(
                         tenantId,

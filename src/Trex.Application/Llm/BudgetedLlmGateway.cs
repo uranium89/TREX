@@ -65,7 +65,7 @@ public sealed class BudgetedLlmGateway
                 isEstimated,
                 cancellationToken).ConfigureAwait(false);
 
-            return new BudgetedLlmResponse(response, decision.Reservation);
+            return new BudgetedLlmResponse(response, decision.Reservation, decision.WrapUpRequired);
         }
         catch (OperationCanceledException)
         {

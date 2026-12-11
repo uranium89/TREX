@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
+using Trex.AgentRuntime.Tests.Support;
 using Trex.Application.Agent;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
@@ -104,6 +105,32 @@ public sealed class WorkerServiceTests
     }
 
     [Fact]
+    public async Task Budget_wrap_up_skips_new_tool_dispatch()
+    {
+        var harness = await CreateHarnessAsync(ToolDispatchOutcome.Allowed, wrapUp: true);
+
+        var result = await harness.Worker.RunOnceAsync(
+            "tenant-a", EngagementId, "worker-1", Actor, "corr");
+
+        Assert.Equal(WorkerRunStatus.Completed, result.Status);
+        Assert.Empty(harness.Dispatcher.Calls);
+        Assert.Contains(harness.Graph.Nodes, node => node.Label.Contains("Budget near cap", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Rate_limit_denial_blocks_tool_dispatch()
+    {
+        var harness = await CreateHarnessAsync(ToolDispatchOutcome.Allowed, rateAllowed: false);
+
+        var result = await harness.Worker.RunOnceAsync(
+            "tenant-a", EngagementId, "worker-1", Actor, "corr");
+
+        Assert.Equal(WorkerRunStatus.Failed, result.Status);
+        Assert.Empty(harness.Dispatcher.Calls);
+        Assert.Contains(harness.Graph.Nodes, node => node.Coverage == ExplorationCoverage.Denied);
+    }
+
+    [Fact]
     public async Task Paused_or_terminal_engagement_fails_after_claim()
     {
         var harness = await CreateHarnessAsync(
@@ -149,7 +176,9 @@ public sealed class WorkerServiceTests
     private static async Task<Harness> CreateHarnessAsync(
         ToolDispatchOutcome outcome,
         bool allowBudget = true,
-        EngagementState engagementState = EngagementState.Running)
+        EngagementState engagementState = EngagementState.Running,
+        bool wrapUp = false,
+        bool rateAllowed = true)
     {
         var audit = new CapturingAuditLog();
         var auditService = new AuditService(audit, new FixedClock());
@@ -187,13 +216,15 @@ public sealed class WorkerServiceTests
             "tenant-a", EngagementId, 100_000, 100, 100_000, 100, 10, Now, "human-1");
         var budget = new BudgetService(
             new FakeBudgetPolicyRepository(policy),
-            new FakeBudgetAccounting(allowBudget),
+            new FakeBudgetAccounting(allowBudget, wrapUp),
             auditService,
             new FixedClock());
         var worker = new WorkerService(
             claims,
             plans,
             engagementRepository,
+            roeRepository,
+            new RateLimitService(new TestRateLimitStore(rateAllowed)),
             workGate,
             new BudgetedLlmGateway(llm, budget),
             dispatcher,
@@ -540,7 +571,7 @@ public sealed class WorkerServiceTests
             Task.CompletedTask;
     }
 
-    private sealed class FakeBudgetAccounting(bool allow) : IBudgetAccountingStore
+    private sealed class FakeBudgetAccounting(bool allow, bool wrapUp) : IBudgetAccountingStore
     {
         public Task<BudgetReservation?> TryReserveAsync(
             BudgetPolicy policy, string tenantId, Guid engagementId, string workerId,
@@ -555,8 +586,12 @@ public sealed class WorkerServiceTests
             return Task.FromResult<BudgetReservation?>(new BudgetReservation(
                 Guid.NewGuid(), tenantId, engagementId, workerId, intentId, estimatedTokens,
                 reservedAtUtc,
-                new BudgetUsage(BudgetScope.Engagement, string.Empty, 100_000, 100, estimatedTokens, 1),
-                new BudgetUsage(BudgetScope.Worker, workerId, 100_000, 100, estimatedTokens, 1)));
+                new BudgetUsage(
+                    BudgetScope.Engagement, string.Empty, 100_000, 100,
+                    wrapUp ? 99_999 : estimatedTokens, wrapUp ? 99 : 1),
+                new BudgetUsage(
+                    BudgetScope.Worker, workerId, 100_000, 100,
+                    wrapUp ? 99_999 : estimatedTokens, wrapUp ? 99 : 1)));
         }
 
         public Task ReconcileAsync(

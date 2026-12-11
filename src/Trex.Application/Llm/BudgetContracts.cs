@@ -25,7 +25,10 @@ public sealed record BudgetDecision(
     public static BudgetDecision Deny(string reason) => new(false, false, reason, null);
 }
 
-public sealed record BudgetedLlmResponse(LlmResponse Response, BudgetReservation Reservation);
+public sealed record BudgetedLlmResponse(
+    LlmResponse Response,
+    BudgetReservation Reservation,
+    bool WrapUpRequired);
 
 public interface IBudgetPolicyRepository
 {
