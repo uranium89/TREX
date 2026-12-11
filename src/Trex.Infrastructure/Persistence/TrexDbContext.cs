@@ -10,6 +10,7 @@ using Trex.Infrastructure.Findings;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Identity;
+using Trex.Infrastructure.Integrations;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Security;
@@ -96,6 +97,10 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<EngagementArchiveRecord> EngagementArchives => Set<EngagementArchiveRecord>();
 
+    public DbSet<TicketConnectionRecord> TicketConnections => Set<TicketConnectionRecord>();
+
+    public DbSet<TicketLinkRecord> TicketLinks => Set<TicketLinkRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -113,6 +118,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureSecrets(modelBuilder);
         ConfigureRetention(modelBuilder);
         ConfigureArchives(modelBuilder);
+        ConfigureIntegrations(modelBuilder);
         ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
@@ -991,5 +997,28 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         archive.Property(item => item.FailureReason).HasColumnName("failure_reason").HasMaxLength(2000);
         archive.HasIndex(item => new { item.TenantId, item.EngagementId })
             .HasDatabaseName("ix_engagement_archives_tenant_engagement");
+    }
+
+    private static void ConfigureIntegrations(ModelBuilder modelBuilder)
+    {
+        var connection = modelBuilder.Entity<TicketConnectionRecord>();
+        connection.ToTable("ticket_connections");
+        connection.HasKey(item => new { item.TenantId, item.Provider });
+        connection.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        connection.Property(item => item.Provider).HasColumnName("provider").HasConversion<string>().HasMaxLength(20);
+        connection.Property(item => item.BaseUrl).HasColumnName("base_url").HasMaxLength(500);
+        connection.Property(item => item.ProjectKey).HasColumnName("project_key").HasMaxLength(100);
+        connection.Property(item => item.TokenSecretName).HasColumnName("token_secret_name").HasMaxLength(200);
+        connection.Property(item => item.IsEnabled).HasColumnName("is_enabled");
+
+        var link = modelBuilder.Entity<TicketLinkRecord>();
+        link.ToTable("ticket_links");
+        link.HasKey(item => new { item.TenantId, item.FindingId, item.Provider });
+        link.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        link.Property(item => item.FindingId).HasColumnName("finding_id");
+        link.Property(item => item.Provider).HasColumnName("provider").HasConversion<string>().HasMaxLength(20);
+        link.Property(item => item.ExternalId).HasColumnName("external_id").HasMaxLength(200);
+        link.Property(item => item.Url).HasColumnName("url").HasMaxLength(1000);
+        link.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
     }
 }

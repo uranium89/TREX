@@ -31,7 +31,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261211175456_AddAuthSessions",
         "20261211182938_AddSecrets",
         "20261211184323_AddRetentionAndLegalHolds",
-        "20261211185656_AddEngagementArchives"
+        "20261211185656_AddEngagementArchives",
+        "20261211194728_AddTicketing"
     ];
 
     [Fact]
