@@ -259,6 +259,21 @@ public sealed class Intent
         Revision++;
     }
 
+    /// <summary>Returns a stale running claim to Pending for retry after a restart.</summary>
+    public void Requeue(DateTimeOffset updatedAtUtc)
+    {
+        if (Status != IntentStatus.Running)
+        {
+            throw new InvalidOperationException($"Intent '{Id}' is {Status}, not Running.");
+        }
+
+        Status = IntentStatus.Pending;
+        ClaimedBy = null;
+        ClaimedAtUtc = null;
+        UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
+        Revision++;
+    }
+
     public void Fail(DateTimeOffset failedAtUtc)
     {
         if (Status is IntentStatus.Completed or IntentStatus.Cancelled)

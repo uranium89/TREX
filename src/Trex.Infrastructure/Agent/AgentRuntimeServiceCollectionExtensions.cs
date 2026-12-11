@@ -12,7 +12,10 @@ public static class AgentRuntimeServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<IPlanRepository, EfPlanRepository>();
+        services.AddScoped<IIntentClaimStore, EfIntentClaimStore>();
+        services.AddSingleton(new WorkerOptions());
         services.AddScoped<PlannerService>();
+        services.AddScoped<WorkerService>();
         return services;
     }
 }

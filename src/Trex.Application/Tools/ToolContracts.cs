@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Trex.Application.Engagements;
 using Trex.Domain.Scope;
 using Trex.Domain.Tools;
 
@@ -87,6 +88,19 @@ public sealed record ToolExecutionEvidence(
     int TargetPort,
     bool IsError,
     string Output);
+
+public interface IGovernedToolDispatcher
+{
+    Task<ToolDispatchResult> InvokeAsync(
+        string tenantId,
+        Guid engagementId,
+        string toolName,
+        JsonElement arguments,
+        ActorContext actor,
+        string correlationId,
+        Guid? approvalId = null,
+        CancellationToken cancellationToken = default);
+}
 
 public interface IToolExecutionSandbox
 {
