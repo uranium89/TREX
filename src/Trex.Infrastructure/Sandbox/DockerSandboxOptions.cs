@@ -1,0 +1,24 @@
+namespace Trex.Infrastructure.Sandbox;
+
+/// <summary>
+/// Docker runtime settings. The executable is deliberately configurable for test agents but
+/// there is no local-process fallback: if Docker is unavailable creation fails explicitly.
+/// </summary>
+public sealed record DockerSandboxOptions
+{
+    public string DockerExecutable { get; init; } = "docker";
+
+    /// <summary>Prefix for the dedicated per-engagement bridge network.</summary>
+    public string NetworkPrefix { get; init; } = "trex-net";
+
+    /// <summary>Identity used for every sandbox process. Never root.</summary>
+    public string NonRootUser { get; init; } = "65534:65534";
+
+    /// <summary>Writable tmpfs size; the root filesystem stays read-only.</summary>
+    public string TemporaryFileSystemSize { get; init; } = "64m";
+
+    /// <summary>Timeout for short Docker control commands.</summary>
+    public TimeSpan CommandTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    public bool UseReadOnlyRootFilesystem { get; init; } = true;
+}
