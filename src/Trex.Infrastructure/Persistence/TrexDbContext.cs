@@ -20,6 +20,10 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<RulesOfEngagementRecord> RoeVersions => Set<RulesOfEngagementRecord>();
 
+    public DbSet<ActionPolicyRecord> ActionPolicies => Set<ActionPolicyRecord>();
+
+    public DbSet<ApprovalRequestRecord> ApprovalRequests => Set<ApprovalRequestRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -27,6 +31,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
+        ConfigureActionPolicies(modelBuilder);
+        ConfigureApprovalRequests(modelBuilder);
 
         var setting = modelBuilder.Entity<SystemSetting>();
         setting.ToTable("system_settings");
@@ -146,6 +152,86 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasDatabaseName("ux_rules_of_engagement_tenant_id");
         roe.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
             .HasDatabaseName("ix_rules_of_engagement_tenant_status");
+    }
+
+    private static void ConfigureActionPolicies(ModelBuilder modelBuilder)
+    {
+        var policy = modelBuilder.Entity<ActionPolicyRecord>();
+        policy.ToTable("action_policies");
+        policy.HasKey(item => new { item.TenantId, item.EngagementId });
+        policy.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        policy.Property(item => item.EngagementId)
+            .HasColumnName("engagement_id");
+        policy.Property(item => item.Version)
+            .HasColumnName("version");
+        policy.Property(item => item.Revision)
+            .HasColumnName("revision")
+            .IsConcurrencyToken();
+        policy.Property(item => item.ModesJson)
+            .HasColumnName("modes_json")
+            .HasColumnType("text");
+        policy.Property(item => item.UpdatedAtUtc)
+            .HasColumnName("updated_at_utc");
+        policy.Property(item => item.UpdatedBy)
+            .HasColumnName("updated_by")
+            .HasMaxLength(200);
+    }
+
+    private static void ConfigureApprovalRequests(ModelBuilder modelBuilder)
+    {
+        var approval = modelBuilder.Entity<ApprovalRequestRecord>();
+        approval.ToTable("approval_requests");
+        approval.HasKey(item => new { item.TenantId, item.Id });
+        approval.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        approval.Property(item => item.Id)
+            .HasColumnName("id");
+        approval.Property(item => item.EngagementId)
+            .HasColumnName("engagement_id");
+        approval.Property(item => item.ActionName)
+            .HasColumnName("action_name")
+            .HasMaxLength(200);
+        approval.Property(item => item.ActionClass)
+            .HasColumnName("action_class")
+            .HasConversion<string>()
+            .HasMaxLength(30);
+        approval.Property(item => item.TargetHost)
+            .HasColumnName("target_host")
+            .HasMaxLength(253);
+        approval.Property(item => item.TargetPort)
+            .HasColumnName("target_port");
+        approval.Property(item => item.RequestedBy)
+            .HasColumnName("requested_by")
+            .HasMaxLength(200);
+        approval.Property(item => item.RequestReason)
+            .HasColumnName("request_reason")
+            .HasMaxLength(1000);
+        approval.Property(item => item.RequestedAtUtc)
+            .HasColumnName("requested_at_utc");
+        approval.Property(item => item.ExpiresAtUtc)
+            .HasColumnName("expires_at_utc");
+        approval.Property(item => item.Status)
+            .HasColumnName("status")
+            .HasConversion<string>()
+            .HasMaxLength(20);
+        approval.Property(item => item.DecidedBy)
+            .HasColumnName("decided_by")
+            .HasMaxLength(200);
+        approval.Property(item => item.DecidedAtUtc)
+            .HasColumnName("decided_at_utc");
+        approval.Property(item => item.DecisionReason)
+            .HasColumnName("decision_reason")
+            .HasMaxLength(1000);
+        approval.Property(item => item.ConsumedAtUtc)
+            .HasColumnName("consumed_at_utc");
+        approval.Property(item => item.Revision)
+            .HasColumnName("revision")
+            .IsConcurrencyToken();
+        approval.HasIndex(item => new { item.TenantId, item.EngagementId, item.Status })
+            .HasDatabaseName("ix_approval_requests_tenant_status");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)

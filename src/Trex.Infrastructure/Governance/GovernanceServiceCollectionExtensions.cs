@@ -13,6 +13,11 @@ public static class GovernanceServiceCollectionExtensions
 
         services.AddScoped<IRoeRepository, EfRoeRepository>();
         services.AddScoped<RoeService>();
+        services.AddScoped<IActionPolicyRepository, EfActionPolicyRepository>();
+        services.AddScoped<IApprovalRepository, EfApprovalRepository>();
+        services.AddScoped<ActionPolicyService>();
+        services.AddScoped<ApprovalService>();
+        services.AddScoped<ActionPolicyEvaluator>();
         return services;
     }
 }
