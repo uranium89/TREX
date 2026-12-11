@@ -12,6 +12,7 @@ using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Integrations;
 using Trex.Infrastructure.Integrations.Siem;
+using Trex.Infrastructure.Integrations.Webhooks;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Security;
@@ -104,6 +105,9 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<SiemConfigurationRecord> SiemConfigurations => Set<SiemConfigurationRecord>();
 
+    public DbSet<WebhookSubscriptionRecord> WebhookSubscriptions =>
+        Set<WebhookSubscriptionRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -123,6 +127,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureArchives(modelBuilder);
         ConfigureIntegrations(modelBuilder);
         ConfigureSiem(modelBuilder);
+        ConfigureWebhooks(modelBuilder);
         ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
@@ -1036,5 +1041,18 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         siem.Property(item => item.Format).HasColumnName("format").HasConversion<string>().HasMaxLength(20);
         siem.Property(item => item.Endpoint).HasColumnName("endpoint").HasMaxLength(500);
         siem.Property(item => item.TokenSecretName).HasColumnName("token_secret_name").HasMaxLength(200);
+    }
+
+    private static void ConfigureWebhooks(ModelBuilder modelBuilder)
+    {
+        var webhook = modelBuilder.Entity<WebhookSubscriptionRecord>();
+        webhook.ToTable("webhook_subscriptions");
+        webhook.HasKey(item => new { item.TenantId, item.Id });
+        webhook.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        webhook.Property(item => item.Id).HasColumnName("id");
+        webhook.Property(item => item.Url).HasColumnName("url").HasMaxLength(1000);
+        webhook.Property(item => item.SecretName).HasColumnName("secret_name").HasMaxLength(200);
+        webhook.Property(item => item.EventsJson).HasColumnName("events_json").HasColumnType("text");
+        webhook.Property(item => item.IsEnabled).HasColumnName("is_enabled");
     }
 }
