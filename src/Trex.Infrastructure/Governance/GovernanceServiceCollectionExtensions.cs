@@ -22,6 +22,8 @@ public static class GovernanceServiceCollectionExtensions
         services.AddSingleton<IWorkCancellationRegistry, InMemoryWorkCancellationRegistry>();
         services.AddScoped<KillSwitchService>();
         services.AddScoped<WorkGate>();
+        services.AddScoped<IEngagementTemplateRepository, EfEngagementTemplateRepository>();
+        services.AddScoped<TemplateService>();
         return services;
     }
 }

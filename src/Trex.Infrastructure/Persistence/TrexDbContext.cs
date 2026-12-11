@@ -26,6 +26,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<StopStateRecord> StopStates => Set<StopStateRecord>();
 
+    public DbSet<EngagementTemplateRecord> EngagementTemplates => Set<EngagementTemplateRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -36,6 +38,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
         ConfigureStopStates(modelBuilder);
+        ConfigureEngagementTemplates(modelBuilder);
 
         var setting = modelBuilder.Entity<SystemSetting>();
         setting.ToTable("system_settings");
@@ -82,6 +85,10 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         engagement.Property(item => item.Version)
             .HasColumnName("version")
             .IsConcurrencyToken();
+        engagement.Property(item => item.TemplateId)
+            .HasColumnName("template_id");
+        engagement.Property(item => item.TemplateVersion)
+            .HasColumnName("template_version");
         engagement.HasIndex(item => new { item.TenantId, item.State })
             .HasDatabaseName("ix_engagements_tenant_state");
     }
@@ -273,6 +280,53 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         stop.Property(item => item.Revision)
             .HasColumnName("revision")
             .IsConcurrencyToken();
+    }
+
+    private static void ConfigureEngagementTemplates(ModelBuilder modelBuilder)
+    {
+        var template = modelBuilder.Entity<EngagementTemplateRecord>();
+        template.ToTable("engagement_templates");
+        template.HasKey(item => new { item.TenantId, item.Id });
+        template.Property(item => item.TenantId)
+            .HasColumnName("tenant_id")
+            .HasMaxLength(64);
+        template.Property(item => item.Id)
+            .HasColumnName("id");
+        template.Property(item => item.Name)
+            .HasColumnName("name")
+            .HasMaxLength(200);
+        template.Property(item => item.Version)
+            .HasColumnName("version");
+        template.Property(item => item.Revision)
+            .HasColumnName("revision")
+            .IsConcurrencyToken();
+        template.Property(item => item.ModesJson)
+            .HasColumnName("modes_json")
+            .HasColumnType("text");
+        template.Property(item => item.BudgetMaxActions)
+            .HasColumnName("budget_max_actions");
+        template.Property(item => item.BudgetMaxTokens)
+            .HasColumnName("budget_max_tokens");
+        template.Property(item => item.BudgetMaxDurationSeconds)
+            .HasColumnName("budget_max_duration_seconds");
+        template.Property(item => item.RateLimitsJson)
+            .HasColumnName("rate_limits_json")
+            .HasColumnType("text");
+        template.Property(item => item.ToolProfilesJson)
+            .HasColumnName("tool_profiles_json")
+            .HasColumnType("text");
+        template.Property(item => item.CreatedBy)
+            .HasColumnName("created_by")
+            .HasMaxLength(200);
+        template.Property(item => item.CreatedAtUtc)
+            .HasColumnName("created_at_utc");
+        template.Property(item => item.UpdatedBy)
+            .HasColumnName("updated_by")
+            .HasMaxLength(200);
+        template.Property(item => item.UpdatedAtUtc)
+            .HasColumnName("updated_at_utc");
+        template.HasIndex(item => new { item.TenantId, item.Name })
+            .HasDatabaseName("ix_engagement_templates_tenant_name");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)
