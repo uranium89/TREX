@@ -21,7 +21,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261211120016_AddTokenTurnBudgets",
         "20261211121318_AddAssetExplorationGraph",
         "20261211123921_AddToolRegistry",
-        "20261211125533_AddPlannerPlansAndIntents"
+        "20261211125533_AddPlannerPlansAndIntents",
+        "20261211132834_AddExecutionTraces"
     ];
 
     [Fact]

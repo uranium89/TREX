@@ -3,7 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Microsoft.Extensions.DependencyInjection;
+
+using Trex.Application.Agent;
 using Trex.Application.Governance.Contracts;
+using Trex.Domain.Agent;
 using Trex.Domain.Engagements;
 using Trex.Domain.Governance;
 
@@ -176,6 +180,45 @@ public sealed class GovernanceApiTests(ApiFactory factory)
         var response = await anonymous.GetAsync("/api/governance/engagements");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Trace_search_reads_are_redacted_and_tenant_scoped()
+    {
+        var tenant = NewTenant();
+        var client = Client("operator-1", tenant);
+        var engagement = await CreateEngagementAsync(client, "Trace check");
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var traces = scope.ServiceProvider.GetRequiredService<TraceService>();
+            await traces.AppendAsync(
+                tenant,
+                engagement.Id,
+                intentId: Guid.NewGuid(),
+                workerId: "worker-1",
+                toolName: "http.get",
+                TraceSource.Tool,
+                TraceOutcome.Allowed,
+                "contact analyst@example.test password=hunter2",
+                "intent:test",
+                CancellationToken.None);
+        }
+
+        var page = await GetAsync<TracePage>(
+            client, $"/api/governance/engagements/{engagement.Id}/traces?limit=10");
+        Assert.Single(page.Items);
+        Assert.DoesNotContain("analyst@example.test", page.Items[0].Excerpt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", page.Items[0].Excerpt, StringComparison.Ordinal);
+
+        var detail = await GetAsync<TraceDetail>(
+            client, $"/api/governance/engagements/{engagement.Id}/traces/{page.Items[0].Id}");
+        Assert.Contains("[REDACTED_EMAIL]", detail.Content, StringComparison.Ordinal);
+
+        var otherTenant = await GetAsync<TracePage>(
+            Client("operator-2", NewTenant()),
+            $"/api/governance/engagements/{engagement.Id}/traces");
+        Assert.Empty(otherTenant.Items);
     }
 
     [Fact]

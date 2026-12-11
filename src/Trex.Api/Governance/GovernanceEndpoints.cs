@@ -1,9 +1,11 @@
+using Trex.Application.Agent;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Scope;
 using Trex.Application.Time;
+using Trex.Domain.Agent;
 using Trex.Domain.Engagements;
 using Trex.Domain.Governance;
 using Trex.Domain.Scope;
@@ -83,6 +85,8 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}/audit", ListAuditAsync);
         group.MapPost("/engagements/{id:guid}/scope/evaluate", EvaluateScopeAsync);
         group.MapGet("/templates", ListTemplatesAsync);
+        group.MapGet("/engagements/{id:guid}/traces", SearchTracesAsync);
+        group.MapGet("/engagements/{id:guid}/traces/{traceId:guid}", GetTraceAsync);
 
         return endpoints;
     }
@@ -445,6 +449,62 @@ internal static class GovernanceEndpoints
         var caller = ApiCaller.From(http);
         var items = await templates.ListAsync(caller.TenantId, cancellationToken);
         return Results.Ok(items.Select(GovernanceMapper.ToListItem).ToArray());
+    }
+
+    private static async Task<IResult> SearchTracesAsync(
+        Guid id,
+        int? limit,
+        DateTimeOffset? before,
+        Guid? intentId,
+        string? workerId,
+        string? tool,
+        string? source,
+        string? search,
+        HttpContext http,
+        TraceService traces,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        TraceSource? sourceFilter = null;
+        if (!string.IsNullOrWhiteSpace(source))
+        {
+            if (!Enum.TryParse<TraceSource>(source, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(parsed))
+            {
+                return Results.Problem(
+                    title: "Invalid trace source.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            sourceFilter = parsed;
+        }
+
+        var page = await traces.SearchAsync(
+            caller.TenantId,
+            id,
+            new TraceSearchQuery(limit, before, intentId, workerId, tool, sourceFilter, search),
+            caller.Actor,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken);
+        return Results.Ok(page);
+    }
+
+    private static async Task<IResult> GetTraceAsync(
+        Guid id,
+        Guid traceId,
+        HttpContext http,
+        TraceService traces,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var trace = await traces.GetAsync(
+            caller.TenantId,
+            id,
+            traceId,
+            caller.Actor,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken);
+        return trace is null ? Results.NotFound() : Results.Ok(trace);
     }
 
     private static async Task<EngagementDetailView?> BuildDetailAsync(
