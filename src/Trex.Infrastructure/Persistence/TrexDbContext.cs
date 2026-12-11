@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Governance;
+using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Llm;
 
 namespace Trex.Infrastructure.Persistence;
@@ -37,12 +38,23 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<BudgetReservationRecord> BudgetReservations => Set<BudgetReservationRecord>();
 
+    public DbSet<GraphAssetRecord> GraphAssets => Set<GraphAssetRecord>();
+
+    public DbSet<GraphAssetEdgeRecord> GraphAssetEdges => Set<GraphAssetEdgeRecord>();
+
+    public DbSet<GraphExplorationNodeRecord> GraphExplorationNodes => Set<GraphExplorationNodeRecord>();
+
+    public DbSet<GraphExplorationEdgeRecord> GraphExplorationEdges => Set<GraphExplorationEdgeRecord>();
+
+    public DbSet<GraphAnchorRecord> GraphAnchors => Set<GraphAnchorRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         ConfigureLlmProviderSelections(modelBuilder);
         ConfigureBudgets(modelBuilder);
+        ConfigureGraph(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
@@ -405,6 +417,74 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         reservation.Property(item => item.ReconciledAtUtc).HasColumnName("reconciled_at_utc");
         reservation.HasIndex(item => new { item.TenantId, item.EngagementId })
             .HasDatabaseName("ix_llm_budget_reservations_engagement");
+    }
+
+    private static void ConfigureGraph(ModelBuilder modelBuilder)
+    {
+        var asset = modelBuilder.Entity<GraphAssetRecord>();
+        asset.ToTable("graph_assets");
+        asset.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        asset.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        asset.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        asset.Property(item => item.Id).HasColumnName("id");
+        asset.Property(item => item.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(20);
+        asset.Property(item => item.Value).HasColumnName("value").HasMaxLength(500);
+        asset.Property(item => item.Source).HasColumnName("source").HasMaxLength(200);
+        asset.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
+        asset.Property(item => item.DiscoveredAtUtc).HasColumnName("discovered_at_utc");
+        asset.HasIndex(item => new { item.TenantId, item.EngagementId })
+            .HasDatabaseName("ix_graph_assets_engagement");
+
+        var assetEdge = modelBuilder.Entity<GraphAssetEdgeRecord>();
+        assetEdge.ToTable("graph_asset_edges");
+        assetEdge.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        assetEdge.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        assetEdge.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        assetEdge.Property(item => item.Id).HasColumnName("id");
+        assetEdge.Property(item => item.FromAssetId).HasColumnName("from_asset_id");
+        assetEdge.Property(item => item.ToAssetId).HasColumnName("to_asset_id");
+        assetEdge.Property(item => item.Relationship).HasColumnName("relationship").HasConversion<string>().HasMaxLength(20);
+        assetEdge.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
+
+        var node = modelBuilder.Entity<GraphExplorationNodeRecord>();
+        node.ToTable("graph_exploration_nodes");
+        node.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        node.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        node.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        node.Property(item => item.Id).HasColumnName("id");
+        node.Property(item => item.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(20);
+        node.Property(item => item.Key).HasColumnName("key").HasMaxLength(200);
+        node.Property(item => item.Label).HasColumnName("label").HasMaxLength(500);
+        node.Property(item => item.Coverage).HasColumnName("coverage").HasConversion<string>().HasMaxLength(20);
+        node.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
+        node.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        node.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        node.HasIndex(item => new { item.TenantId, item.EngagementId, item.Type })
+            .HasDatabaseName("ix_graph_nodes_engagement_type");
+
+        var nodeEdge = modelBuilder.Entity<GraphExplorationEdgeRecord>();
+        nodeEdge.ToTable("graph_exploration_edges");
+        nodeEdge.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        nodeEdge.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        nodeEdge.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        nodeEdge.Property(item => item.Id).HasColumnName("id");
+        nodeEdge.Property(item => item.FromNodeId).HasColumnName("from_node_id");
+        nodeEdge.Property(item => item.ToNodeId).HasColumnName("to_node_id");
+        nodeEdge.Property(item => item.EdgeType).HasColumnName("edge_type").HasConversion<string>().HasMaxLength(20);
+        nodeEdge.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
+
+        var anchor = modelBuilder.Entity<GraphAnchorRecord>();
+        anchor.ToTable("graph_anchors");
+        anchor.HasKey(item => new { item.TenantId, item.EngagementId, item.Id });
+        anchor.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        anchor.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        anchor.Property(item => item.Id).HasColumnName("id");
+        anchor.Property(item => item.NodeId).HasColumnName("node_id");
+        anchor.Property(item => item.AssetId).HasColumnName("asset_id");
+        anchor.Property(item => item.EvidenceReference).HasColumnName("evidence_reference").HasMaxLength(500);
+        anchor.Property(item => item.Provenance).HasColumnName("provenance").HasMaxLength(1000);
+        anchor.HasIndex(item => new { item.TenantId, item.EngagementId, item.AssetId })
+            .HasDatabaseName("ix_graph_anchors_asset");
     }
 
     private static void ConfigureAuditEntries(ModelBuilder modelBuilder)

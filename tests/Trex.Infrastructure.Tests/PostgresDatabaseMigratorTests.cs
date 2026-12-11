@@ -18,7 +18,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261211104406_AddStopStates",
         "20261211105615_AddEngagementTemplates",
         "20261211114345_AddLlmProviderSelections",
-        "20261211120016_AddTokenTurnBudgets"
+        "20261211120016_AddTokenTurnBudgets",
+        "20261211121318_AddAssetExplorationGraph"
     ];
 
     [Fact]
