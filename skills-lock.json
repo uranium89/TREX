@@ -1,0 +1,16 @@
+{
+  "skills": {
+    "hallmark": {
+      "computedHash": "e5d4ee5cf0af2dcc81a23ef49b587fbfd71236ff9f9df9da12d3bf347e26e572",
+      "installMode": "copy",
+      "source": "nutlope/hallmark",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nutlope/hallmark.git",
+      "ref": "main",
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "skillPath": "skills/hallmark",
+      "skillFolderHash": "ac6d58803694c4b4c31567b6e1e47dd75fce8819"
+    }
+  },
+  "version": 2
+}
