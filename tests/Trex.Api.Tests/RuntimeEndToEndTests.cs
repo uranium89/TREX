@@ -1,9 +1,16 @@
 using System.Net;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 using Trex.Application.Agent;
 using Trex.Application.Audit;
@@ -30,6 +37,8 @@ using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Persistence;
+using Trex.Infrastructure.Scope;
+using Trex.Infrastructure.Tools;
 
 namespace Trex.Api.Tests;
 
@@ -42,7 +51,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
     private static readonly string[] Required = ["host", "port"];
 
     [Fact]
-    public async Task Planner_and_worker_run_end_to_end_with_mock_model_and_local_tool_fakes()
+    public async Task Planner_and_worker_run_end_to_end_with_mock_model_and_local_lab_adapters()
     {
         var tenant = $"tenant-e2e-{Guid.NewGuid():N}";
         await using var scope = factory.Services.CreateAsyncScope();
@@ -70,18 +79,18 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
         var budgetService = new BudgetService(budgetPolicies, budgetAccounting, audit, clock);
         var killSwitch = new KillSwitchService(stop, registry, audit, clock);
         var workGate = new WorkGate(killSwitch, roes, registry, clock);
-        var resolver = new DelegateResolver(host => host == "app.lab.example"
-            ? [IPAddress.Parse("10.0.0.5")]
-            : throw new ScopeResolutionException(host, new InvalidOperationException("NXDOMAIN")));
         var scopeEvaluator = new ScopeEvaluator(
-            roes, resolver, audit, clock, new ScopeEvaluationOptions());
+            roes, new DnsScopeResolver(), audit, clock, new ScopeEvaluationOptions());
         var actionPolicy = new ActionPolicyEvaluator(
             policies, roes, approvals, scopeEvaluator, audit, clock);
+        await using var lab = await LocalMcpLab.StartAsync();
         var toolService = new ToolRegistryService(tools, audit, clock);
-        var sandbox = new FakeSandbox();
-        var evidence = new FakeEvidence();
+        var evidenceDirectory = Path.Combine(Path.GetTempPath(), $"trex-evidence-{Guid.NewGuid():N}");
+        var sandbox = new DiagnosticSandbox(
+            new McpToolSandbox(tools, new HttpMcpClient(new HttpClient())));
+        var evidence = new LocalFileToolEvidenceCapture(new LocalEvidenceOptions { Directory = evidenceDirectory });
         var dispatcher = new GovernedToolDispatcher(
-            tools, actionPolicy, killSwitch, sandbox, evidence, audit, clock);
+            tools, actionPolicy, approvals, roes, rateLimits, killSwitch, sandbox, evidence, audit, clock);
 
         var engagement = await engagementService.CreateAsync(
             tenant, "E2E local lab", Operator, "create", CancellationToken.None);
@@ -101,7 +110,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
                 ValidFromUtc = clock.UtcNow.AddHours(-1),
                 ValidUntilUtc = clock.UtcNow.AddHours(2),
                 TimeZoneId = "UTC",
-                AllowRules = [ScopeRule.Create(ScopeListKind.Allow, "app.lab.example")],
+                AllowRules = [ScopeRule.Create(ScopeListKind.Allow, "localhost")],
                 DenyRules = [],
                 PermittedActionClasses = [ActionClass.Passive],
                 RateLimits = [RateLimit.Create("actions", 2, TimeSpan.FromMinutes(1))]
@@ -135,7 +144,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
             correlationId: "budget");
 
         var server = await toolService.RegisterServerAsync(
-            tenant, "local-mcp", "http://127.0.0.1:9000/mcp", 1, true, Operator, "server");
+            tenant, "local-mcp", lab.Endpoint, 1, true, Operator, "server");
         var tool = await toolService.RegisterToolAsync(
             tenant,
             "http.get",
@@ -184,7 +193,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
                 {
                     kind = "Recon",
                     goal = "Read the login page",
-                    target = new { host = "app.lab.example", port = 443 },
+                    target = new { host = "localhost", port = 443 },
                     action = new { name = "http.get", @class = "Passive" },
                     rationale = "Baseline read."
                 }
@@ -201,7 +210,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
                 new
                 {
                     tool = "http.get",
-                    arguments = new { host = "app.lab.example", port = 443 }
+                    arguments = new { host = "localhost", port = 443 }
                 }
             }
         });
@@ -226,7 +235,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
             engagements, killSwitch, roes, graph, plans, tools, actionPolicy,
             rateLimits, budgeted, audit, clock);
         var worker = new WorkerService(
-            claims, plans, engagements, roes, rateLimits, workGate, budgeted,
+            claims, plans, engagements, roes, workGate, budgeted,
             dispatcher, tools, graph, audit, clock,
             new WorkerOptions { MaxToolCalls = 3 });
 
@@ -241,10 +250,16 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
 
         Assert.Equal(PlanStatus.Planned, plan.Status);
         Assert.Single(plan.Intents);
-        Assert.Equal(IntentStatus.Completed, run.Intent!.Status);
-        Assert.Equal(WorkerRunStatus.Completed, run.Status);
-        Assert.Single(sandbox.Calls);
-        Assert.Single(evidence.Calls);
+        var auditForFailure = await audit.ReadAsync(tenant, engagement.Id.ToString("D"));
+        var detail = string.Join(" | ", run.ToolResults.Select(result => $"{result.Outcome}: {result.Reason}"))
+            + " || " + string.Join(" | ", run.Observations.Select(node => node.Label))
+            + " || " + string.Join(" | ", auditForFailure
+                .Where(entry => entry.Action is "tool.failed" or "tool.dispatch.denied")
+                .Select(entry => entry.Reason))
+            + " || " + (sandbox.LastError?.ToString() ?? "no sandbox error");
+        Assert.True(run.Status == WorkerRunStatus.Completed, $"{run.Reason} :: {detail}");
+        Assert.True(run.Intent!.Status == IntentStatus.Completed, run.Reason);
+        Assert.Equal(1, lab.Calls);
         Assert.Equal(2, mock.Requests.Count);
 
         var persistedIntents = await plans.ListIntentsAsync(tenant, engagement.Id);
@@ -254,7 +269,10 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
         var snapshot = await graph.GetSnapshotAsync(tenant, engagement.Id);
         Assert.Single(snapshot.Assets);
         Assert.Single(snapshot.Nodes);
-        Assert.Single(snapshot.Anchors);
+        var anchor = Assert.Single(snapshot.Anchors);
+        Assert.NotNull(anchor.EvidenceReference);
+        Assert.StartsWith("local-file:", anchor.EvidenceReference, StringComparison.Ordinal);
+        Assert.True(File.Exists(anchor.EvidenceReference["local-file:".Length..]));
 
         var auditEntries = await audit.ReadAsync(tenant, engagement.Id.ToString("D"));
         Assert.Contains(auditEntries, entry => entry.Action == "planner.plan.created");
@@ -274,34 +292,114 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
         public IChatClient GetClient(string providerName) => client;
     }
 
-    private sealed class DelegateResolver(Func<string, IReadOnlyList<IPAddress>> resolve) : IScopeResolver
+    private sealed class DiagnosticSandbox(IToolExecutionSandbox inner) : IToolExecutionSandbox
     {
-        public Task<IReadOnlyList<IPAddress>> ResolveAsync(
-            string host, CancellationToken cancellationToken = default) =>
-            Task.FromResult(resolve(host));
-    }
+        public Exception? LastError { get; private set; }
 
-    private sealed class FakeSandbox : IToolExecutionSandbox
-    {
-        public List<string> Calls { get; } = [];
-
-        public Task<ToolExecutionResult> ExecuteAsync(
+        public async Task<ToolExecutionResult> ExecuteAsync(
             ToolDefinition tool, JsonElement arguments, CancellationToken cancellationToken = default)
         {
-            Calls.Add(tool.Name);
-            return Task.FromResult(new ToolExecutionResult(false, "local fixture output", []));
+            try
+            {
+                return await inner.ExecuteAsync(tool, arguments, cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                LastError = exception;
+                throw;
+            }
         }
     }
 
-    private sealed class FakeEvidence : IToolEvidenceCapture
+    private sealed class LocalMcpLab : IAsyncDisposable
     {
-        public List<ToolExecutionEvidence> Calls { get; } = [];
+        private readonly WebApplication _app;
 
-        public Task<string> CaptureAsync(
-            ToolExecutionEvidence evidence, CancellationToken cancellationToken = default)
+        private LocalMcpLab(WebApplication app, string endpoint)
         {
-            Calls.Add(evidence);
-            return Task.FromResult("evidence-e2e-1");
+            _app = app;
+            Endpoint = endpoint;
+        }
+
+        public string Endpoint { get; }
+
+        public int Calls { get; private set; }
+
+        public static async Task<LocalMcpLab> StartAsync()
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Logging.ClearProviders();
+            var app = builder.Build();
+            LocalMcpLab? lab = null;
+            app.MapPost("/mcp", async (HttpContext context) =>
+            {
+                using var document = await JsonDocument.ParseAsync(context.Request.Body);
+                var root = document.RootElement;
+                var id = root.TryGetProperty("id", out var idElement) ? idElement.GetString() : "0";
+                var method = root.GetProperty("method").GetString();
+
+                if (method == "tools/list")
+                {
+                    return Results.Json(new
+                    {
+                        jsonrpc = "2.0",
+                        id,
+                        result = new
+                        {
+                            tools = new[]
+                            {
+                                new
+                                {
+                                    name = "http_get",
+                                    description = "Local lab HTTP fixture.",
+                                    inputSchema = new
+                                    {
+                                        type = "object",
+                                        properties = new
+                                        {
+                                            host = new { type = "string" },
+                                            port = new { type = "integer" }
+                                        },
+                                        required = Required,
+                                        additionalProperties = false
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                if (method == "tools/call")
+                {
+                    lab!.Calls++;
+                    return Results.Json(new
+                    {
+                        jsonrpc = "2.0",
+                        id,
+                        result = new
+                        {
+                            isError = false,
+                            content = new[] { new { type = "text", text = "local lab fixture output" } }
+                        }
+                    });
+                }
+
+                return Results.Json(new { jsonrpc = "2.0", id, error = new { code = -32601, message = "unknown method" } });
+            });
+
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>()
+                .Features.Get<IServerAddressesFeature>()!
+                .Addresses.Single();
+            lab = new LocalMcpLab(app, $"{address.TrimEnd('/')}/mcp");
+            return lab;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _app.StopAsync();
+            await _app.DisposeAsync();
         }
     }
 }

@@ -38,8 +38,8 @@ Crashes must not permanently strand running intents.
 - At-most-one execution per intent claim; retries are explicit and bounded.
 - A tool failure produces a persisted observation and fails the intent rather than silently
   continuing or claiming success.
-- Approval-required actions currently fail the intent; an approval-aware resume workflow can
-  add a waiting state later.
+- Approval-required actions requeue the intent as Pending; after a matching human approval,
+  the dispatcher resolves it and a later worker run resumes execution.
 - Worker execution adapters (sandbox/evidence) are still ports; composition fails closed until
   M3/M4 implementations exist.
 

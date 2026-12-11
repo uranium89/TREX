@@ -19,6 +19,9 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
 {
     private readonly IToolRegistryRepository _repository;
     private readonly ActionPolicyEvaluator _policy;
+    private readonly IApprovalRepository _approvals;
+    private readonly IRoeRepository _roeRepository;
+    private readonly RateLimitService _rateLimits;
     private readonly KillSwitchService _killSwitch;
     private readonly IToolExecutionSandbox _sandbox;
     private readonly IToolEvidenceCapture _evidence;
@@ -28,6 +31,9 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
     public GovernedToolDispatcher(
         IToolRegistryRepository repository,
         ActionPolicyEvaluator policy,
+        IApprovalRepository approvals,
+        IRoeRepository roeRepository,
+        RateLimitService rateLimits,
         KillSwitchService killSwitch,
         IToolExecutionSandbox sandbox,
         IToolEvidenceCapture evidence,
@@ -36,6 +42,9 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
+        _roeRepository = roeRepository ?? throw new ArgumentNullException(nameof(roeRepository));
+        _rateLimits = rateLimits ?? throw new ArgumentNullException(nameof(rateLimits));
         _killSwitch = killSwitch ?? throw new ArgumentNullException(nameof(killSwitch));
         _sandbox = sandbox ?? throw new ArgumentNullException(nameof(sandbox));
         _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
@@ -132,6 +141,48 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 cancellationToken).ConfigureAwait(false);
         }
 
+        var roe = await _roeRepository
+            .FindCurrentApprovedAsync(tenantId, engagementId, cancellationToken)
+            .ConfigureAwait(false);
+        if (roe is null || !roe.IsValidAt(_clock.UtcNow))
+        {
+            return await DenyAsync(
+                tenantId, engagementId, tool.Name, tool.Version,
+                "A current approved Rules of Engagement is required.",
+                actor, correlationId, cancellationToken).ConfigureAwait(false);
+        }
+
+        var rateCheck = await _rateLimits.CheckAsync(
+            tenantId,
+            engagementId,
+            roe.RateLimits,
+            "tool",
+            1,
+            _clock.UtcNow,
+            cancellationToken).ConfigureAwait(false);
+        if (!rateCheck.Allowed)
+        {
+            return await DenyAsync(
+                tenantId, engagementId, tool.Name, tool.Version,
+                rateCheck.Reason, actor, correlationId, cancellationToken).ConfigureAwait(false);
+        }
+
+        var effectiveApproval = approvalId;
+        if (effectiveApproval is null)
+        {
+            effectiveApproval = (await _approvals
+                .FindApprovedForActionAsync(
+                    tenantId,
+                    engagementId,
+                    tool.Name,
+                    tool.ActionClass,
+                    host,
+                    port,
+                    _clock.UtcNow,
+                    cancellationToken)
+                .ConfigureAwait(false))?.Id;
+        }
+
         var decision = await _policy
             .EvaluateAsync(
                 tenantId,
@@ -142,7 +193,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 port,
                 actor,
                 correlationId,
-                approvalId,
+                effectiveApproval,
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -171,6 +222,23 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 actor,
                 correlationId,
                 cancellationToken).ConfigureAwait(false);
+        }
+
+        var rateConsume = await _rateLimits
+            .TryConsumeAsync(
+                tenantId,
+                engagementId,
+                roe.RateLimits,
+                "tool",
+                1,
+                _clock.UtcNow,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!rateConsume.Allowed)
+        {
+            return await DenyAsync(
+                tenantId, engagementId, tool.Name, tool.Version,
+                rateConsume.Reason, actor, correlationId, cancellationToken).ConfigureAwait(false);
         }
 
         try

@@ -441,6 +441,17 @@ public sealed class ActionPolicyEvaluatorTests
                     .Select(Clone)
                     .ToArray());
 
+        public Task<ApprovalRequest?> FindApprovedForActionAsync(
+            string tenantId,
+            Guid engagementId,
+            string actionName,
+            ActionClass actionClass,
+            string targetHost,
+            int targetPort,
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<ApprovalRequest?>(null);
+
         public Task AddAsync(ApprovalRequest approval, CancellationToken cancellationToken = default)
         {
             _items[approval.Id] = Clone(approval);

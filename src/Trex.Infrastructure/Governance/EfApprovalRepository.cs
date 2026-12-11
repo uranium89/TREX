@@ -41,6 +41,32 @@ public sealed class EfApprovalRepository(TrexDbContext dbContext) : IApprovalRep
         return records.Select(record => record.ToDomain()).ToArray();
     }
 
+    public async Task<ApprovalRequest?> FindApprovedForActionAsync(
+        string tenantId,
+        Guid engagementId,
+        string actionName,
+        Trex.Domain.Governance.ActionClass actionClass,
+        string targetHost,
+        int targetPort,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var record = await dbContext.ApprovalRequests
+            .AsNoTracking()
+            .Where(approval => approval.TenantId == tenantId
+                && approval.EngagementId == engagementId
+                && approval.ActionName == actionName
+                && approval.ActionClass == actionClass
+                && approval.TargetHost == targetHost
+                && approval.TargetPort == targetPort
+                && approval.Status == ApprovalStatus.Approved
+                && approval.ExpiresAtUtc >= now)
+            .OrderByDescending(approval => approval.DecidedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return record?.ToDomain();
+    }
+
     public async Task AddAsync(ApprovalRequest approval, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(approval);
