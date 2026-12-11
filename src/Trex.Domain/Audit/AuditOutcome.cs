@@ -5,5 +5,6 @@ public enum AuditOutcome
 {
     Recorded,
     Allowed,
-    Denied
+    Denied,
+    ApprovalRequired
 }
