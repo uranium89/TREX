@@ -10,6 +10,7 @@ using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
 using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Llm;
+using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Security;
 using Trex.Infrastructure.Tools;
 
@@ -88,6 +89,10 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
     public DbSet<SecretRecord> Secrets => Set<SecretRecord>();
 
+    public DbSet<RetentionPolicyRecord> RetentionPolicies => Set<RetentionPolicyRecord>();
+
+    public DbSet<LegalHoldRecord> LegalHolds => Set<LegalHoldRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -103,6 +108,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         ConfigureFindings(modelBuilder);
         ConfigureAuthSessions(modelBuilder);
         ConfigureSecrets(modelBuilder);
+        ConfigureRetention(modelBuilder);
         ApplyTenantFilters(modelBuilder);
 
         ConfigureAuditEntries(modelBuilder);
@@ -933,5 +939,33 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
         secret.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
         secret.Property(item => item.EnvelopeJson).HasColumnName("envelope_json").HasColumnType("text");
         secret.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+    }
+
+    private static void ConfigureRetention(ModelBuilder modelBuilder)
+    {
+        var policy = modelBuilder.Entity<RetentionPolicyRecord>();
+        policy.ToTable("retention_policies");
+        policy.HasKey(item => item.TenantId);
+        policy.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        policy.Property(item => item.EvidenceDays).HasColumnName("evidence_days");
+        policy.Property(item => item.FindingsDays).HasColumnName("findings_days");
+        policy.Property(item => item.EngagementsDays).HasColumnName("engagements_days");
+        policy.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        policy.Property(item => item.UpdatedBy).HasColumnName("updated_by").HasMaxLength(200);
+
+        var hold = modelBuilder.Entity<LegalHoldRecord>();
+        hold.ToTable("legal_holds");
+        hold.HasKey(item => new { item.TenantId, item.Id });
+        hold.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        hold.Property(item => item.Id).HasColumnName("id");
+        hold.Property(item => item.Scope).HasColumnName("scope").HasConversion<string>().HasMaxLength(20);
+        hold.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        hold.Property(item => item.Reason).HasColumnName("reason").HasMaxLength(2000);
+        hold.Property(item => item.PlacedBy).HasColumnName("placed_by").HasMaxLength(200);
+        hold.Property(item => item.PlacedAtUtc).HasColumnName("placed_at_utc");
+        hold.Property(item => item.ReleasedBy).HasColumnName("released_by").HasMaxLength(200);
+        hold.Property(item => item.ReleasedAtUtc).HasColumnName("released_at_utc");
+        hold.HasIndex(item => new { item.TenantId, item.Scope })
+            .HasDatabaseName("ix_legal_holds_tenant_scope");
     }
 }
