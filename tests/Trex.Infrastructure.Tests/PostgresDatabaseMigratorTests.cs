@@ -1,0 +1,111 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using Trex.Infrastructure.Persistence;
+
+namespace Trex.Infrastructure.Tests;
+
+[Collection(PostgresTestGroup.Name)]
+public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
+{
+    [Fact]
+    public async Task Migration_creates_system_settings_schema_and_history()
+    {
+        var connectionString = await fixture.CreateDatabaseAsync();
+        await using var dbContext = PostgresFixture.CreateDbContext(connectionString);
+
+        var migrator = CreateMigrator(dbContext);
+        await migrator.MigrateAsync();
+
+        var applied = await dbContext.Database.GetAppliedMigrationsAsync();
+        Assert.Single(applied);
+
+        var columns = await dbContext.Database
+            .SqlQueryRaw<string>(
+                "SELECT column_name AS \"Value\" FROM information_schema.columns WHERE table_name = 'system_settings'")
+            .ToListAsync();
+
+        Assert.Equal(
+            ["key", "tenant_id", "updated_at_utc", "value"],
+            columns.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task Concurrent_migrations_apply_the_schema_exactly_once()
+    {
+        var connectionString = await fixture.CreateDatabaseAsync();
+
+        var migrations = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            await using var dbContext = PostgresFixture.CreateDbContext(connectionString);
+            await CreateMigrator(dbContext).MigrateAsync();
+        }));
+
+        await Task.WhenAll(migrations);
+
+        await using var verificationContext = PostgresFixture.CreateDbContext(connectionString);
+        var applied = await verificationContext.Database.GetAppliedMigrationsAsync();
+
+        Assert.Single(applied);
+    }
+
+    [Fact]
+    public async Task Settings_round_trip_with_tenant_in_the_key()
+    {
+        var connectionString = await fixture.CreateDatabaseAsync();
+        await using var dbContext = PostgresFixture.CreateDbContext(connectionString);
+        await CreateMigrator(dbContext).MigrateAsync();
+
+        var timestamp = DateTimeOffset.UtcNow;
+        dbContext.SystemSettings.AddRange(
+            new SystemSetting("tenant-a", "theme", "dark", timestamp),
+            new SystemSetting("tenant-b", "theme", "light", timestamp));
+        await dbContext.SaveChangesAsync();
+        dbContext.ChangeTracker.Clear();
+
+        var settings = await dbContext.SystemSettings
+            .AsNoTracking()
+            .OrderBy(setting => setting.TenantId)
+            .ToListAsync();
+
+        Assert.Collection(
+            settings,
+            setting =>
+            {
+                Assert.Equal("tenant-a", setting.TenantId);
+                Assert.Equal("dark", setting.Value);
+            },
+            setting =>
+            {
+                Assert.Equal("tenant-b", setting.TenantId);
+                Assert.Equal("light", setting.Value);
+            });
+    }
+
+    [Fact]
+    public async Task Duplicate_setting_for_the_same_tenant_is_rejected()
+    {
+        var connectionString = await fixture.CreateDatabaseAsync();
+        await using var dbContext = PostgresFixture.CreateDbContext(connectionString);
+        await CreateMigrator(dbContext).MigrateAsync();
+
+        var timestamp = DateTimeOffset.UtcNow;
+        dbContext.SystemSettings.Add(new SystemSetting("tenant-a", "theme", "dark", timestamp));
+        await dbContext.SaveChangesAsync();
+        dbContext.ChangeTracker.Clear();
+
+        dbContext.SystemSettings.Add(new SystemSetting("tenant-a", "theme", "light", timestamp));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => dbContext.SaveChangesAsync());
+    }
+
+    private static PostgresDatabaseMigrator CreateMigrator(TrexDbContext dbContext)
+        => new(
+            dbContext,
+            new DatabaseOptions
+            {
+                AutoMigrate = true,
+                MigrationLockTimeoutSeconds = 30
+            },
+            NullLogger<PostgresDatabaseMigrator>.Instance);
+}
