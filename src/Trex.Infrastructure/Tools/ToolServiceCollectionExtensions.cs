@@ -23,6 +23,25 @@ public static class ToolServiceCollectionExtensions
     }
 }
 
+/// <summary>
+/// Local-lab composition: executes through the registered MCP server and writes evidence to
+/// the local filesystem. Do not use this as the production sandbox/evidence boundary.
+/// </summary>
+public static class LocalLabToolServiceCollectionExtensions
+{
+    public static IServiceCollection AddTrexLocalLabTools(
+        this IServiceCollection services,
+        LocalEvidenceOptions? evidenceOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IToolExecutionSandbox, McpToolSandbox>();
+        services.AddSingleton(evidenceOptions ?? new LocalEvidenceOptions());
+        services.AddScoped<IToolEvidenceCapture, LocalFileToolEvidenceCapture>();
+        return services;
+    }
+}
+
 /// <summary>Fail closed until M3 supplies an isolated sandbox adapter.</summary>
 public sealed class UnconfiguredToolSandbox : IToolExecutionSandbox
 {

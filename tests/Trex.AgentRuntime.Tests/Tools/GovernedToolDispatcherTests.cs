@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 
+using Trex.AgentRuntime.Tests.Support;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Governance;
@@ -88,6 +89,19 @@ public sealed class GovernedToolDispatcherTests
     }
 
     [Fact]
+    public async Task Exhausted_rate_limit_denies_without_sandbox()
+    {
+        var harness = await CreateHarnessAsync(rateAllowed: false);
+
+        var result = await harness.Dispatcher.InvokeAsync(
+            "tenant-a", EngagementId, "http.get", Arguments(), Actor, "corr");
+
+        Assert.Equal(ToolDispatchOutcome.Denied, result.Outcome);
+        Assert.Equal(0, harness.Sandbox.Calls);
+        Assert.Contains("Rate limit", result.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Stop_state_denies_dispatch()
     {
         var harness = await CreateHarnessAsync();
@@ -145,7 +159,8 @@ public sealed class GovernedToolDispatcherTests
 
     private static async Task<Harness> CreateHarnessAsync(
         bool allowlisted = true,
-        ApprovalMode passiveMode = ApprovalMode.AutoAllow)
+        ApprovalMode passiveMode = ApprovalMode.AutoAllow,
+        bool rateAllowed = true)
     {
         var audit = new CapturingAuditLog();
         var auditService = new AuditService(audit, new FixedClock());
@@ -190,7 +205,16 @@ public sealed class GovernedToolDispatcherTests
         var sandbox = new FakeSandbox();
         var evidence = new FakeEvidence();
         var dispatcher = new GovernedToolDispatcher(
-            tools, actionPolicy, killSwitch, sandbox, evidence, auditService, new FixedClock());
+            tools,
+            actionPolicy,
+            approvals,
+            roeRepository,
+            new RateLimitService(new TestRateLimitStore(rateAllowed)),
+            killSwitch,
+            sandbox,
+            evidence,
+            auditService,
+            new FixedClock());
         return new Harness(dispatcher, killSwitch, approvals, sandbox, evidence, audit);
     }
 
@@ -294,6 +318,24 @@ public sealed class GovernedToolDispatcherTests
         public Task<IReadOnlyList<ApprovalRequest>> ListPendingAsync(
             string tenantId, Guid engagementId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ApprovalRequest>>([]);
+
+        public Task<ApprovalRequest?> FindApprovedForActionAsync(
+            string tenantId,
+            Guid engagementId,
+            string actionName,
+            ActionClass actionClass,
+            string targetHost,
+            int targetPort,
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(_items.Values.FirstOrDefault(approval =>
+                approval.TenantId == tenantId
+                && approval.EngagementId == engagementId
+                && approval.ActionName == actionName
+                && approval.ActionClass == actionClass
+                && approval.TargetHost == targetHost
+                && approval.TargetPort == targetPort
+                && approval.IsUsableAt(now)));
 
         public Task AddAsync(ApprovalRequest approval, CancellationToken cancellationToken = default)
         {

@@ -51,6 +51,35 @@ public sealed class PlannerServiceTests
     }
 
     [Fact]
+    public async Task Graph_and_state_change_triggers_wake_the_planner_idempotently()
+    {
+        var harness = CreateHarness(ValidProposal());
+        var triggers = new PlannerTriggerService(harness.Planner, new PlannerTriggerBuffer());
+
+        triggers.Enqueue(
+            PlannerTriggerKind.GraphChanged,
+            "tenant-a",
+            EngagementId,
+            Request(),
+            Actor,
+            "trigger-1");
+        triggers.Enqueue(
+            PlannerTriggerKind.EngagementStateChanged,
+            "tenant-a",
+            EngagementId,
+            Request(),
+            Actor,
+            "trigger-2");
+
+        var results = await triggers.ProcessAllAsync();
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(results[0].Plan!.Id, results[1].Plan!.Id);
+        Assert.Single(harness.Mock.Requests);
+        Assert.Single(harness.Plans.Plans);
+    }
+
+    [Fact]
     public async Task Empty_proposal_creates_no_work_but_persists_plan()
     {
         var harness = CreateHarness(EmptyProposal());
@@ -546,6 +575,17 @@ public sealed class PlannerServiceTests
         public Task<IReadOnlyList<ApprovalRequest>> ListPendingAsync(
             string tenantId, Guid engagementId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ApprovalRequest>>([]);
+
+        public Task<ApprovalRequest?> FindApprovedForActionAsync(
+            string tenantId,
+            Guid engagementId,
+            string actionName,
+            ActionClass actionClass,
+            string targetHost,
+            int targetPort,
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<ApprovalRequest?>(null);
 
         public Task AddAsync(ApprovalRequest approval, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;

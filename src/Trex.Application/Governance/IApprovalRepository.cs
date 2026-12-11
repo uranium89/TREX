@@ -15,6 +15,16 @@ public interface IApprovalRepository
         Guid engagementId,
         CancellationToken cancellationToken = default);
 
+    Task<ApprovalRequest?> FindApprovedForActionAsync(
+        string tenantId,
+        Guid engagementId,
+        string actionName,
+        Trex.Domain.Governance.ActionClass actionClass,
+        string targetHost,
+        int targetPort,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
     Task AddAsync(ApprovalRequest approval, CancellationToken cancellationToken = default);
 
     Task SaveAsync(

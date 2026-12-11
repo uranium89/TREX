@@ -14,7 +14,9 @@ public static class AgentRuntimeServiceCollectionExtensions
         services.AddScoped<IPlanRepository, EfPlanRepository>();
         services.AddScoped<IIntentClaimStore, EfIntentClaimStore>();
         services.AddSingleton(new WorkerOptions());
+        services.AddSingleton<PlannerTriggerBuffer>();
         services.AddScoped<PlannerService>();
+        services.AddScoped<PlannerTriggerService>();
         services.AddScoped<WorkerService>();
         return services;
     }

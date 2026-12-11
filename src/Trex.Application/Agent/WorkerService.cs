@@ -30,7 +30,6 @@ public sealed class WorkerService
     private readonly IPlanRepository _plans;
     private readonly IEngagementRepository _engagements;
     private readonly IRoeRepository _roeRepository;
-    private readonly RateLimitService _rateLimits;
     private readonly WorkGate _workGate;
     private readonly BudgetedLlmGateway _gateway;
     private readonly IGovernedToolDispatcher _tools;
@@ -45,7 +44,6 @@ public sealed class WorkerService
         IPlanRepository plans,
         IEngagementRepository engagements,
         IRoeRepository roeRepository,
-        RateLimitService rateLimits,
         WorkGate workGate,
         BudgetedLlmGateway gateway,
         IGovernedToolDispatcher tools,
@@ -59,7 +57,6 @@ public sealed class WorkerService
         _plans = plans ?? throw new ArgumentNullException(nameof(plans));
         _engagements = engagements ?? throw new ArgumentNullException(nameof(engagements));
         _roeRepository = roeRepository ?? throw new ArgumentNullException(nameof(roeRepository));
-        _rateLimits = rateLimits ?? throw new ArgumentNullException(nameof(rateLimits));
         _workGate = workGate ?? throw new ArgumentNullException(nameof(workGate));
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
@@ -258,33 +255,6 @@ public sealed class WorkerService
             for (var index = 0; index < toolCalls.Length; index++)
             {
                 var call = toolCalls[index];
-                var rateLimit = await _rateLimits
-                    .TryConsumeAsync(
-                        tenantId,
-                        engagementId,
-                        roe.RateLimits,
-                        "tool",
-                        1,
-                        _clock.UtcNow,
-                        linked.Token)
-                    .ConfigureAwait(false);
-                if (!rateLimit.Allowed)
-                {
-                    var deniedNode = await RecordObservationAsync(
-                        tenantId,
-                        engagementId,
-                        intent,
-                        index,
-                        call.Tool,
-                        ExplorationCoverage.Denied,
-                        rateLimit.Reason,
-                        null,
-                        cancellationToken).ConfigureAwait(false);
-                    nodes.Add(deniedNode);
-                    failed = true;
-                    break;
-                }
-
                 var result = await _tools
                     .InvokeAsync(
                         tenantId,
@@ -335,10 +305,21 @@ public sealed class WorkerService
 
             if (approvalRequired)
             {
-                return await FailAsync(
-                    intent, expectedRevision, actor, correlationId, WorkerRunStatus.ApprovalRequired,
-                    "A proposed action requires individual human approval.", results, cancellationToken)
+                const string approvalReason = "A proposed action requires individual human approval.";
+                intent.Requeue(_clock.UtcNow);
+                await _plans
+                    .SaveIntentAsync(intent, expectedRevision, cancellationToken)
                     .ConfigureAwait(false);
+                await AuditAsync(
+                    tenantId, engagementId, actor, "worker.intent.awaiting_approval",
+                    $"Intent {intent.Id}: {approvalReason}", correlationId,
+                    AuditOutcome.ApprovalRequired, cancellationToken).ConfigureAwait(false);
+                return new WorkerRunResult(
+                    WorkerRunStatus.ApprovalRequired,
+                    approvalReason,
+                    intent,
+                    nodes,
+                    results);
             }
 
             if (failed)

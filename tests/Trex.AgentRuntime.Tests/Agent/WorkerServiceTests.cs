@@ -72,7 +72,7 @@ public sealed class WorkerServiceTests
             "tenant-a", EngagementId, "worker-1", Actor, "corr");
 
         Assert.Equal(WorkerRunStatus.ApprovalRequired, result.Status);
-        Assert.Equal(IntentStatus.Failed, result.Intent!.Status);
+        Assert.Equal(IntentStatus.Pending, result.Intent!.Status);
         Assert.Single(harness.Dispatcher.Calls);
     }
 
@@ -118,16 +118,23 @@ public sealed class WorkerServiceTests
     }
 
     [Fact]
-    public async Task Rate_limit_denial_blocks_tool_dispatch()
+    public async Task Approval_requeue_allows_a_subsequent_worker_run_to_resume()
     {
-        var harness = await CreateHarnessAsync(ToolDispatchOutcome.Allowed, rateAllowed: false);
+        var harness = await CreateHarnessAsync(ToolDispatchOutcome.RequireApproval);
 
-        var result = await harness.Worker.RunOnceAsync(
-            "tenant-a", EngagementId, "worker-1", Actor, "corr");
+        var first = await harness.Worker.RunOnceAsync(
+            "tenant-a", EngagementId, "worker-1", Actor, "corr-1");
+        Assert.Equal(WorkerRunStatus.ApprovalRequired, first.Status);
+        Assert.Equal(IntentStatus.Pending, harness.Claims.Intent!.Status);
 
-        Assert.Equal(WorkerRunStatus.Failed, result.Status);
-        Assert.Empty(harness.Dispatcher.Calls);
-        Assert.Contains(harness.Graph.Nodes, node => node.Coverage == ExplorationCoverage.Denied);
+        harness.Dispatcher.Outcome = ToolDispatchOutcome.Allowed;
+        var resumed = await harness.Worker.RunOnceAsync(
+            "tenant-a", EngagementId, "worker-1", Actor, "corr-2");
+
+        Console.WriteLine($"DIAG status={resumed.Status}; intent={harness.Claims.Intent.Status}; attempts={harness.Claims.ClaimNextAttempts}; last={harness.Claims.LastClaimStatus}; reason={resumed.Reason}; dispatcherCalls={harness.Dispatcher.Calls.Count}");
+        Assert.True(resumed.Status == WorkerRunStatus.Completed, $"status={resumed.Status}; intent={harness.Claims.Intent.Status}; attempts={harness.Claims.ClaimNextAttempts}; last={harness.Claims.LastClaimStatus}; reason={resumed.Reason}");
+        Assert.Equal(IntentStatus.Completed, harness.Claims.Intent.Status);
+        Assert.Equal(2, harness.Dispatcher.Calls.Count);
     }
 
     [Fact]
@@ -149,7 +156,6 @@ public sealed class WorkerServiceTests
     {
         var harness = await CreateHarnessAsync(ToolDispatchOutcome.Allowed);
         harness.Claims.Intent!.Claim("worker-old", Now.AddHours(-1));
-        harness.Claims.ForceRunning();
 
         var result = await harness.Worker.RunOnceAsync(
             "tenant-a", EngagementId, "worker-new", Actor, "corr");
@@ -177,8 +183,7 @@ public sealed class WorkerServiceTests
         ToolDispatchOutcome outcome,
         bool allowBudget = true,
         EngagementState engagementState = EngagementState.Running,
-        bool wrapUp = false,
-        bool rateAllowed = true)
+        bool wrapUp = false)
     {
         var audit = new CapturingAuditLog();
         var auditService = new AuditService(audit, new FixedClock());
@@ -203,7 +208,11 @@ public sealed class WorkerServiceTests
         await registry.AddToolAsync(tool);
         await tools.AddToolAsync(tool);
         var dispatcher = new FakeDispatcher(outcome);
-        var mock = new DeterministicMockChatClient([MockResponse.TextResponse(Proposal())]);
+        var mock = new DeterministicMockChatClient(
+        [
+            MockResponse.TextResponse(Proposal()),
+            MockResponse.TextResponse(Proposal())
+        ]);
         var llm = new LlmGateway(
             new FakeProvider(new FakeChatClient(mock)),
             new MemorySelectionStore(),
@@ -224,7 +233,6 @@ public sealed class WorkerServiceTests
             plans,
             engagementRepository,
             roeRepository,
-            new RateLimitService(new TestRateLimitStore(rateAllowed)),
             workGate,
             new BudgetedLlmGateway(llm, budget),
             dispatcher,
@@ -289,23 +297,22 @@ public sealed class WorkerServiceTests
 
     private sealed class FakeClaimStore(Intent intent) : IIntentClaimStore
     {
-        private bool _claimed;
+        public int ClaimNextAttempts { get; private set; }
+
+        public IntentStatus LastClaimStatus { get; private set; }
 
         public Intent Intent => intent;
-
-        public void ForceRunning() => _claimed = true;
 
         public Task<Intent?> ClaimAsync(
             string tenantId, Guid engagementId, Guid intentId, string workerId,
             DateTimeOffset claimedAtUtc, CancellationToken cancellationToken = default)
         {
-            if (_claimed || intent.Id != intentId)
+            if (intent.Id != intentId || intent.Status != IntentStatus.Pending)
             {
                 return Task.FromResult<Intent?>(null);
             }
 
             intent.Claim(workerId, claimedAtUtc);
-            _claimed = true;
             return Task.FromResult<Intent?>(intent);
         }
 
@@ -313,13 +320,14 @@ public sealed class WorkerServiceTests
             string tenantId, Guid engagementId, string workerId,
             DateTimeOffset claimedAtUtc, CancellationToken cancellationToken = default)
         {
-            if (_claimed || intent.Status != IntentStatus.Pending)
+            ClaimNextAttempts++;
+            LastClaimStatus = intent.Status;
+            if (intent.Status != IntentStatus.Pending)
             {
                 return Task.FromResult<Intent?>(null);
             }
 
             intent.Claim(workerId, claimedAtUtc);
-            _claimed = true;
             return Task.FromResult<Intent?>(intent);
         }
 
@@ -333,7 +341,6 @@ public sealed class WorkerServiceTests
                 && intent.Attempts < maxAttempts)
             {
                 intent.Requeue(recoveredAtUtc);
-                _claimed = false;
                 return Task.FromResult(1);
             }
 
@@ -499,6 +506,8 @@ public sealed class WorkerServiceTests
 
     private sealed class FakeDispatcher(ToolDispatchOutcome outcome) : IGovernedToolDispatcher
     {
+        public ToolDispatchOutcome Outcome { get; set; } = outcome;
+
         public List<string> Calls { get; } = [];
 
         public Task<ToolDispatchResult> InvokeAsync(
@@ -507,12 +516,12 @@ public sealed class WorkerServiceTests
             CancellationToken cancellationToken = default)
         {
             Calls.Add(toolName);
-            var execution = outcome == ToolDispatchOutcome.Allowed
+            var execution = Outcome == ToolDispatchOutcome.Allowed
                 ? new ToolExecutionResult(false, "ok", ["evidence-1"])
                 : null;
             return Task.FromResult(new ToolDispatchResult(
-                outcome,
-                outcome.ToString(),
+                Outcome,
+                Outcome.ToString(),
                 toolName,
                 1,
                 null,
