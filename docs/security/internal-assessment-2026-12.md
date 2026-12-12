@@ -105,6 +105,8 @@ IA-03. This is not proof of absence; the scope was not a full independent audit.
 The internal review found and fixed three high-severity safety-control defects (header
 identity fallback, global-stop audit chaining, and global-stop cancellation reset). The
 remaining gaps are predominantly deployment validation, legal/compliance review, independent
-testing, and operational drills. **Issue #47 remains open and M7 cannot be truthfully closed
-until an independent assessor completes the authorized assessment and critical/high findings
-are fixed or formally accepted.**
+testing, and operational drills. **The human owner recorded a time-bound GA risk acceptance on 2026-12-12**
+([`risk-acceptance-2026-12.md`](risk-acceptance-2026-12.md)). #47 is dispositioned as accepted
+residual risk until 2027-03-12, not as a completed independent assessment. Post-GA follow-up
+#113 tracks the assessment, compliance review, deployment validation, and retest. If the
+exception lapses, the GA claim must be withdrawn.
