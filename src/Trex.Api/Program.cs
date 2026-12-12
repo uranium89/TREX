@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using Trex.Api.Export;
 using Trex.Api.Governance;
 using Trex.Api.Identity;
@@ -37,6 +39,12 @@ builder.Services.AddTrexTools();
 builder.Services.AddScoped<Trex.Application.Findings.IFindingRepository,
     Trex.Infrastructure.Findings.EfFindingRepository>();
 builder.Services.AddScoped<Trex.Application.Export.FindingExportService>();
+builder.Services.TryAddScoped<Trex.Application.Evidence.IEvidenceReader,
+    Trex.Infrastructure.Findings.UnavailableEvidenceReader>();
+builder.Services.AddScoped<Trex.Application.Findings.IFindingCatalog,
+    Trex.Infrastructure.Findings.EfFindingCatalog>();
+builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
+builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddTrexIdentity();
 builder.Services.AddScoped<Trex.Application.Reporting.IPdfRenderer,
     Trex.Infrastructure.Reporting.SimplePdfRenderer>();

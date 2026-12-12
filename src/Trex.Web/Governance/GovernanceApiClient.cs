@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Trex.Application.Agent;
+using Trex.Application.Findings;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
 using Trex.Application.Reporting;
@@ -354,6 +355,95 @@ public sealed class GovernanceApiClient
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
+
+    public async Task<FindingPage> ListFindingsAsync(
+        FindingSearchQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var path = $"/api/governance/findings?page={query.Page}&pageSize={query.PageSize}";
+        if (!string.IsNullOrWhiteSpace(query.Q))
+        {
+            path += $"&q={Uri.EscapeDataString(query.Q)}";
+        }
+
+        if (query.EngagementId is { } engagementId)
+        {
+            path += $"&engagementId={engagementId:D}";
+        }
+
+        if (query.Status is { } status)
+        {
+            path += $"&status={status}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Severity))
+        {
+            path += $"&severity={Uri.EscapeDataString(query.Severity)}";
+        }
+
+        return await GetAsync<FindingPage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<FindingDetailView> GetFindingAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<FindingDetailView>(
+            $"/api/governance/findings/{id}", cancellationToken);
+
+    public Task<FindingListItem> CreateFindingAsync(
+        Guid engagementId,
+        CreateFindingRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<FindingListItem>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{engagementId}/findings",
+            request,
+            cancellationToken);
+
+    public Task<FindingListItem> ReviewFindingSeverityAsync(
+        Guid findingId,
+        ReviewFindingSeverityRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<FindingListItem>(
+            HttpMethod.Post,
+            $"/api/governance/findings/{findingId}/severity",
+            request,
+            cancellationToken);
+
+    public Task<FindingListItem> VerifyFindingAsync(
+        Guid findingId,
+        VerifyFindingRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<FindingListItem>(
+            HttpMethod.Post,
+            $"/api/governance/findings/{findingId}/verify",
+            request,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<FindingTransitionView>> ListFindingTransitionsAsync(
+        Guid findingId,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<FindingTransitionView>>(
+            $"/api/governance/findings/{findingId}/transitions", cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<FindingRetestView>> ListFindingRetestsAsync(
+        Guid findingId,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<FindingRetestView>>(
+            $"/api/governance/findings/{findingId}/retests", cancellationToken)
+            .ConfigureAwait(false);
+
+    public Task<FindingRetestView> CreateFindingRetestAsync(
+        Guid findingId,
+        CreateFindingRetestRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<FindingRetestView>(
+            HttpMethod.Post,
+            $"/api/governance/findings/{findingId}/retests",
+            request,
+            cancellationToken);
 
     public Task<SessionStreamView> GetSessionsAsync(
         Guid id,
