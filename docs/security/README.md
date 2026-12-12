@@ -1,9 +1,12 @@
 # Security documentation
 
 - [Platform threat model v0](threat-model-v0.md) - approved by the human owner on
-  2026-12-11 for v0 planning. It does not claim that mitigations are implemented. Unresolved
-  decisions are tracked in issue #62; safety-critical implementation changes still require
-  two human reviewers.
+  2026-12-11 for v0 planning. It does not claim that mitigations are implemented.
+  Safety-critical implementation changes still require two human reviewers.
+- [Decision tracker](decision-tracker.md) - ADR/implementation links, owners, verification,
+  residual risks, and the open human gates for issue #62.
+- [Incident response and disclosure runbook](../operations/incident-response.md) - drafted for
+  GA readiness; contacts, legal timelines, and exercises require human ownership.
 
 Related material:
 

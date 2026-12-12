@@ -7,7 +7,8 @@
 > implemented; linked issues/PRs and verification evidence are still required.
 >
 > Safety-critical implementation changes still require focused tests and at least two human
-> reviewers. Unresolved decisions are tracked in #62.
+> reviewers. Decisions are tracked in [`decision-tracker.md`](decision-tracker.md); the
+> human implementation gate remains open.
 
 | Field | Value |
 | --- | --- |
@@ -20,7 +21,7 @@
 | Related architecture | `docs/architecture.md`, ADR 0001, ADR 0002 |
 | Related safety invariants | `.github/copilot-instructions.md` invariants 1-10 |
 | Review decision | Approved for v0 planning; follow-ups tracked in #62 |
-| Follow-up tracker | #62 |
+| Follow-up tracker | #62; see [`decision-tracker.md`](decision-tracker.md) |
 
 ## 1. How to use this threat model
 
@@ -449,7 +450,9 @@ acceptance records, and the ADRs/issues created from section 10.
 
 ## 10. Decisions and follow-up work
 
-These are proposed; file them as ADRs/issues during the human review. Do not create empty
+These decisions are now tracked with their ADR/implementation links, owners, verification, and
+residual risks in [`decision-tracker.md`](decision-tracker.md). The high-risk implementation
+gate and the independent assessment/compliance reviews remain human-owned; do not create empty
 ADRs just to satisfy a checklist.
 
 | Decision | Why it matters | Proposed owner |
