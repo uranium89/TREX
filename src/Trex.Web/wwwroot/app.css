@@ -1498,3 +1498,25 @@ input[type="color"] {
         padding: 0 0 0.75rem;
     }
 }
+
+
+.workspace-preview {
+    max-height: 65vh;
+    overflow: auto;
+    background: var(--canvas-raised);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 0.75rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 0.85rem;
+}
+
+.link-button {
+    background: transparent;
+    border: 0;
+    color: var(--accent);
+    padding: 0.15rem 0;
+    text-align: left;
+    font-weight: 600;
+}

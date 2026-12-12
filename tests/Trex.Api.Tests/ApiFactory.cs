@@ -21,6 +21,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly string _archiveRoot =
         Path.Combine(Path.GetTempPath(), "trex-api-tests", Guid.NewGuid().ToString("N"));
 
+    public string WorkspaceRoot { get; } =
+        Path.Combine(Path.GetTempPath(), "trex-api-workspace", Guid.NewGuid().ToString("N"));
+
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine")
         .WithDatabase("trex_api_tests")
         .WithUsername("trex")
@@ -42,6 +45,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             {
                 Directory.Delete(_archiveRoot, recursive: true);
             }
+
+            if (Directory.Exists(WorkspaceRoot))
+            {
+                Directory.Delete(WorkspaceRoot, recursive: true);
+            }
         }
         catch (IOException)
         {
@@ -62,6 +70,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Evidence:EncryptionKeyBase64", TestKey);
         builder.UseSetting("Evidence:EncryptionKeyId", "test-evidence-v1");
         builder.UseSetting("Archive:RootDirectory", _archiveRoot);
+        builder.UseSetting("Workspace:RootDirectory", WorkspaceRoot);
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -73,7 +82,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Security:WrappingKeyId"] = "test-v1",
                 ["Evidence:EncryptionKeyBase64"] = TestKey,
                 ["Evidence:EncryptionKeyId"] = "test-evidence-v1",
-                ["Archive:RootDirectory"] = _archiveRoot
+                ["Archive:RootDirectory"] = _archiveRoot,
+                ["Workspace:RootDirectory"] = WorkspaceRoot
             });
         });
         builder.ConfigureTestServices(services =>

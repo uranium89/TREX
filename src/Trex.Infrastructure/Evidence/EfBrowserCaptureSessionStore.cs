@@ -78,6 +78,20 @@ public sealed class EfBrowserCaptureSessionStore(TrexDbContext dbContext)
         return record?.ToDomain();
     }
 
+    public async Task<IReadOnlyList<BrowserCaptureSession>> ListAsync(
+        string tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        var records = await dbContext.BrowserCaptureSessions
+            .AsNoTracking()
+            .Where(item => item.TenantId == tenantId)
+            .OrderByDescending(item => item.StartedAtUtc)
+            .Take(100)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return records.Select(record => record.ToDomain()).ToArray();
+    }
+
     public async Task<BrowserCaptureSession?> FindActiveAsync(
         string tenantId,
         Guid engagementId,

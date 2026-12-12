@@ -1,0 +1,152 @@
+@page "/browser"
+@rendermode InteractiveServer
+@using Trex.Application.Evidence
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Shared Browser · TREX</PageTitle>
+
+<h1>Shared Browser</h1>
+<p class="lede">
+    Opt-in, operator-controlled live view. TREX does not spoof automation signals, solve
+    CAPTCHAs, or bypass 2FA; an operator takes over manually and hands control back.
+</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+
+@if (status is null)
+{
+    <p role="status">Checking Shared Browser configuration…</p>
+}
+else if (!status.Enabled)
+{
+    <div class="alert info" role="alert">
+        <strong>Disabled by configuration.</strong>
+        Set <code>Trex:SharedBrowser:Enabled=true</code> only where operator takeover is approved.
+        Session and takeover endpoints fail closed with 503.
+    </div>
+}
+else
+{
+    @if (error is not null)
+    {
+        <p class="alert error" role="alert">@error</p>
+    }
+    <div class="actions">
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+    @if (sessions.Count == 0)
+    {
+        <p class="muted">No active browser sessions.</p>
+    }
+    else
+    {
+        <div class="table-wrap panel">
+            <table>
+                <caption>Active browser sessions</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Engagement</th>
+                        <th scope="col">Target</th>
+                        <th scope="col">Started by</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Lock</th>
+                        <th scope="col">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var session in sessions)
+                    {
+                        <tr @key="session.Id">
+                            <td>@session.EngagementId.ToString("D")[..8]</td>
+                            <td>@session.TargetHost:@session.TargetPort</td>
+                            <td>@session.StartedBy</td>
+                            <td><span class="badge">@session.State</span></td>
+                            <td>
+                                @if (session.LockedBy is null)
+                                {
+                                    <span class="muted">Unlocked</span>
+                                }
+                                else
+                                {
+                                    <span>@session.LockedBy until @session.LockExpiresAtUtc?.ToString("u")</span>
+                                }
+                            </td>
+                            <td>
+                                @if (session.LockedBy is null)
+                                {
+                                    <button type="button" class="secondary small" @onclick="() => TakeoverAsync(session)">Take over</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="secondary small" @onclick="() => HandbackAsync(session)">Hand back</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private SharedBrowserStatusView? status;
+    private IReadOnlyList<SharedBrowserSessionView> sessions = [];
+    private bool loading;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            status = await Api.GetBrowserStatusAsync();
+            if (status.Enabled)
+            {
+                sessions = await Api.ListBrowserSessionsAsync();
+            }
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task TakeoverAsync(SharedBrowserSessionView session)
+    {
+        try
+        {
+            var sharedLock = await Api.TakeoverBrowserAsync(session.Id);
+            statusMessage = $"Takeover acquired until {sharedLock.ExpiresAtUtc:u}.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task HandbackAsync(SharedBrowserSessionView session)
+    {
+        try
+        {
+            await Api.HandbackBrowserAsync(session.Id);
+            statusMessage = "Browser control handed back.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+}
