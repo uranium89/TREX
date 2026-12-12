@@ -265,12 +265,14 @@ public sealed class DockerSandboxRunner(DockerSandboxOptions? options = null) : 
             }
             catch (OperationCanceledException)
             {
+                // Kill the attached `docker run` CLI first. Otherwise a forced container
+                // removal can block behind the live client and turn a 1s timeout into 30s+.
+                TryKill(process);
                 await _runner.RunDockerAsync(
                     DockerSandboxCommandBuilder.BuildRemoveContainer(containerName),
                     CancellationToken.None).ConfigureAwait(false);
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    TryKill(process);
                     throw;
                 }
 
