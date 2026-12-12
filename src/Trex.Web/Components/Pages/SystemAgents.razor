@@ -1,0 +1,205 @@
+@page "/system/agents"
+@rendermode InteractiveServer
+@using Trex.Application.Registry
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Agents · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Agents</h1>
+        <p class="lede">Built-in and custom agent roles. Prompts and bindings never override RoE, scope, or approval gates.</p>
+    </div>
+    <div class="actions">
+        <button type="button" @onclick="OpenCreate">+ Create agent</button>
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+@if (loading)
+{
+    <p role="status">Loading agents…</p>
+}
+else
+{
+    <div class="card-grid">
+        @foreach (var agent in agents)
+        {
+            <article class="card" @key="agent.Id">
+                <div class="detail-header">
+                    <h3>@agent.DisplayName</h3>
+                    <span class="badge">@(agent.IsBuiltIn ? "Built-in" : "Custom")</span>
+                </div>
+                <p>@agent.Description</p>
+                <p class="meta">@agent.Key · MCP @agent.BoundMcpIds.Count · Skill @agent.BoundSkillIds.Count · Tools @agent.BoundToolIds.Count</p>
+                <div class="actions">
+                    <button type="button" class="secondary small" @onclick="() => OpenEdit(agent)">Edit</button>
+                    @if (!agent.IsBuiltIn)
+                    {
+                        <button type="button" class="danger small" @onclick="() => DeleteAsync(agent)">Delete</button>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@if (editorOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseEditor">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="agent-editor-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="agent-editor-heading">@(editing is null ? "Create agent" : "Edit agent")</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="agent-key">Key</label>
+                    <input id="agent-key" @bind="key" maxlength="80" disabled="@(editing?.IsBuiltIn == true)" />
+                </div>
+                <div class="field">
+                    <label for="agent-name">Display name</label>
+                    <input id="agent-name" @bind="displayName" maxlength="200" />
+                </div>
+            </div>
+            <div class="field">
+                <label for="agent-description">Description</label>
+                <input id="agent-description" @bind="description" maxlength="1000" />
+            </div>
+            <div class="field">
+                <label for="agent-prompt">System prompt</label>
+                <textarea id="agent-prompt" rows="6" @bind="systemPrompt" maxlength="8000"></textarea>
+            </div>
+            <div class="field">
+                <label for="agent-model">Model profile override (optional)</label>
+                <input id="agent-model" @bind="modelProfileId" maxlength="200" />
+            </div>
+            @if (editorError is not null)
+            {
+                <p class="alert error" role="alert">@editorError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="SaveAsync" disabled="@busy">Save</button>
+                <button type="button" class="ghost" @onclick="CloseEditor">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AgentDefinitionView> agents = [];
+    private AgentDefinitionView? editing;
+    private bool loading = true;
+    private bool busy;
+    private bool editorOpen;
+    private string key = string.Empty;
+    private string displayName = string.Empty;
+    private string description = string.Empty;
+    private string systemPrompt = string.Empty;
+    private string modelProfileId = string.Empty;
+    private string? error;
+    private string? editorError;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            agents = await Api.ListAgentsAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void OpenCreate()
+    {
+        editing = null;
+        key = string.Empty;
+        displayName = string.Empty;
+        description = string.Empty;
+        systemPrompt = "Follow the approved Rules of Engagement, scope, and action policy.";
+        modelProfileId = string.Empty;
+        editorError = null;
+        editorOpen = true;
+    }
+
+    private void OpenEdit(AgentDefinitionView agent)
+    {
+        editing = agent;
+        key = agent.Key;
+        displayName = agent.DisplayName;
+        description = agent.Description;
+        systemPrompt = agent.SystemPrompt;
+        modelProfileId = agent.ModelProfileId ?? string.Empty;
+        editorError = null;
+        editorOpen = true;
+    }
+
+    private void CloseEditor() => editorOpen = false;
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        editorError = null;
+        try
+        {
+            var request = new CreateAgentDefinitionRequest(
+                key, displayName, description, systemPrompt,
+                string.IsNullOrWhiteSpace(modelProfileId) ? null : modelProfileId);
+            if (editing is null)
+            {
+                await Api.CreateAgentAsync(request);
+            }
+            else
+            {
+                await Api.UpdateAgentAsync(editing.Id, request);
+            }
+
+            editorOpen = false;
+            statusMessage = "Agent saved.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            editorError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(AgentDefinitionView agent)
+    {
+        busy = true;
+        try
+        {
+            await Api.DeleteAgentAsync(agent.Id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

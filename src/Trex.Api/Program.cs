@@ -8,6 +8,7 @@ using Trex.Api.Export;
 using Trex.Api.Governance;
 using Trex.Api.Identity;
 using Trex.Api.Ops;
+using Trex.Api.Registry;
 using Trex.Application.Security;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Archive;
@@ -73,6 +74,8 @@ builder.Services.AddScoped<Trex.Application.Workspace.IWorkspaceBrowserService,
     Trex.Infrastructure.Workspace.LocalWorkspaceBrowserService>();
 builder.Services.AddSingleton<Trex.Application.Evidence.ISharedBrowserLockStore,
     Trex.Infrastructure.Evidence.InMemorySharedBrowserLockStore>();
+builder.Services.AddScoped<Trex.Application.Registry.ISystemRegistryStore,
+    Trex.Infrastructure.Registry.EfSystemRegistryStore>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();
@@ -176,6 +179,7 @@ app.MapExportEndpoints();
 app.MapTrafficEndpoints();
 app.MapChatEndpoints();
 app.MapOpsEndpoints();
+app.MapSystemRegistryEndpoints();
 
 app.Run();
 

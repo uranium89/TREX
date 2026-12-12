@@ -1,0 +1,158 @@
+@page "/system/skills"
+@rendermode InteractiveServer
+@using Trex.Application.Registry
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Skills · TREX</PageTitle>
+
+<h1>Skills</h1>
+<p class="lede">Reusable playbooks are untrusted guidance. They cannot override RoE, scope, or tool allowlists.</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="grid two">
+    <section class="panel" aria-labelledby="skills-list-heading">
+        <h2 id="skills-list-heading">Skill library</h2>
+        @if (skills.Count == 0)
+        {
+            <p class="muted">No skills defined.</p>
+        }
+        else
+        {
+            @foreach (var skill in skills)
+            {
+                <article class="card" @key="skill.Id">
+                    <div class="detail-header">
+                        <h3>@skill.Name</h3>
+                        <span class="badge">@(skill.Enabled ? "Enabled" : "Disabled")</span>
+                    </div>
+                    <p>@skill.Description</p>
+                    <div class="actions">
+                        <button type="button" class="secondary small" @onclick="() => Edit(skill)">Edit</button>
+                        <button type="button" class="danger small" @onclick="() => DeleteAsync(skill.Id)">Delete</button>
+                    </div>
+                </article>
+            }
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="skill-editor-heading">
+        <h2 id="skill-editor-heading">@(editingId is null ? "Create skill" : "Edit skill")</h2>
+        <div class="field">
+            <label for="skill-name">Name</label>
+            <input id="skill-name" @bind="name" maxlength="200" />
+        </div>
+        <div class="field">
+            <label for="skill-description">Description</label>
+            <input id="skill-description" @bind="description" maxlength="1000" />
+        </div>
+        <div class="field">
+            <label for="skill-content">Playbook (Markdown)</label>
+            <textarea id="skill-content" rows="10" @bind="content"></textarea>
+        </div>
+        <label class="checkbox-row"><input type="checkbox" @bind="enabled" /> Enabled</label>
+        <div class="actions">
+            <button type="button" @onclick="SaveAsync" disabled="@busy">Save</button>
+            <button type="button" class="ghost" @onclick="Reset">Clear</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<SkillDefinitionView> skills = [];
+    private Guid? editingId;
+    private string name = string.Empty;
+    private string description = string.Empty;
+    private string content = string.Empty;
+    private bool enabled = true;
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            skills = await Api.ListSkillsAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private void Edit(SkillDefinitionView skill)
+    {
+        editingId = skill.Id;
+        name = skill.Name;
+        description = skill.Description;
+        content = skill.ContentMarkdown;
+        enabled = skill.Enabled;
+    }
+
+    private void Reset()
+    {
+        editingId = null;
+        name = string.Empty;
+        description = string.Empty;
+        content = string.Empty;
+        enabled = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var request = new CreateSkillDefinitionRequest(name, description, content, enabled);
+            if (editingId is null)
+            {
+                await Api.CreateSkillAsync(request);
+            }
+            else
+            {
+                await Api.UpdateSkillAsync(editingId.Value, request);
+            }
+
+            statusMessage = "Skill saved.";
+            Reset();
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        busy = true;
+        try
+        {
+            await Api.DeleteSkillAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

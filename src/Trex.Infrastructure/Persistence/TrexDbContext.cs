@@ -15,6 +15,7 @@ using Trex.Infrastructure.Integrations;
 using Trex.Infrastructure.Integrations.Siem;
 using Trex.Infrastructure.Integrations.Webhooks;
 using Trex.Infrastructure.Llm;
+using Trex.Infrastructure.Registry;
 using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Security;
 using Trex.Infrastructure.Tools;
@@ -114,6 +115,10 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
 
+    public DbSet<AgentDefinitionRecord> AgentDefinitions => Set<AgentDefinitionRecord>();
+
+    public DbSet<SkillDefinitionRecord> SkillDefinitions => Set<SkillDefinitionRecord>();
+
     public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
@@ -171,6 +176,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureEngagementCredentials(modelBuilder);
         ConfigureInterceptionRules(modelBuilder);
         ConfigureChat(modelBuilder);
+        ConfigureSystemRegistry(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -359,6 +365,38 @@ public sealed class TrexDbContext : DbContext
         message.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
         message.HasIndex(item => new { item.TenantId, item.ConversationId, item.CreatedAtUtc })
             .HasDatabaseName("ix_chat_messages_tenant_conversation_time");
+    }
+
+    private static void ConfigureSystemRegistry(ModelBuilder modelBuilder)
+    {
+        var agent = modelBuilder.Entity<AgentDefinitionRecord>();
+        agent.ToTable("agent_definitions");
+        agent.HasKey(item => new { item.TenantId, item.Id });
+        agent.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        agent.Property(item => item.Id).HasColumnName("id");
+        agent.Property(item => item.Key).HasColumnName("key").HasMaxLength(80);
+        agent.Property(item => item.DisplayName).HasColumnName("display_name").HasMaxLength(200);
+        agent.Property(item => item.Description).HasColumnName("description").HasMaxLength(1000);
+        agent.Property(item => item.IsBuiltIn).HasColumnName("is_built_in");
+        agent.Property(item => item.SystemPrompt).HasColumnName("system_prompt").HasMaxLength(8000);
+        agent.Property(item => item.ModelProfileId).HasColumnName("model_profile_id").HasMaxLength(200);
+        agent.Property(item => item.BoundMcpIdsJson).HasColumnName("bound_mcp_ids").HasMaxLength(2000);
+        agent.Property(item => item.BoundSkillIdsJson).HasColumnName("bound_skill_ids").HasMaxLength(2000);
+        agent.Property(item => item.BoundToolIdsJson).HasColumnName("bound_tool_ids").HasMaxLength(2000);
+        agent.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        agent.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        agent.HasIndex(item => new { item.TenantId, item.Key }).IsUnique();
+
+        var skill = modelBuilder.Entity<SkillDefinitionRecord>();
+        skill.ToTable("skill_definitions");
+        skill.HasKey(item => new { item.TenantId, item.Id });
+        skill.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        skill.Property(item => item.Id).HasColumnName("id");
+        skill.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        skill.Property(item => item.Description).HasColumnName("description").HasMaxLength(1000);
+        skill.Property(item => item.ContentMarkdown).HasColumnName("content_markdown").HasMaxLength(20000);
+        skill.Property(item => item.Enabled).HasColumnName("enabled");
+        skill.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)
