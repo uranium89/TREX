@@ -57,6 +57,10 @@ public sealed class GovernanceApiClient
         GetAsync<PendingApprovalCount>(
             "/api/governance/approvals/pending-count", cancellationToken);
 
+    public Task<DashboardSummaryView> GetDashboardAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<DashboardSummaryView>("/api/governance/dashboard", cancellationToken);
+
     public Task<EngagementDetailView?> GetEngagementAsync(
         Guid id,
         CancellationToken cancellationToken = default) =>

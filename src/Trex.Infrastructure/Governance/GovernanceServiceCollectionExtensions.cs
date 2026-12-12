@@ -26,6 +26,8 @@ public static class GovernanceServiceCollectionExtensions
         services.AddScoped<WorkGate>();
         services.AddScoped<IEngagementTemplateRepository, EfEngagementTemplateRepository>();
         services.AddScoped<TemplateService>();
+        services.AddScoped<Trex.Application.Governance.Contracts.IDashboardQueryService,
+            EfDashboardQueryService>();
         return services;
     }
 }

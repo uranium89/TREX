@@ -26,6 +26,7 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}", GetEngagementAsync);
         group.MapPost("/engagements", CreateEngagementAsync);
         group.MapGet("/search", SearchAsync);
+        group.MapGet("/dashboard", GetDashboardAsync);
         group.MapGet("/approvals/pending-count", PendingApprovalCountAsync);
 
         group.MapPost("/engagements/{id:guid}/submit", (
@@ -188,6 +189,17 @@ internal static class GovernanceEndpoints
         }
 
         return Results.Ok(new GlobalSearchResponse(items));
+    }
+
+    private static async Task<IResult> GetDashboardAsync(
+        HttpContext http,
+        IDashboardQueryService dashboard,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var summary = await dashboard.GetAsync(caller.TenantId, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Ok(summary);
     }
 
     private static async Task<IResult> PendingApprovalCountAsync(
