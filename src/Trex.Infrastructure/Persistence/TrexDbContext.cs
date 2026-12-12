@@ -119,6 +119,10 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<SkillDefinitionRecord> SkillDefinitions => Set<SkillDefinitionRecord>();
 
+    public DbSet<LlmProfileRecord> LlmProfiles => Set<LlmProfileRecord>();
+
+    public DbSet<EngagementLlmProfileRecord> EngagementLlmProfiles => Set<EngagementLlmProfileRecord>();
+
     public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
@@ -177,6 +181,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureInterceptionRules(modelBuilder);
         ConfigureChat(modelBuilder);
         ConfigureSystemRegistry(modelBuilder);
+        ConfigureLlmAdmin(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -397,6 +402,38 @@ public sealed class TrexDbContext : DbContext
         skill.Property(item => item.ContentMarkdown).HasColumnName("content_markdown").HasMaxLength(20000);
         skill.Property(item => item.Enabled).HasColumnName("enabled");
         skill.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+    }
+
+    private static void ConfigureLlmAdmin(ModelBuilder modelBuilder)
+    {
+        var profile = modelBuilder.Entity<LlmProfileRecord>();
+        profile.ToTable("llm_profiles");
+        profile.HasKey(item => new { item.TenantId, item.Id });
+        profile.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        profile.Property(item => item.Id).HasColumnName("id");
+        profile.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        profile.Property(item => item.ProviderKind).HasColumnName("provider_kind").HasMaxLength(80);
+        profile.Property(item => item.ModelId).HasColumnName("model_id").HasMaxLength(200);
+        profile.Property(item => item.BaseUrl).HasColumnName("base_url").HasMaxLength(500);
+        profile.Property(item => item.ProtectedApiKey).HasColumnName("protected_api_key").HasMaxLength(4000);
+        profile.Property(item => item.KeySuffix).HasColumnName("key_suffix").HasMaxLength(8);
+        profile.Property(item => item.RequestsPerMinute).HasColumnName("requests_per_minute");
+        profile.Property(item => item.RequestsPerSecond).HasColumnName("requests_per_second");
+        profile.Property(item => item.Priority).HasColumnName("priority");
+        profile.Property(item => item.ThinkingMode).HasColumnName("thinking_mode").HasMaxLength(40);
+        profile.Property(item => item.IsActiveDefault).HasColumnName("is_active_default");
+        profile.Property(item => item.CircuitTrippedUntilUtc).HasColumnName("circuit_tripped_until_utc");
+        profile.Property(item => item.FailureCount).HasColumnName("failure_count");
+        profile.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        profile.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+        var engagement = modelBuilder.Entity<EngagementLlmProfileRecord>();
+        engagement.ToTable("engagement_llm_profiles");
+        engagement.HasKey(item => new { item.TenantId, item.EngagementId });
+        engagement.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        engagement.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        engagement.Property(item => item.ProfileIdsJson).HasColumnName("profile_ids").HasMaxLength(2000);
+        engagement.Property(item => item.RotateWorkers).HasColumnName("rotate_workers");
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)

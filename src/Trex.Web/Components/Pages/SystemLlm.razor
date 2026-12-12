@@ -1,0 +1,251 @@
+@page "/system/llm"
+@rendermode InteractiveServer
+@using Trex.Application.Llm
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>LLM profiles · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>LLM profiles</h1>
+        <p class="lede">Provider keys are encrypted at rest and only a 4-character suffix is ever returned.</p>
+    </div>
+    <div class="actions">
+        <button type="button" @onclick="OpenCreate">+ Create profile</button>
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="tabs" role="tablist">
+    <button type="button" class="@(tab == "profiles" ? "tab active" : "tab")" @onclick='() => tab = "profiles"'>Model profiles</button>
+    <button type="button" class="@(tab == "retry" ? "tab active" : "tab")" @onclick='() => tab = "retry"'>Retry &amp; backoff</button>
+</div>
+
+@if (tab == "profiles")
+{
+    @if (loading)
+    {
+        <p role="status">Loading profiles…</p>
+    }
+    else if (profiles.Count == 0)
+    {
+        <p class="muted">No LLM profiles configured.</p>
+    }
+    else
+    {
+        <div class="card-grid">
+            @foreach (var profile in profiles)
+            {
+                <article class="card" @key="profile.Id">
+                    <div class="detail-header">
+                        <h3>@profile.Name</h3>
+                        <span class="badge">@profile.ProviderKind</span>
+                        <span class="@(profile.CircuitOpen ? "status-pill status-aborted" : "status-pill status-running")">
+                            @(profile.CircuitOpen ? "Tripped" : "Healthy")
+                        </span>
+                        @if (profile.IsActiveDefault)
+                        {
+                            <span class="badge ok">Active</span>
+                        }
+                    </div>
+                    <p class="meta">@profile.ModelId · ...@profile.KeySuffix · @profile.RequestsPerSecond/s · @profile.RequestsPerMinute/min · Priority @profile.Priority</p>
+                    <p class="meta">Thinking: @profile.ThinkingMode · Failures @profile.FailureCount</p>
+                    <div class="actions">
+                        @if (!profile.IsActiveDefault)
+                        {
+                            <button type="button" class="secondary small" @onclick="() => ActivateAsync(profile)">Set as active</button>
+                        }
+                        <button type="button" class="danger small" @onclick="() => DeleteAsync(profile)">Delete</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+}
+else
+{
+    @if (retry is null)
+    {
+        <p role="status">Loading retry policy…</p>
+    }
+    else
+    {
+        <section class="panel" aria-labelledby="retry-heading">
+            <h2 id="retry-heading">Retry &amp; backoff</h2>
+            <div class="form-grid">
+                <div class="field"><label for="retry-max">Max retries</label><input id="retry-max" type="number" min="0" max="10" @bind="maxRetries" /></div>
+                <div class="field"><label for="retry-base">Base delay (ms)</label><input id="retry-base" type="number" min="1" @bind="baseDelay" /></div>
+                <div class="field"><label for="retry-maxdelay">Max delay (ms)</label><input id="retry-maxdelay" type="number" min="1" @bind="maxDelay" /></div>
+                <div class="field"><label for="retry-circuit">Circuit break (s)</label><input id="retry-circuit" type="number" min="1" @bind="circuitSeconds" /></div>
+            </div>
+            <label class="checkbox-row"><input type="checkbox" @bind="poolFailover" /> Pool failover enabled</label>
+            <div class="actions">
+                <button type="button" @onclick="SaveRetryAsync" disabled="@busy">Save</button>
+            </div>
+        </section>
+    }
+}
+
+@if (editorOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseEditor">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="llm-editor-heading" @onclick:stopPropagation="true">
+            <h2 id="llm-editor-heading">Create LLM profile</h2>
+            <div class="form-grid">
+                <div class="field"><label for="llm-name">Name</label><input id="llm-name" @bind="name" maxlength="200" /></div>
+                <div class="field"><label for="llm-provider">Provider</label><input id="llm-provider" @bind="providerKind" placeholder="OpenAi" /></div>
+                <div class="field"><label for="llm-model">Model</label><input id="llm-model" @bind="modelId" /></div>
+                <div class="field"><label for="llm-base">Base URL (optional)</label><input id="llm-base" @bind="baseUrl" /></div>
+                <div class="field"><label for="llm-key">API key</label><input id="llm-key" type="password" @bind="apiKey" autocomplete="off" /></div>
+                <div class="field"><label for="llm-priority">Priority</label><input id="llm-priority" type="number" @bind="priority" /></div>
+                <div class="field"><label for="llm-rpm">Requests/min</label><input id="llm-rpm" type="number" min="0" @bind="rpm" /></div>
+                <div class="field"><label for="llm-rps">Requests/sec</label><input id="llm-rps" type="number" min="0" @bind="rps" /></div>
+                <div class="field"><label for="llm-thinking">Thinking mode</label><input id="llm-thinking" @bind="thinkingMode" /></div>
+            </div>
+            @if (editorError is not null)
+            {
+                <p class="alert error" role="alert">@editorError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="CreateAsync" disabled="@busy">Create</button>
+                <button type="button" class="ghost" @onclick="CloseEditor">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<LlmProfileView> profiles = [];
+    private LlmRetryPolicyView? retry;
+    private string tab = "profiles";
+    private bool loading = true;
+    private bool busy;
+    private bool editorOpen;
+    private string name = string.Empty;
+    private string providerKind = "OpenAi";
+    private string modelId = string.Empty;
+    private string baseUrl = string.Empty;
+    private string apiKey = string.Empty;
+    private int priority = 10;
+    private int rpm = 60;
+    private int rps = 1;
+    private string thinkingMode = "off";
+    private int maxRetries = 2;
+    private int baseDelay = 250;
+    private int maxDelay = 5000;
+    private int circuitSeconds = 60;
+    private bool poolFailover = true;
+    private string? error;
+    private string? editorError;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            profiles = await Api.ListLlmProfilesAsync();
+            retry = await Api.GetLlmRetryPolicyAsync();
+            maxRetries = retry.MaxRetries;
+            baseDelay = retry.BaseDelayMs;
+            maxDelay = retry.MaxDelayMs;
+            circuitSeconds = retry.CircuitBreakSeconds;
+            poolFailover = retry.PoolFailoverEnabled;
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void OpenCreate()
+    {
+        editorError = null;
+        editorOpen = true;
+    }
+
+    private void CloseEditor() => editorOpen = false;
+
+    private async Task CreateAsync()
+    {
+        busy = true;
+        editorError = null;
+        try
+        {
+            await Api.CreateLlmProfileAsync(new CreateLlmProfileRequest(
+                name, providerKind, modelId,
+                string.IsNullOrWhiteSpace(baseUrl) ? null : baseUrl,
+                string.IsNullOrWhiteSpace(apiKey) ? null : apiKey,
+                rpm, rps, priority, thinkingMode));
+            apiKey = string.Empty;
+            editorOpen = false;
+            statusMessage = "Profile created.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            editorError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ActivateAsync(LlmProfileView profile)
+    {
+        try
+        {
+            await Api.ActivateLlmProfileAsync(profile.Id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task DeleteAsync(LlmProfileView profile)
+    {
+        try
+        {
+            await Api.DeleteLlmProfileAsync(profile.Id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task SaveRetryAsync()
+    {
+        busy = true;
+        try
+        {
+            retry = await Api.SetLlmRetryPolicyAsync(new LlmRetryPolicyView(
+                maxRetries, baseDelay, maxDelay, circuitSeconds, poolFailover));
+            statusMessage = "Retry policy saved.";
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
