@@ -15,6 +15,12 @@ public interface IApprovalRepository
         Guid engagementId,
         CancellationToken cancellationToken = default);
 
+    async Task<IReadOnlyList<ApprovalRequest>> ListForEngagementAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        await ListPendingAsync(tenantId, engagementId, cancellationToken).ConfigureAwait(false);
+
     Task<int> CountPendingAsync(
         string tenantId,
         CancellationToken cancellationToken = default);

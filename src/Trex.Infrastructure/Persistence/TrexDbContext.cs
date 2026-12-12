@@ -103,6 +103,8 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<RecordedHttpFlowRecord> RecordedHttpFlows => Set<RecordedHttpFlowRecord>();
 
+    public DbSet<EngagementCredentialRecord> EngagementCredentials => Set<EngagementCredentialRecord>();
+
     public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
@@ -157,6 +159,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureEngagements(modelBuilder);
         ConfigureEngagementWorkspace(modelBuilder);
         ConfigureRecordedHttpFlows(modelBuilder);
+        ConfigureEngagementCredentials(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -269,6 +272,25 @@ public sealed class TrexDbContext : DbContext
             .HasDatabaseName("ix_http_flows_tenant_engagement_time");
         flow.HasIndex(item => new { item.TenantId, item.Host })
             .HasDatabaseName("ix_http_flows_tenant_host");
+    }
+
+    private static void ConfigureEngagementCredentials(ModelBuilder modelBuilder)
+    {
+        var credential = modelBuilder.Entity<EngagementCredentialRecord>();
+        credential.ToTable("engagement_credentials");
+        credential.HasKey(item => new { item.TenantId, item.Id });
+        credential.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        credential.Property(item => item.Id).HasColumnName("id");
+        credential.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        credential.Property(item => item.Principal).HasColumnName("principal").HasMaxLength(300);
+        credential.Property(item => item.TargetService).HasColumnName("target_service").HasMaxLength(300);
+        credential.Property(item => item.CredentialKind).HasColumnName("credential_kind").HasMaxLength(60);
+        credential.Property(item => item.SourceReference).HasColumnName("source_reference").HasMaxLength(500);
+        credential.Property(item => item.ProtectedSecret).HasColumnName("protected_secret").HasMaxLength(8000);
+        credential.Property(item => item.MaskedPreview).HasColumnName("masked_preview").HasMaxLength(32);
+        credential.Property(item => item.DiscoveredAtUtc).HasColumnName("discovered_at_utc");
+        credential.HasIndex(item => new { item.TenantId, item.EngagementId })
+            .HasDatabaseName("ix_engagement_credentials_tenant_engagement");
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)

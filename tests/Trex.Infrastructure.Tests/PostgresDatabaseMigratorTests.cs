@@ -36,7 +36,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261211195646_AddSiemConfigurations",
         "20261211200602_AddWebhookSubscriptions",
         "20261212091450_AddEngagementWorkspace",
-        "20261212104924_AddRecordedHttpFlows"
+        "20261212104924_AddRecordedHttpFlows",
+        "20261212110935_AddEngagementCredentials"
     ];
 
     [Fact]

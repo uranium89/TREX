@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Net;
 
 using Microsoft.Extensions.DependencyInjection;
 
 using Trex.Application.Agent;
 using Trex.Application.Archive;
 using Trex.Application.Audit;
+using Trex.Application.Credentials;
 using Trex.Application.Engagements;
 using Trex.Application.Findings;
 using Trex.Application.Governance;
@@ -14,6 +16,7 @@ using Trex.Application.Reporting;
 using Trex.Application.Scope;
 using Trex.Application.Time;
 using Trex.Domain.Agent;
+using Trex.Domain.Audit;
 using Trex.Domain.Engagements;
 using Trex.Domain.Findings;
 using Trex.Domain.Governance;
@@ -122,6 +125,12 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}/graph", GetGraphAsync);
         group.MapGet("/engagements/{id:guid}/coverage", GetCoverageAsync);
         group.MapGet("/engagements/{id:guid}/intents", ListIntentsAsync);
+        group.MapGet("/engagements/{id:guid}/test-assets", ListTestAssetsAsync);
+        group.MapGet("/engagements/{id:guid}/retests", ListEngagementRetestsAsync);
+        group.MapGet("/engagements/{id:guid}/credentials", ListCredentialsAsync);
+        group.MapPost("/engagements/{id:guid}/credentials", StoreCredentialAsync);
+        group.MapPost("/credentials/{credentialId:guid}/reveal", RevealCredentialAsync);
+        group.MapGet("/engagements/{id:guid}/approvals/history", ListApprovalHistoryAsync);
         group.MapGet("/engagements/{id:guid}/broadcast", BroadcastAsync);
         group.MapGet("/engagements/{id:guid}/sessions", GetSessionsAsync);
         group.MapGet("/engagements/{id:guid}/reports/preview", ReportPreviewAsync);
@@ -1293,6 +1302,172 @@ internal static class GovernanceEndpoints
                 retest.ActorId,
                 retest.Notes,
                 retest.Evidence?.EvidenceId));
+    }
+
+    private static async Task<IResult> ListTestAssetsAsync(
+        Guid id,
+        HttpContext http,
+        EngagementService engagements,
+        GraphService graph,
+        RoeService roe,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        if (await engagements.FindAsync(caller.TenantId, id, cancellationToken)
+                .ConfigureAwait(false) is null)
+        {
+            return Results.NotFound();
+        }
+
+        var snapshot = await graph.GetSnapshotAsync(caller.TenantId, id, cancellationToken)
+            .ConfigureAwait(false);
+        var coverage = await graph.GetCoverageAsync(caller.TenantId, id, cancellationToken)
+            .ConfigureAwait(false);
+        var approved = await roe.FindCurrentApprovedAsync(caller.TenantId, id, cancellationToken)
+            .ConfigureAwait(false);
+
+        var items = new List<TestAssetView>();
+        foreach (var asset in snapshot.Assets)
+        {
+            var coverageStatus = coverage.Assets
+                .FirstOrDefault(item => item.Id == asset.Id)?.Status
+                ?? Trex.Domain.Graph.ExplorationCoverage.Unknown;
+            var gate = "PendingTargetApproval";
+            var host = asset.Type is Trex.Domain.Graph.AssetType.Host
+                or Trex.Domain.Graph.AssetType.IpAddress
+                ? asset.Value
+                : null;
+            if (host is not null && approved is not null)
+            {
+                try
+                {
+                    var port = 443;
+                    var target = ScopeTarget.Create(host, port);
+                    var resolved = IPAddress.TryParse(host, out var address)
+                        ? new[] { address }
+                        : [];
+                    var denied = ScopeMatcher.Match(approved.DenyRules, target, resolved) is not null;
+                    var allowed = ScopeMatcher.Match(approved.AllowRules, target, resolved) is not null;
+                    gate = denied || coverageStatus == Trex.Domain.Graph.ExplorationCoverage.Denied
+                        ? "Denied"
+                        : allowed ? "Authorized" : "PendingTargetApproval";
+                }
+                catch (ArgumentException)
+                {
+                    gate = "PendingTargetApproval";
+                }
+            }
+            else if (coverageStatus == Trex.Domain.Graph.ExplorationCoverage.Denied)
+            {
+                gate = "Denied";
+            }
+
+            items.Add(new TestAssetView(
+                asset.Id,
+                asset.Value,
+                asset.Type.ToString(),
+                gate,
+                coverageStatus.ToString(),
+                asset.DiscoveredAtUtc));
+        }
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> ListEngagementRetestsAsync(
+        Guid id,
+        HttpContext http,
+        IFindingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await catalog.ListRetestsForEngagementAsync(
+            caller.TenantId, id, cancellationToken));
+    }
+
+    private static async Task<IResult> ListCredentialsAsync(
+        Guid id,
+        HttpContext http,
+        ICredentialStore credentials,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await credentials.ListAsync(
+            caller.TenantId, id, cancellationToken));
+    }
+
+    private static async Task<IResult> StoreCredentialAsync(
+        Guid id,
+        StoreCredentialRequest request,
+        HttpContext http,
+        EngagementService engagements,
+        ICredentialStore credentials,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        if (await engagements.FindAsync(caller.TenantId, id, cancellationToken)
+                .ConfigureAwait(false) is null)
+        {
+            return Results.NotFound();
+        }
+
+        var stored = await credentials.StoreAsync(
+            caller.TenantId,
+            request with { EngagementId = id },
+            cancellationToken).ConfigureAwait(false);
+        return Results.Created($"/api/governance/credentials/{stored.Id}", stored);
+    }
+
+    private static async Task<IResult> RevealCredentialAsync(
+        Guid credentialId,
+        HttpContext http,
+        ICredentialStore credentials,
+        AuditService audit,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        if (http.Items[Trex.Api.Identity.IdentityEndpoints.UserItemKey]
+            is not Trex.Application.Identity.AuthenticatedUser user
+            || !user.Has(Trex.Application.Identity.Capability.ReadRawEvidence))
+        {
+            return Results.Problem(
+                title: "Credential reveal requires an authenticated ReadRawEvidence capability.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var plaintext = await credentials.RevealAsync(
+            caller.TenantId, credentialId, cancellationToken).ConfigureAwait(false);
+        if (plaintext is null)
+        {
+            return Results.NotFound();
+        }
+
+        await audit.AppendAsync(
+            new AuditEntryDraft
+            {
+                TenantId = caller.TenantId,
+                ActorId = user.Subject,
+                ActorCategory = AuditActorCategory.Human,
+                Action = "credential.revealed",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+                CorrelationId = Guid.NewGuid().ToString("N"),
+                Outcome = AuditOutcome.Allowed,
+                Reason = $"Operator revealed credential {credentialId:D}."
+            },
+            cancellationToken).ConfigureAwait(false);
+        return Results.Ok(new { secret = plaintext });
+    }
+
+    private static async Task<IResult> ListApprovalHistoryAsync(
+        Guid id,
+        HttpContext http,
+        ApprovalService approvals,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var items = await approvals.ListForEngagementAsync(
+            caller.TenantId, id, cancellationToken).ConfigureAwait(false);
+        return Results.Ok(items.Select(GovernanceMapper.ToSummary).ToArray());
     }
 
     private static async Task<IResult> BroadcastAsync(

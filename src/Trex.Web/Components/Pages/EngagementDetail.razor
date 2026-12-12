@@ -123,6 +123,10 @@ else
                     aria-selected="@(activeTab == workspaceTab.Slug)"
                     @onclick="() => SetTabAsync(workspaceTab.Slug)">
                 @workspaceTab.Label
+                @if (workspaceTab.Slug == "interception-approval" && detail.PendingApprovals.Count > 0)
+                {
+                    <span class="nav-badge">@detail.PendingApprovals.Count</span>
+                }
             </button>
         }
     </div>
@@ -658,6 +662,26 @@ else
     else if (activeTab == "asset-coverage")
     {
         <AssetCoverageTab EngagementId="Id" />
+    }
+    else if (activeTab == "findings")
+    {
+        <EngagementFindingsTab EngagementId="Id" />
+    }
+    else if (activeTab == "retests")
+    {
+        <RetestsTab EngagementId="Id" />
+    }
+    else if (activeTab == "test-assets")
+    {
+        <TestAssetsTab EngagementId="Id" />
+    }
+    else if (activeTab == "credentials")
+    {
+        <CredentialsTab EngagementId="Id" />
+    }
+    else if (activeTab == "interception-approval")
+    {
+        <InterceptionApprovalTab EngagementId="Id" OnChanged="LoadAsync" />
     }
     else if (activeTab == "sessions")
     {

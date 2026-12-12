@@ -185,4 +185,32 @@ public sealed class EfFindingCatalog(TrexDbContext dbContext) : IFindingCatalog
             retestCount,
             retest?.Result.ToString());
     }
+
+    public async Task<IReadOnlyList<EngagementRetestItem>> ListRetestsForEngagementAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default)
+    {
+        var retests = await (from retest in dbContext.FindingRetests.AsNoTracking()
+                             join finding in dbContext.Findings.AsNoTracking()
+                                 on retest.FindingId equals finding.Id
+                             where retest.TenantId == tenantId
+                                 && finding.TenantId == tenantId
+                                 && finding.EngagementId == engagementId
+                             orderby retest.RetestedAtUtc descending
+                             select new EngagementRetestItem(
+                                 retest.Id,
+                                 finding.Id,
+                                 finding.Title,
+                                 retest.Result.ToString(),
+                                 retest.RetestedAtUtc,
+                                 retest.RoeReference,
+                                 retest.Method,
+                                 retest.ToolVersion,
+                                 retest.ActorId,
+                                 retest.Notes))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return retests;
+    }
 }
