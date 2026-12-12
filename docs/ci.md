@@ -15,13 +15,15 @@ protection for `main`:
 | `CodeQL` | C# code scanning with the `security-and-quality` query suite; results upload to code scanning. |
 | `Dependency review` | Pull requests fail on newly introduced dependencies with high or critical advisories. |
 | `CycloneDX SBOM` | A CycloneDX JSON SBOM is generated and uploaded as a workflow artifact for every run. |
+| `Container scan` | The API image is built and scanned with Trivy; fixable high/critical findings fail the build. |
 
 `Dependency review` only runs for pull requests. The other checks run for both pushes and
 pull requests.
 
-Container scanning is deliberately absent until the repository contains a container image.
-The first Dockerfile must land with a pinned Trivy (or equivalent) image scan job in the same
-pull request.
+Container scanning builds the API image from `Dockerfile` and runs the pinned Trivy action
+with the same `.trivyignore.yaml` exception policy as the release workflow. Release tagging
+adds signing, SBOM publication, provenance, and install/upgrade/rollback verification; see
+[`docs/release-engineering/release-process.md`](release-engineering/release-process.md).
 
 ## Local equivalents
 

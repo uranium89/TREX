@@ -1,6 +1,9 @@
 image:
   repository: ghcr.io/example/trex-api
   tag: "0.1.0"
+  # Prefer an immutable digest from the signed release manifest. When set, it takes
+  # precedence over tag.
+  digest: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

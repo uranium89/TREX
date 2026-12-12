@@ -1,0 +1,12 @@
+.git
+.gitignore
+.agents
+artifacts
+deploy
+docs
+tests
+tools
+**/bin
+**/obj
+**/*.user
+.env

@@ -1,0 +1,10 @@
+# Trivy vulnerability exceptions for release images.
+#
+# Each entry must include an id, a justification, and an expiry date. Expired entries fail
+# the release scan. Track approval in the release issue/PR; do not add blanket ignores.
+#
+# vulnerabilities:
+#   - id: CVE-0000-00000
+#     statement: "No fixed version yet; compensating control documented in issue #NN."
+#     expired_at: 2026-12-31
+vulnerabilities: []

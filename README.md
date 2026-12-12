@@ -37,7 +37,9 @@ dotnet test --configuration Release
 dotnet format --verify-no-changes
 ```
 
-CI runs the same commands plus CodeQL, dependency review, and CycloneDX SBOM generation.
+CI runs the same commands plus CodeQL, dependency review, CycloneDX SBOM generation, and a
+blocking container scan. Signed release builds, provenance, SBOM verification, and
+upgrade/rollback steps are in [docs/release-engineering/release-process.md](docs/release-engineering/release-process.md).
 See [docs/ci.md](docs/ci.md) for required checks and local equivalents.
 
 ## Run the API
