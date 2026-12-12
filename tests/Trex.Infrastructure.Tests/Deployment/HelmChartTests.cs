@@ -24,6 +24,11 @@ public sealed class HelmChartTests
         Assert.Contains("HorizontalPodAutoscaler", hpa, StringComparison.Ordinal);
         Assert.Contains("PodDisruptionBudget", pdb, StringComparison.Ordinal);
         Assert.Contains("NetworkPolicy", networkPolicy, StringComparison.Ordinal);
+        Assert.Contains("trex.selectorLabels", networkPolicy, StringComparison.Ordinal);
+        Assert.Contains("kube-system", values, StringComparison.Ordinal);
+        Assert.Contains("port: 53", values, StringComparison.Ordinal);
+        Assert.Contains("trex.selectorLabels", deployment, StringComparison.Ordinal);
+        Assert.Contains("trex.selectorLabels", pdb, StringComparison.Ordinal);
     }
 
     [Fact]

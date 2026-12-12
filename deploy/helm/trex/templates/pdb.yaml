@@ -9,6 +9,6 @@ spec:
   minAvailable: {{ .Values.api.podDisruptionBudget.minAvailable }}
   selector:
     matchLabels:
-      {{- include "trex.labels" . | nindent 6 }}
+      {{- include "trex.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: api
 {{- end }}

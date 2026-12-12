@@ -85,6 +85,16 @@ networkPolicy:
         - protocol: TCP
           port: 8080
   egress:
+    # DNS is required to resolve PostgreSQL, OIDC, Vault, and provider endpoints.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
     - to:
         - namespaceSelector: {}
       ports:

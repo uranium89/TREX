@@ -10,6 +10,11 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "trex.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "trex.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
 {{- define "trex.labels" -}}
 app.kubernetes.io/name: {{ include "trex.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
