@@ -37,7 +37,7 @@ export is enabled by this tracker.
 | --- | --- | --- |
 | Security reviewer (implementation gate) | Named security reviewer | **Open** — section 12 of the threat model |
 | Engineering/governance reviewer (implementation gate) | Named engineering/governance reviewer | **Open** — section 12 of the threat model |
-| Independent platform assessment | External assessor | **Open** — #47 (human-only) |
+| Independent platform assessment | External assessor | **Open** — #47 (human-only); internal pre-assessment at [internal-assessment-2026-12.md](internal-assessment-2026-12.md) does not satisfy it |
 | Compliance mapping review | Security/compliance/legal | **Open** — #48 (human-only) |
 
 ## Maintenance
