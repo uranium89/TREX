@@ -1197,9 +1197,13 @@ input[type="color"] {
     background: var(--canvas-raised);
 }
 
-.kind-audit { color: var(--info); }
-.kind-intent { color: var(--medium); }
-.kind-trace { color: var(--low); }
+.kind-audit,
+.kind-model { color: var(--info); }
+.kind-intent,
+.kind-worker { color: var(--medium); }
+.kind-trace,
+.kind-tool { color: var(--low); }
+.kind-system { color: var(--muted); }
 
 .timeline p {
     margin: 0.2rem 0;

@@ -113,6 +113,7 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}/coverage", GetCoverageAsync);
         group.MapGet("/engagements/{id:guid}/intents", ListIntentsAsync);
         group.MapGet("/engagements/{id:guid}/broadcast", BroadcastAsync);
+        group.MapGet("/engagements/{id:guid}/sessions", GetSessionsAsync);
         group.MapGet("/engagements/{id:guid}/reports/preview", ReportPreviewAsync);
         group.MapGet("/engagements/{id:guid}/reports/download", ReportDownloadAsync);
 
@@ -896,6 +897,124 @@ internal static class GovernanceEndpoints
         var caller = ApiCaller.From(http);
         var intents = await plans.ListIntentsAsync(caller.TenantId, id, cancellationToken);
         return Results.Ok(intents.Select(GovernanceMapper.ToView).ToArray());
+    }
+
+    private static async Task<IResult> GetSessionsAsync(
+        Guid id,
+        HttpContext http,
+        EngagementService engagements,
+        AuditService audit,
+        IPlanRepository plans,
+        ITraceRepository traces,
+        Trex.Application.Time.IClock clock,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var engagement = await engagements.FindAsync(caller.TenantId, id, cancellationToken)
+            .ConfigureAwait(false);
+        if (engagement is null)
+        {
+            return Results.NotFound();
+        }
+
+        var main = new List<SessionEvent>();
+        var planner = new List<SessionEvent>();
+        var system = new List<SessionEvent>();
+        var workers = new List<SessionEvent>();
+
+        var auditEntries = await audit
+            .ReadAsync(caller.TenantId, id.ToString("D"), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var entry in auditEntries)
+        {
+            var item = new SessionEvent(
+                $"audit:{entry.Sequence}",
+                "system",
+                "audit",
+                entry.Action,
+                entry.Reason ?? entry.Outcome.ToString(),
+                entry.ActorId,
+                null,
+                entry.OccurredAtUtc);
+            system.Add(item);
+            if (entry.Action.StartsWith("engagement.", StringComparison.Ordinal)
+                || entry.Action.StartsWith("approval.", StringComparison.Ordinal))
+            {
+                main.Add(item);
+            }
+        }
+
+        var intents = await plans.ListIntentsAsync(caller.TenantId, id, cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var intent in intents)
+        {
+            var item = new SessionEvent(
+                $"intent:{intent.Id:D}",
+                "planner",
+                "intent",
+                $"{intent.Kind} {intent.ActionName ?? intent.Goal}",
+                $"{intent.Status} · {intent.TargetHost ?? "no target"}"
+                    + (intent.TargetPort is null ? string.Empty : $":{intent.TargetPort}"),
+                intent.ClaimedBy,
+                intent.ClaimedBy,
+                intent.UpdatedAtUtc);
+            planner.Add(item);
+            if (intent.ClaimedBy is not null)
+            {
+                workers.Add(item);
+            }
+        }
+
+        var tracePage = await traces.SearchAsync(
+            caller.TenantId,
+            id,
+            new TraceSearchQuery(Limit: 200),
+            200,
+            cancellationToken).ConfigureAwait(false);
+        foreach (var trace in tracePage.Items)
+        {
+            var item = new SessionEvent(
+                $"trace:{trace.Id:D}",
+                trace.Source == Trex.Domain.Agent.TraceSource.System ? "system" : "worker",
+                trace.Source.ToString(),
+                $"{trace.Source} {trace.ToolName ?? trace.WorkerId}",
+                Excerpt(trace.Content, 300),
+                trace.WorkerId,
+                trace.WorkerId,
+                trace.CreatedAtUtc);
+            workers.Add(item);
+            if (trace.Source is Trex.Domain.Agent.TraceSource.Model or Trex.Domain.Agent.TraceSource.System)
+            {
+                main.Add(item);
+            }
+
+            if (trace.Source == Trex.Domain.Agent.TraceSource.System)
+            {
+                system.Add(item);
+            }
+        }
+
+        var workerSummary = workers
+            .Where(item => !string.IsNullOrWhiteSpace(item.WorkerId))
+            .GroupBy(item => item.WorkerId!, StringComparer.Ordinal)
+            .Select(group => new SessionWorker(
+                group.Key,
+                group.Count(),
+                group.Max(item => (DateTimeOffset?)item.OccurredAtUtc)))
+            .OrderByDescending(item => item.LastSeenUtc)
+            .ToArray();
+
+        static IReadOnlyList<SessionEvent> Latest(IEnumerable<SessionEvent> items) =>
+            items.OrderByDescending(item => item.OccurredAtUtc).Take(100).ToArray();
+
+        return Results.Ok(new SessionStreamView(
+            id,
+            workerSummary,
+            Latest(main),
+            Latest(planner),
+            Latest(system),
+            Latest(workers),
+            clock.UtcNow));
     }
 
     private static async Task<IResult> BroadcastAsync(

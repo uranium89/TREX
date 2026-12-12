@@ -355,6 +355,12 @@ public sealed class GovernanceApiClient
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
 
+    public Task<SessionStreamView> GetSessionsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<SessionStreamView>(
+            $"/api/governance/engagements/{id}/sessions", cancellationToken);
+
     public Task<ReportModel> GetReportPreviewAsync(
         Guid id,
         CancellationToken cancellationToken = default) =>
