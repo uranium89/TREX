@@ -28,6 +28,8 @@ public static class GovernanceServiceCollectionExtensions
         services.AddScoped<TemplateService>();
         services.AddScoped<Trex.Application.Governance.Contracts.IDashboardQueryService,
             EfDashboardQueryService>();
+        services.AddScoped<Trex.Application.Governance.Contracts.IEngagementWorkspaceService,
+            EfEngagementWorkspaceService>();
         return services;
     }
 }

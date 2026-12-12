@@ -49,6 +49,10 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<EngagementRecord> Engagements => Set<EngagementRecord>();
 
+    public DbSet<EngagementMetadataRecord> EngagementMetadata => Set<EngagementMetadataRecord>();
+
+    public DbSet<EngagementCategoryRecord> EngagementCategories => Set<EngagementCategoryRecord>();
+
     public DbSet<RulesOfEngagementRecord> RoeVersions => Set<RulesOfEngagementRecord>();
 
     public DbSet<ActionPolicyRecord> ActionPolicies => Set<ActionPolicyRecord>();
@@ -149,6 +153,7 @@ public sealed class TrexDbContext : DbContext
 
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
+        ConfigureEngagementWorkspace(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -206,6 +211,32 @@ public sealed class TrexDbContext : DbContext
             .HasColumnName("template_version");
         engagement.HasIndex(item => new { item.TenantId, item.State })
             .HasDatabaseName("ix_engagements_tenant_state");
+    }
+
+    private static void ConfigureEngagementWorkspace(ModelBuilder modelBuilder)
+    {
+        var metadata = modelBuilder.Entity<EngagementMetadataRecord>();
+        metadata.ToTable("engagement_metadata");
+        metadata.HasKey(item => new { item.TenantId, item.EngagementId });
+        metadata.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        metadata.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        metadata.Property(item => item.Description).HasColumnName("description").HasMaxLength(500);
+        metadata.Property(item => item.Goal).HasColumnName("goal").HasMaxLength(1000);
+        metadata.Property(item => item.CategoryId).HasColumnName("category_id");
+        metadata.Property(item => item.IsStarred).HasColumnName("is_starred");
+        metadata.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+        var category = modelBuilder.Entity<EngagementCategoryRecord>();
+        category.ToTable("engagement_categories");
+        category.HasKey(item => new { item.TenantId, item.Id });
+        category.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        category.Property(item => item.Id).HasColumnName("id");
+        category.Property(item => item.Name).HasColumnName("name").HasMaxLength(80);
+        category.Property(item => item.ColorHex).HasColumnName("color_hex").HasMaxLength(7);
+        category.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        category.HasIndex(item => new { item.TenantId, item.Name })
+            .HasDatabaseName("ix_engagement_categories_tenant_name")
+            .IsUnique();
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)

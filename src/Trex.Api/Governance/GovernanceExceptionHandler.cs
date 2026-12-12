@@ -57,6 +57,8 @@ internal sealed class GovernanceExceptionHandler(ILogger<GovernanceExceptionHand
     private static int? MapStatus(Exception exception) => exception switch
     {
         AuditWriteFailedException => StatusCodes.Status503ServiceUnavailable,
+        Trex.Application.Archive.ArchiveBlockedException => StatusCodes.Status409Conflict,
+        Trex.Application.Archive.ArchiveIntegrityException => StatusCodes.Status422UnprocessableEntity,
         SelfApprovalException => StatusCodes.Status403Forbidden,
         StopAuthorizationException => StatusCodes.Status403Forbidden,
         UnauthorizedAccessException => StatusCodes.Status403Forbidden,
