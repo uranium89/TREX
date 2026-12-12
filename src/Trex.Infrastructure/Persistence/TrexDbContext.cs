@@ -4,6 +4,7 @@ using Trex.Application.Identity;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Archive;
 using Trex.Infrastructure.Audit;
+using Trex.Infrastructure.Chat;
 using Trex.Infrastructure.Engagements;
 using Trex.Infrastructure.Evidence;
 using Trex.Infrastructure.Findings;
@@ -109,6 +110,10 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<AssetInterceptionRuleRecord> AssetInterceptionRules => Set<AssetInterceptionRuleRecord>();
 
+    public DbSet<ChatConversationRecord> ChatConversations => Set<ChatConversationRecord>();
+
+    public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
+
     public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
@@ -165,6 +170,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureRecordedHttpFlows(modelBuilder);
         ConfigureEngagementCredentials(modelBuilder);
         ConfigureInterceptionRules(modelBuilder);
+        ConfigureChat(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -324,6 +330,35 @@ public sealed class TrexDbContext : DbContext
         assetRule.Property(item => item.GateMode).HasColumnName("gate_mode").HasMaxLength(30);
         assetRule.Property(item => item.Notes).HasColumnName("notes").HasMaxLength(1000);
         assetRule.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+    }
+
+    private static void ConfigureChat(ModelBuilder modelBuilder)
+    {
+        var conversation = modelBuilder.Entity<ChatConversationRecord>();
+        conversation.ToTable("chat_conversations");
+        conversation.HasKey(item => new { item.TenantId, item.Id });
+        conversation.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        conversation.Property(item => item.Id).HasColumnName("id");
+        conversation.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        conversation.Property(item => item.AgentId).HasColumnName("agent_id").HasMaxLength(80);
+        conversation.Property(item => item.Title).HasColumnName("title").HasMaxLength(200);
+        conversation.Property(item => item.CreatedBy).HasColumnName("created_by").HasMaxLength(200);
+        conversation.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        conversation.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+
+        var message = modelBuilder.Entity<ChatMessageRecord>();
+        message.ToTable("chat_messages");
+        message.HasKey(item => new { item.TenantId, item.Id });
+        message.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        message.Property(item => item.Id).HasColumnName("id");
+        message.Property(item => item.ConversationId).HasColumnName("conversation_id");
+        message.Property(item => item.Role).HasColumnName("role").HasConversion<string>().HasMaxLength(20);
+        message.Property(item => item.Content).HasColumnName("content").HasMaxLength(8000);
+        message.Property(item => item.ReferencesJson).HasColumnName("references_json").HasMaxLength(8000);
+        message.Property(item => item.ToolTracesJson).HasColumnName("tool_traces_json").HasMaxLength(8000);
+        message.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        message.HasIndex(item => new { item.TenantId, item.ConversationId, item.CreatedAtUtc })
+            .HasDatabaseName("ix_chat_messages_tenant_conversation_time");
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)
