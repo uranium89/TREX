@@ -30,6 +30,9 @@ using Trex.Infrastructure.Tools;
 using Trex.Infrastructure.Workspace;
 
 var builder = WebApplication.CreateBuilder(args);
+var logBuffer = new Trex.Infrastructure.Observability.LogRingBuffer();
+builder.Services.AddSingleton(logBuffer);
+builder.Logging.AddProvider(new Trex.Infrastructure.Observability.RingBufferLoggerProvider(logBuffer));
 
 builder.Services.AddTrexObservability(builder.Configuration);
 builder.Services.AddTrexPersistence(builder.Configuration);
@@ -76,6 +79,14 @@ builder.Services.AddSingleton<Trex.Application.Evidence.ISharedBrowserLockStore,
     Trex.Infrastructure.Evidence.InMemorySharedBrowserLockStore>();
 builder.Services.AddScoped<Trex.Application.Registry.ISystemRegistryStore,
     Trex.Infrastructure.Registry.EfSystemRegistryStore>();
+builder.Services.AddScoped<Trex.Application.SystemSettings.ISystemSettingsService,
+    Trex.Infrastructure.SystemSettings.EfSystemSettingsService>();
+builder.Services.AddScoped<Trex.Application.Integrations.Webhooks.IWebhookSubscriptionRepository,
+    Trex.Infrastructure.Integrations.Webhooks.EfWebhookSubscriptionRepository>();
+builder.Services.AddScoped<Trex.Application.Integrations.Siem.ISiemConfigurationRepository,
+    Trex.Infrastructure.Integrations.Siem.EfSiemConfigurationRepository>();
+builder.Services.AddScoped<Trex.Application.Integrations.ITicketConnectionRepository,
+    Trex.Infrastructure.Integrations.EfTicketConnectionRepository>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();
@@ -180,6 +191,7 @@ app.MapTrafficEndpoints();
 app.MapChatEndpoints();
 app.MapOpsEndpoints();
 app.MapSystemRegistryEndpoints();
+app.MapSystemConsoleEndpoints();
 
 app.Run();
 

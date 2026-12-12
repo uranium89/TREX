@@ -1,0 +1,157 @@
+@page "/system/logs"
+@rendermode InteractiveServer
+@using Trex.Application.SystemSettings
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@implements IDisposable
+
+<PageTitle>System logs · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>System logs</h1>
+        <p class="lede">Bounded, redacted backend log stream. Pause to inspect without losing the buffer.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="@(paused ? "secondary" : "active")" @onclick="TogglePause">
+            @(paused ? "Resume" : "Pause")
+        </button>
+        <button type="button" class="secondary" @onclick="Clear">Clear</button>
+    </div>
+</div>
+
+<section class="panel" aria-label="Log filters">
+    <div class="toolbar-grid">
+        <div class="field">
+            <label for="log-filter">Filter (text / component)</label>
+            <input id="log-filter" value="@query" @onchange="OnFilterChanged" />
+        </div>
+        <div class="field">
+            <label for="log-level">Level</label>
+            <select id="log-level" value="@level" @onchange="OnLevelChanged">
+                <option value="">All</option>
+                <option>Information</option>
+                <option>Warning</option>
+                <option>Error</option>
+            </select>
+        </div>
+        <div class="field">
+            <label>Counters</label>
+            <p class="toolbar-count">@entries.Count lines · @Warnings() warnings · @Errors() errors</p>
+        </div>
+    </div>
+</section>
+
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="panel log-view" role="log" aria-live="@(paused ? "off" : "polite")">
+    @if (entries.Count == 0)
+    {
+        <p class="muted">No log lines yet.</p>
+    }
+    else
+    {
+        @foreach (var entry in entries)
+        {
+            <div class="log-line @LevelClass(entry.Level)">
+                <span class="log-time">@entry.TimestampUtc.ToString("HH:mm:ss.fff")</span>
+                <span class="log-level">@entry.Level</span>
+                <span class="log-category">@entry.Category</span>
+                <span class="log-message">@entry.Message</span>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<SystemLogEntry> entries = [];
+    private long lastSequence;
+    private string query = string.Empty;
+    private string level = string.Empty;
+    private bool paused;
+    private string? error;
+    private Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        timer = new Timer(
+            _ => _ = InvokeAsync(async () =>
+            {
+                if (!paused)
+                {
+                    await RefreshAsync();
+                    StateHasChanged();
+                }
+            }),
+            null,
+            TimeSpan.FromSeconds(3),
+            TimeSpan.FromSeconds(3));
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            var items = await Api.GetSystemLogsAsync(lastSequence, level, query);
+            if (items.Count > 0)
+            {
+                entries.AddRange(items);
+                lastSequence = items[^1].Sequence;
+                if (entries.Count > 1000)
+                {
+                    entries = entries.TakeLast(1000).ToList();
+                }
+            }
+
+            error = null;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task OnFilterChanged(ChangeEventArgs args)
+    {
+        query = args.Value?.ToString() ?? string.Empty;
+        await ReloadAsync();
+    }
+
+    private async Task OnLevelChanged(ChangeEventArgs args)
+    {
+        level = args.Value?.ToString() ?? string.Empty;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        entries.Clear();
+        lastSequence = 0;
+        await RefreshAsync();
+    }
+
+    private void TogglePause() => paused = !paused;
+
+    private void Clear()
+    {
+        entries.Clear();
+        lastSequence = 0;
+    }
+
+    private int Warnings() => entries.Count(entry => entry.Level == "Warning");
+
+    private int Errors() => entries.Count(entry => entry.Level == "Error");
+
+    private static string LevelClass(string level) => level switch
+    {
+        "Warning" => "warn",
+        "Error" or "Critical" => "error",
+        _ => "info"
+    };
+
+    public void Dispose() => timer?.Dispose();
+}

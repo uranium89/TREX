@@ -1,0 +1,158 @@
+@page "/system/settings"
+@rendermode InteractiveServer
+@using Trex.Application.SystemSettings
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>System settings · TREX</PageTitle>
+
+<h1>System settings</h1>
+<p class="lede">Tenant defaults for concurrency, noise, budgets, and retention. Settings are audited at the API boundary.</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+@if (settings is null)
+{
+    <p role="status">Loading settings…</p>
+}
+else
+{
+    <div class="grid two">
+        <section class="panel" aria-labelledby="concurrency-heading">
+            <h2 id="concurrency-heading">Execution concurrency</h2>
+            <div class="field">
+                <label for="setting-concurrency">Maximum concurrent workers</label>
+                <input id="setting-concurrency" type="number" min="1" max="100" @bind="concurrency" />
+            </div>
+            <div class="field">
+                <label for="setting-noise">Target noise governor</label>
+                <select id="setting-noise" @bind="noiseProfile">
+                    <option>Quiet</option>
+                    <option>Balanced</option>
+                    <option>Aggressive</option>
+                </select>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="budgets-heading">
+            <h2 id="budgets-heading">Default budgets</h2>
+            <div class="form-grid">
+                <div class="field"><label for="task-tokens">Task tokens</label><input id="task-tokens" type="number" min="1" @bind="taskTokens" /></div>
+                <div class="field"><label for="task-turns">Task turns</label><input id="task-turns" type="number" min="1" @bind="taskTurns" /></div>
+                <div class="field"><label for="intent-tokens">Intent tokens</label><input id="intent-tokens" type="number" min="1" @bind="intentTokens" /></div>
+                <div class="field"><label for="intent-turns">Intent turns</label><input id="intent-turns" type="number" min="1" @bind="intentTurns" /></div>
+            </div>
+        </section>
+    </div>
+
+    <section class="panel" aria-labelledby="retention-heading">
+        <h2 id="retention-heading">Retention &amp; legal holds</h2>
+        <div class="field">
+            <label for="retention-days">Default retention (days)</label>
+            <input id="retention-days" type="number" min="1" max="3650" @bind="retentionDays" />
+        </div>
+        <p class="help">Active legal holds always override retention defaults.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="ssrf-heading">
+        <h2 id="ssrf-heading">Egress / SSRF verification</h2>
+        <div class="field">
+            <label for="ssrf-url">Outbound URL</label>
+            <input id="ssrf-url" @bind="ssrfUrl" placeholder="https://hooks.example.com" />
+        </div>
+        <div class="actions">
+            <button type="button" class="secondary" @onclick="CheckSsrfAsync" disabled="@busy">Run self-check</button>
+        </div>
+        @if (ssrfResult is not null)
+        {
+            <p class="@(ssrfResult.Allowed ? "alert success" : "alert error")" role="status">
+                @(ssrfResult.Allowed ? "Allowed" : "Blocked") — @ssrfResult.Detail
+            </p>
+        }
+    </section>
+
+    <div class="actions">
+        <button type="button" @onclick="SaveAsync" disabled="@busy">Save settings</button>
+    </div>
+}
+
+@code {
+    private SystemSettingsView? settings;
+    private int concurrency = 4;
+    private string noiseProfile = "Balanced";
+    private long taskTokens = 200_000;
+    private int taskTurns = 100;
+    private long intentTokens = 20_000;
+    private int intentTurns = 10;
+    private int retentionDays = 365;
+    private string ssrfUrl = "https://hooks.example.com";
+    private SsrfCheckResult? ssrfResult;
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            settings = await Api.GetSystemSettingsAsync();
+            concurrency = settings.DefaultMaxConcurrentWorkers;
+            noiseProfile = settings.NoiseProfile;
+            taskTokens = settings.DefaultTaskTokenBudget;
+            taskTurns = settings.DefaultTaskTurnBudget;
+            intentTokens = settings.DefaultIntentTokenBudget;
+            intentTurns = settings.DefaultIntentTurnBudget;
+            retentionDays = settings.DefaultRetentionDays;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            settings = await Api.SetSystemSettingsAsync(new UpdateSystemSettingsRequest(
+                concurrency, noiseProfile, taskTokens, taskTurns,
+                intentTokens, intentTurns, retentionDays));
+            statusMessage = "Settings saved.";
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CheckSsrfAsync()
+    {
+        busy = true;
+        try
+        {
+            ssrfResult = await Api.CheckSsrfAsync(ssrfUrl);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

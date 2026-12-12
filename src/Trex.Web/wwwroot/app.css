@@ -1520,3 +1520,30 @@ input[type="color"] {
     text-align: left;
     font-weight: 600;
 }
+
+
+.log-view {
+    max-height: 65vh;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+}
+
+.log-line {
+    display: grid;
+    grid-template-columns: 7.5rem 5.5rem 16rem minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.15rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.log-line.warn { color: var(--medium); }
+.log-line.error { color: var(--critical); }
+.log-time { color: var(--muted); }
+.log-level { font-weight: 700; }
+.log-category { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.log-message { white-space: pre-wrap; word-break: break-word; }
+
+@media (max-width: 800px) {
+    .log-line { grid-template-columns: 1fr; }
+}
