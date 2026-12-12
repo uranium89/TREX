@@ -16,3 +16,5 @@ Related material:
 - [Database development](../database.md)
 - [Observability and redaction](../observability.md)
 - [Safety invariants](../../.github/copilot-instructions.md)
+
+- [Compliance control mapping (draft)](../compliance/control-mapping.md) - SOC 2, ISO 27001, and OWASP ASVS evidence mapping for issue #48. Not a certification; human review required.
