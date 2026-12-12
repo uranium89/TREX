@@ -1,0 +1,328 @@
+@page "/chat"
+@rendermode InteractiveServer
+@using Trex.Application.Chat
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Chat · TREX</PageTitle>
+
+<div class="chat-layout">
+    <aside class="chat-sidebar" aria-label="Conversations">
+        <div class="detail-header">
+            <h1>Chat</h1>
+            <button type="button" class="small" @onclick="CreateAsync" disabled="@busy">+ New</button>
+        </div>
+        <div class="field">
+            <label for="chat-agent-filter">Agent</label>
+            <select id="chat-agent-filter" value="@agentFilter" @onchange="OnAgentFilterChangedAsync">
+                <option value="">All agents</option>
+                @foreach (var agent in Agents)
+                {
+                    <option value="@agent">@agent</option>
+                }
+            </select>
+        </div>
+        <p class="meta">@conversations.Count total</p>
+        @if (conversations.Count == 0)
+        {
+            <p class="muted">No conversations yet.</p>
+        }
+        else
+        {
+            <ul class="chat-threads">
+                @foreach (var conversation in conversations)
+                {
+                    <li>
+                        <button type="button" class="@(selected?.Conversation.Id == conversation.Id ? "thread active" : "thread")"
+                                @onclick="() => SelectAsync(conversation.Id)">
+                            <strong>@conversation.Title</strong>
+                            <span class="meta">@conversation.AgentId · @conversation.MessageCount msgs · @conversation.UpdatedAtUtc.ToString("u")</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </aside>
+
+    <section class="chat-main" aria-label="Conversation">
+        @if (selected is null)
+        {
+            <div class="panel">
+                <h2>Advisory operator chat</h2>
+                <p class="lede">
+                    Ask about findings, assets, or traffic. Chat cannot authorize scope changes,
+                    approvals, or tool registration. Create or select a conversation.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="detail-header">
+                <div>
+                    <h2>@selected.Conversation.Title</h2>
+                    <p class="meta">
+                        Agent <strong>@selected.Conversation.AgentId</strong>
+                        @if (selected.Conversation.EngagementId is { } engagementId)
+                        {
+                            <span> · <a href="@($"/engagements/{engagementId}")">engagement @engagementId.ToString("D")[..8]</a></span>
+                        }
+                    </p>
+                </div>
+                <span class="status-pill status-draft">Side question</span>
+            </div>
+
+            <div class="chat-messages" aria-live="polite">
+                @foreach (var message in selected.Messages)
+                {
+                    <article class="@(message.Role == "User" ? "chat-message user" : "chat-message assistant")" @key="message.Id">
+                        <p class="meta">@message.Role · @message.CreatedAtUtc.ToString("u")</p>
+                        <p class="chat-content">@message.Content</p>
+                        @if (message.ToolTraces.Count > 0)
+                        {
+                            <details class="tool-card">
+                                <summary>@message.ToolTraces.Count tool call(s)</summary>
+                                @foreach (var trace in message.ToolTraces)
+                                {
+                                    <p class="meta">
+                                        <span class="badge">@trace.Tool</span>
+                                        <span class="@(trace.Status == "Allowed" ? "badge ok" : "badge danger")">@trace.Status</span>
+                                        @trace.Summary
+                                    </p>
+                                }
+                            </details>
+                        }
+                    </article>
+                }
+            </div>
+
+            <div class="chat-composer">
+                @if (references.Count > 0)
+                {
+                    <div class="chips">
+                        @foreach (var reference in references)
+                        {
+                            <button type="button" class="pill active" @onclick="() => RemoveReference(reference)">
+                                @reference.Kind: @reference.Label ✕
+                            </button>
+                        }
+                    </div>
+                }
+                <div class="field">
+                    <label for="chat-input">Message</label>
+                    <textarea id="chat-input" rows="3" @bind="messageText" @bind:event="oninput"
+                              @onkeydown="OnComposerKeyDownAsync"
+                              placeholder="Type a message, @@ to reference records, Enter to send"></textarea>
+                </div>
+                @if (mentionResults.Count > 0)
+                {
+                    <ul class="mention-menu" role="listbox">
+                        @foreach (var item in mentionResults)
+                        {
+                            <li>
+                                <button type="button" class="mention" @onclick="() => AddReference(item)">
+                                    <span class="badge">@item.Kind</span> @item.Label
+                                    <span class="meta">@item.Subtitle</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+                <div class="actions">
+                    <label class="checkbox-row">
+                        <input type="checkbox" @bind="injectAsHint" /> Inject as advisory hint
+                    </label>
+                    <button type="button" @onclick="SendAsync" disabled="@busy">Send</button>
+                    <button type="button" class="secondary" @onclick="ToggleTodo">Todo (@todo.Count)</button>
+                </div>
+                @if (error is not null)
+                {
+                    <p class="alert error" role="alert">@error</p>
+                }
+            </div>
+
+            @if (todoOpen)
+            {
+                <aside class="panel" aria-label="Planner todo">
+                    <h3>Planner todo</h3>
+                    @if (todo.Count == 0)
+                    {
+                        <p class="muted">No planner intents recorded.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-plain">
+                            @foreach (var intent in todo)
+                            {
+                                <li><span class="badge">@intent.Status</span> @intent.Kind @intent.Goal</li>
+                            }
+                        </ul>
+                    }
+                </aside>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private static readonly string[] Agents = ["mainagent", "planner", "worker", "goals", "retester"];
+    private IReadOnlyList<ChatConversationSummary> conversations = [];
+    private IReadOnlyList<ChatReferenceItem> mentionResults = [];
+    private IReadOnlyList<Trex.Application.Agent.IntentView> todo = [];
+    private ChatConversationDetail? selected;
+    private readonly List<ChatReference> references = [];
+    private string agentFilter = string.Empty;
+    private string messageText = string.Empty;
+    private bool injectAsHint;
+    private bool busy;
+    private bool todoOpen;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            conversations = await Api.ListChatConversationsAsync(agentFilter);
+            if (selected is null && conversations.Count > 0)
+            {
+                await SelectAsync(conversations[0].Id);
+            }
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task OnAgentFilterChangedAsync(ChangeEventArgs args)
+    {
+        agentFilter = args.Value?.ToString() ?? string.Empty;
+        selected = null;
+        await LoadAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var conversation = await Api.CreateChatConversationAsync(
+                new CreateChatConversationRequest(agentFilter.Length == 0 ? "mainagent" : agentFilter));
+            await LoadAsync();
+            await SelectAsync(conversation.Id);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SelectAsync(Guid id)
+    {
+        error = null;
+        try
+        {
+            selected = await Api.GetChatConversationAsync(id);
+            references.Clear();
+            mentionResults = [];
+            todoOpen = false;
+            todo = [];
+            if (selected.Conversation.EngagementId is { } engagementId)
+            {
+                todo = await Api.ListIntentsAsync(engagementId);
+            }
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task OnComposerKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !args.ShiftKey)
+        {
+            await SendAsync();
+            return;
+        }
+
+        var at = messageText.LastIndexOf('@');
+        if (at < 0)
+        {
+            mentionResults = [];
+            return;
+        }
+
+        var query = messageText[(at + 1)..];
+        if (query.Contains(' '))
+        {
+            mentionResults = [];
+            return;
+        }
+
+        try
+        {
+            mentionResults = await Api.SearchChatReferencesAsync(
+                selected?.Conversation.EngagementId, query);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            mentionResults = [];
+        }
+    }
+
+    private void AddReference(ChatReferenceItem item)
+    {
+        if (Guid.TryParse(item.Id, out _)
+            && !references.Any(reference => reference.Kind == item.Kind && reference.Id == item.Id))
+        {
+            references.Add(new ChatReference(item.Kind, item.Id, item.Label));
+        }
+
+        messageText = messageText[..messageText.LastIndexOf('@')];
+        mentionResults = [];
+    }
+
+    private void RemoveReference(ChatReference reference) => references.Remove(reference);
+
+    private async Task SendAsync()
+    {
+        if (selected is null || string.IsNullOrWhiteSpace(messageText))
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            selected = await Api.SendChatMessageAsync(
+                selected.Conversation.Id,
+                new SendChatMessageRequest(messageText.Trim(), injectAsHint, references.ToArray()));
+            messageText = string.Empty;
+            references.Clear();
+            mentionResults = [];
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void ToggleTodo() => todoOpen = !todoOpen;
+}

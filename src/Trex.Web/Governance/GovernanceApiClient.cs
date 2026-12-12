@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Trex.Application.Agent;
+using Trex.Application.Chat;
 using Trex.Application.Credentials;
 using Trex.Application.Evidence;
 using Trex.Application.Findings;
@@ -358,6 +359,64 @@ public sealed class GovernanceApiClient
         }
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ChatConversationSummary>> ListChatConversationsAsync(
+        string? agentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = "/api/chat/conversations";
+        if (!string.IsNullOrWhiteSpace(agentId))
+        {
+            path += $"?agentId={Uri.EscapeDataString(agentId)}";
+        }
+
+        return await GetAsync<List<ChatConversationSummary>>(path, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public Task<ChatConversationSummary> CreateChatConversationAsync(
+        CreateChatConversationRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ChatConversationSummary>(
+            HttpMethod.Post, "/api/chat/conversations", request, cancellationToken);
+
+    public Task<ChatConversationDetail> GetChatConversationAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<ChatConversationDetail>(
+            $"/api/chat/conversations/{id}", cancellationToken);
+
+    public Task<ChatConversationDetail> SendChatMessageAsync(
+        Guid id,
+        SendChatMessageRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ChatConversationDetail>(
+            HttpMethod.Post,
+            $"/api/chat/conversations/{id}/messages",
+            request,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<ChatReferenceItem>> SearchChatReferencesAsync(
+        Guid? engagementId,
+        string? query,
+        CancellationToken cancellationToken = default)
+    {
+        var path = "/api/chat/references";
+        var separator = "?";
+        if (engagementId is { } id)
+        {
+            path += $"{separator}engagementId={id:D}";
+            separator = "&";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += $"{separator}q={Uri.EscapeDataString(query)}";
+        }
+
+        return await GetAsync<List<ChatReferenceItem>>(path, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<LlmRecordingPage> ListLlmCallsAsync(

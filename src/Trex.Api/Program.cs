@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using Trex.Api.Chat;
 using Trex.Api.Evidence;
 using Trex.Api.Export;
 using Trex.Api.Governance;
@@ -55,6 +56,11 @@ builder.Services.AddScoped<Trex.Application.Governance.IInterceptionRuleStore,
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<Trex.Application.Llm.ILlmRecordingCatalog,
     Trex.Infrastructure.Llm.EfLlmRecordingCatalog>();
+builder.Services.AddScoped<Trex.Application.Chat.IChatRepository,
+    Trex.Infrastructure.Chat.EfChatRepository>();
+builder.Services.AddScoped<Trex.Application.Chat.IChatReferenceResolver,
+    Trex.Infrastructure.Chat.EfChatReferenceResolver>();
+builder.Services.AddScoped<Trex.Application.Chat.ChatService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();
@@ -154,6 +160,7 @@ app.MapGovernanceEndpoints();
 app.MapIdentityEndpoints();
 app.MapExportEndpoints();
 app.MapTrafficEndpoints();
+app.MapChatEndpoints();
 
 app.Run();
 
