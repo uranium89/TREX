@@ -358,6 +358,21 @@ public sealed class GovernanceApiClient
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
 
+    public async Task<AssetSearchPage> SearchAssetsAsync(
+        string? dsl,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"/api/governance/assets?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(dsl))
+        {
+            path += $"&q={Uri.EscapeDataString(dsl)}";
+        }
+
+        return await GetAsync<AssetSearchPage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<TestAssetView>> GetTestAssetsAsync(
         Guid engagementId,
         CancellationToken cancellationToken = default) =>

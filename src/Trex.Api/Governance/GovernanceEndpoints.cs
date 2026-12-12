@@ -51,6 +51,7 @@ internal static class GovernanceEndpoints
         group.MapGet("/search", SearchAsync);
         group.MapGet("/dashboard", GetDashboardAsync);
         group.MapGet("/findings", ListFindingsAsync);
+        group.MapGet("/assets", SearchAssetsAsync);
         group.MapGet("/findings/{findingId:guid}", GetFindingAsync);
         group.MapPost("/engagements/{id:guid}/findings", CreateFindingAsync);
         group.MapPost("/findings/{findingId:guid}/severity", ReviewFindingSeverityAsync);
@@ -1034,6 +1035,21 @@ internal static class GovernanceEndpoints
             Latest(system),
             Latest(workers),
             clock.UtcNow));
+    }
+
+    private static async Task<IResult> SearchAssetsAsync(
+        string? q,
+        int? page,
+        int? pageSize,
+        HttpContext http,
+        IGlobalAssetCatalog assets,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await assets.SearchAsync(
+            caller.TenantId,
+            new AssetSearchQuery(q, page ?? 1, pageSize ?? 50),
+            cancellationToken));
     }
 
     private static async Task<IResult> ListFindingsAsync(
