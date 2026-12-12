@@ -1,0 +1,255 @@
+@using Trex.Application.Graph
+@using Trex.Domain.Graph
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@inject IJSRuntime JS
+
+<div class="graph-toolbar" role="group" aria-label="Exploration graph controls">
+    <div class="graph-legend card">
+        <strong>Legend</strong>
+        <span><i class="dot dot-goal"></i> Goal</span>
+        <span><i class="dot dot-intent"></i> Intent</span>
+        <span><i class="dot dot-fact"></i> Fact</span>
+        <span><i class="dot dot-finding"></i> Finding</span>
+        <span class="meta">Edges: depends-on · supports · contradicts · references · anchored</span>
+    </div>
+    <div class="actions">
+        <button type="button" class="@(viewMode == "graph" ? "active" : "secondary")"
+                @onclick='() => viewMode = "graph"'>Graph view</button>
+        <button type="button" class="@(viewMode == "table" ? "active" : "secondary")"
+                @onclick='() => viewMode = "table"'>Accessible table view</button>
+        <button type="button" class="secondary" @onclick="ReloadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+
+@if (loading)
+{
+    <p role="status">Loading exploration graph…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (graph is null || graph.Nodes.Count == 0)
+{
+    <p class="muted">No exploration nodes recorded yet.</p>
+}
+else if (viewMode == "table")
+{
+    <div class="table-wrap">
+        <table>
+            <caption>Exploration nodes and edges (accessible view)</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">Label</th>
+                    <th scope="col">Coverage</th>
+                    <th scope="col">Provenance</th>
+                    <th scope="col">Outgoing edges</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var node in graph.Nodes)
+                {
+                    <tr @key="node.Id">
+                        <td>@node.Type</td>
+                        <td>@node.Label</td>
+                        <td><span class="@CoverageClass(node.Coverage)">@node.Coverage</span></td>
+                        <td>@(node.Provenance ?? "—")</td>
+                        <td>
+                            @foreach (var edge in graph.NodeEdges.Where(item => item.FromNodeId == node.Id))
+                            {
+                                <span class="badge">@edge.EdgeType → @NodeLabel(edge.ToNodeId)</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    @if (graph.Nodes.Count > visibleNodes.Count)
+    {
+        <p class="meta" role="status">
+            Showing @visibleNodes.Count of @graph.Nodes.Count nodes. Use the accessible table for
+            the remainder.
+        </p>
+    }
+    <div class="graph-shell" @ref="container">
+        <svg class="graph-canvas" viewBox="@ViewBox" data-graph-canvas
+             role="img" aria-label="Exploration graph with @graph.Nodes.Count nodes and @graph.NodeEdges.Count edges"
+             data-base-width="@Width" data-base-height="@Height">
+            <g data-graph-transform>
+                @foreach (var edge in visibleEdges)
+                {
+                    if (Positions.TryGetValue(edge.FromNodeId, out var from)
+                        && Positions.TryGetValue(edge.ToNodeId, out var to))
+                    {
+                        <path class="graph-edge" d="@EdgePath(from, to)" />
+                    }
+                }
+                @foreach (var node in visibleNodes)
+                {
+                    var position = Positions[node.Id];
+                    var selected = selectedNode?.Id == node.Id;
+                    <g class="@($"graph-node {(selected ? "selected" : null)}")"
+                       transform="@($"translate({position.X},{position.Y})")"
+                       tabindex="0" role="button"
+                       aria-label="@($"{node.Type}: {node.Label}, {node.Coverage}")"
+                       @onclick="() => SelectNode(node)"
+                       @onkeydown="args => OnNodeKeyDownAsync(args, node)">
+                        <rect width="164" height="54" rx="8" class="@NodeClass(node.Type)" />
+                        <text x="10" y="21" class="graph-node-type">@node.Type</text>
+                        <text x="10" y="39" class="graph-node-label">@Truncate(node.Label, 22)</text>
+                    </g>
+                }
+            </g>
+        </svg>
+        <div class="graph-controls">
+            <button type="button" class="secondary small" aria-label="Zoom in" @onclick="ZoomInAsync">+</button>
+            <button type="button" class="secondary small" aria-label="Zoom out" @onclick="ZoomOutAsync">−</button>
+            <button type="button" class="secondary small" @onclick="FitAsync">Fit</button>
+        </div>
+        <svg class="graph-minimap" viewBox="@ViewBox" aria-hidden="true">
+            @foreach (var node in visibleNodes)
+            {
+                var position = Positions[node.Id];
+                <circle cx="@(position.X + 82)" cy="@(position.Y + 27)" r="7" class="minimap-dot" />
+            }
+            <rect class="graph-viewport" x="0" y="0" width="@Width" height="@Height" />
+        </svg>
+    </div>
+}
+
+@if (selectedNode is not null)
+{
+    <aside class="graph-inspector card" aria-labelledby="node-inspector-heading">
+        <div class="detail-header">
+            <h3 id="node-inspector-heading">@selectedNode.Label</h3>
+            <button type="button" class="ghost" @onclick="() => selectedNode = null">Close</button>
+        </div>
+        <p class="meta">@selectedNode.Type · @selectedNode.Coverage · updated @selectedNode.UpdatedAtUtc.ToString("u")</p>
+        <p>@(selectedNode.Provenance ?? "No provenance recorded.")</p>
+        <h4>Anchored assets</h4>
+        @if (SelectedAnchors.Count == 0)
+        {
+            <p class="muted">No anchored assets.</p>
+        }
+        else
+        {
+            <ul class="list-plain">
+                @foreach (var anchor in SelectedAnchors)
+                {
+                    <li>@anchor.AssetId.ToString("D")</li>
+                }
+            </ul>
+        }
+    </aside>
+}
+
+@code {
+    [Parameter]
+    public Guid EngagementId { get; set; }
+
+    private GraphView? graph;
+    private IReadOnlyList<GraphNodeView> visibleNodes = [];
+    private IReadOnlyList<GraphNodeEdgeView> visibleEdges = [];
+    private IReadOnlyDictionary<Guid, GraphLayout.Position> Positions = new Dictionary<Guid, GraphLayout.Position>();
+    private bool loading = true;
+    private string? error;
+    private string viewMode = "graph";
+    private GraphNodeView? selectedNode;
+    private ElementReference container;
+
+    private double Width { get; set; } = 400;
+    private double Height { get; set; } = 300;
+    private string ViewBox => $"-40 -40 {Width} {Height}";
+
+    protected override async Task OnParametersSetAsync() => await ReloadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (graph is not null && viewMode == "graph")
+        {
+            await JS.InvokeVoidAsync("trexGraph.enhance", container);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            graph = await Api.GetGraphAsync(EngagementId);
+            visibleNodes = graph.Nodes.Take(400).ToArray();
+            var ids = visibleNodes.Select(node => node.Id).ToHashSet();
+            visibleEdges = graph.NodeEdges
+                .Where(edge => ids.Contains(edge.FromNodeId) && ids.Contains(edge.ToNodeId))
+                .Take(800)
+                .ToArray();
+            var layout = GraphLayout.ComputeDag(visibleNodes, visibleEdges);
+            Positions = layout.Positions;
+            Width = Math.Max(420, layout.Positions.Values.Select(item => item.X).DefaultIfEmpty(0).Max() + 240);
+            Height = Math.Max(320, layout.Positions.Values.Select(item => item.Y).DefaultIfEmpty(0).Max() + 140);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnNodeKeyDownAsync(KeyboardEventArgs args, GraphNodeView node)
+    {
+        if (args.Key is "Enter" or " ")
+        {
+            SelectNode(node);
+            await Task.CompletedTask;
+        }
+    }
+
+    private void SelectNode(GraphNodeView node) => selectedNode = node;
+
+    private IReadOnlyList<GraphAnchorView> SelectedAnchors =>
+        selectedNode is null || graph is null
+            ? []
+            : graph.Anchors.Where(anchor => anchor.NodeId == selectedNode.Id).ToArray();
+
+    private async Task ZoomInAsync() => await JS.InvokeVoidAsync("trexGraph.zoom", container, 1.25);
+
+    private async Task ZoomOutAsync() => await JS.InvokeVoidAsync("trexGraph.zoom", container, 0.8);
+
+    private async Task FitAsync() => await JS.InvokeVoidAsync("trexGraph.fit", container);
+
+    private string NodeLabel(Guid id) =>
+        graph?.Nodes.FirstOrDefault(node => node.Id == id)?.Label ?? id.ToString("D");
+
+    private static string EdgePath(GraphLayout.Position from, GraphLayout.Position to) =>
+        $"M {from.X + 164} {from.Y + 27} C {from.X + 224} {from.Y + 27}, "
+        + $"{to.X - 60} {to.Y + 27}, {to.X} {to.Y + 27}";
+
+    private static string Truncate(string value, int length) =>
+        value.Length <= length ? value : value[..length] + "…";
+
+    private static string NodeClass(ExplorationNodeType type) => type switch
+    {
+        ExplorationNodeType.Goal => "node-goal",
+        ExplorationNodeType.Intent => "node-intent",
+        ExplorationNodeType.Fact => "node-fact",
+        _ => "node-finding"
+    };
+
+    private static string CoverageClass(ExplorationCoverage coverage) => coverage switch
+    {
+        ExplorationCoverage.Explored => "badge ok",
+        ExplorationCoverage.Denied => "badge danger",
+        ExplorationCoverage.Unknown => "badge warn",
+        _ => "badge"
+    };
+}

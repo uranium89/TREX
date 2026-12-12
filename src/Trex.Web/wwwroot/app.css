@@ -1209,3 +1209,163 @@ input[type="color"] {
     margin: 0.2rem 0;
     line-height: 1.45;
 }
+
+
+/* ---------- Graph canvases ---------- */
+
+.graph-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+}
+
+.graph-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.9rem;
+    align-items: center;
+    font-size: 0.82rem;
+    padding: 0.6rem 0.8rem;
+}
+
+.graph-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.dot {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    display: inline-block;
+    border: 1px solid var(--line-strong);
+}
+
+.dot-goal { background: #6cb6ff; }
+.dot-intent { background: #ffd76a; }
+.dot-fact { background: #8fe0b1; }
+.dot-finding { background: #ff9b9b; }
+
+.graph-shell {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.graph-canvas {
+    width: 100%;
+    height: min(68vh, 760px);
+    display: block;
+    cursor: grab;
+    touch-action: none;
+}
+
+.graph-canvas:active {
+    cursor: grabbing;
+}
+
+.graph-edge {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.4;
+    opacity: 0.75;
+}
+
+.graph-node {
+    cursor: pointer;
+}
+
+.graph-node rect,
+.graph-node circle {
+    stroke: var(--line-strong);
+    stroke-width: 1.2;
+}
+
+.graph-node rect {
+    fill: var(--canvas-raised);
+}
+
+.graph-node:hover rect,
+.graph-node:hover circle,
+.graph-node.selected rect,
+.graph-node.selected circle {
+    stroke: var(--accent);
+    stroke-width: 2.5;
+}
+
+.graph-node-type {
+    fill: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+}
+
+.graph-node-label {
+    fill: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.node-goal { fill: #dbeafe; }
+.node-intent { fill: #fff3c4; }
+.node-fact { fill: #dcf5e5; }
+.node-finding { fill: #ffe1e1; }
+
+[data-theme="dark"] .node-goal { fill: #17324d; }
+[data-theme="dark"] .node-intent { fill: #3a2f11; }
+[data-theme="dark"] .node-fact { fill: #12301f; }
+[data-theme="dark"] .node-finding { fill: #3b1a1d; }
+
+.asset-tested { fill: #8fe0b1; }
+.asset-untested { fill: #d7dce2; }
+.asset-denied { fill: #ff9b9b; }
+.asset-unknown { fill: #ffd76a; }
+
+[data-theme="dark"] .asset-untested { fill: #43566b; }
+
+.graph-controls {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.75rem;
+    display: flex;
+    gap: 0.3rem;
+}
+
+.graph-minimap {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    width: 170px;
+    height: 120px;
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+}
+
+.minimap-dot {
+    fill: var(--muted);
+    opacity: 0.65;
+}
+
+.graph-viewport {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 5;
+    opacity: 0.8;
+}
+
+.graph-inspector {
+    margin-top: 0.9rem;
+    max-width: 640px;
+}
+
+.graph-inspector h3 {
+    margin: 0;
+}
