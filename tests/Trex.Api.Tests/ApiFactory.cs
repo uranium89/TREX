@@ -40,12 +40,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Trex", _container.GetConnectionString());
         builder.UseSetting("Database:AutoMigrate", "true");
+        builder.UseSetting("Auth:AllowHeaderFallback", "true");
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Trex"] = _container.GetConnectionString(),
-                ["Database:AutoMigrate"] = "true"
+                ["Database:AutoMigrate"] = "true",
+                ["Auth:AllowHeaderFallback"] = "true"
             });
         });
         builder.ConfigureTestServices(services =>

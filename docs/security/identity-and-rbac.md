@@ -27,7 +27,9 @@ capabilities. `POST /auth/logout` revokes the server-side session. Sessions expi
 revoked server-side; the cookie carries only an opaque random token whose SHA-256 is stored.
 
 The header-based identity (`X-Actor-Id`/`X-Tenant-Id`) is a development fallback controlled
-by `Auth:AllowHeaderFallback`. Set it to `false` in production.
+by `Auth:AllowHeaderFallback`. It is **disabled by default**; only local Development and test
+hosts opt in. Production must keep it `false` and use OIDC/session identity. See
+[ADR 0043](../adr/0043-fail-closed-header-identity.md).
 
 ## Roles
 

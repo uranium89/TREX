@@ -16,7 +16,7 @@ internal sealed class ActorEndpointFilter(IConfiguration configuration) : IEndpo
         }
 
         if (caller is null
-            && configuration.GetValue("Auth:AllowHeaderFallback", defaultValue: true))
+            && configuration.GetValue("Auth:AllowHeaderFallback", defaultValue: false))
         {
             caller = ApiCaller.TryRead(context.HttpContext);
         }

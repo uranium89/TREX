@@ -22,6 +22,7 @@ public sealed class ApiObservabilityTests : IClassFixture<WebApplicationFactory<
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:Trex", "Host=127.0.0.1;Database=trex_unused;Username=trex");
             builder.UseSetting("Database:AutoMigrate", "false");
+            builder.UseSetting("Auth:AllowHeaderFallback", "false");
             builder.UseSetting("Observability:UseConsoleExporters", "false");
             builder.UseSetting("Observability:UseConsoleLogging", "true");
         });
@@ -35,6 +36,18 @@ public sealed class ApiObservabilityTests : IClassFixture<WebApplicationFactory<
         var response = await client.GetAsync("/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Header_identity_is_rejected_when_fallback_is_not_enabled()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-Actor-Id", "spoofed-human");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-Tenant-Id", "tenant-a");
+
+        var response = await client.GetAsync("/api/governance/engagements");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

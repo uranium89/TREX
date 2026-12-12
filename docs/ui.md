@@ -36,7 +36,9 @@ Configuration in `src/Trex.Web/appsettings.json`:
 
 ## Identity (temporary M1 limitation)
 
-The UI and API use `X-Actor-Id` / `X-Tenant-Id` headers. This is a development identity, not
+In local Development the UI and API may use `X-Actor-Id` / `X-Tenant-Id` headers. The header
+fallback is disabled by default and must be enabled explicitly in Development. This is a
+development identity, not
 authentication. Any caller can assert an actor until OIDC and RBAC land in #37. Do not expose
 the API or UI to an untrusted network. The server still enforces lifecycle, RoE, policy,
 scope, stop, self-approval, and audit rules; the header is not a policy bypass.
