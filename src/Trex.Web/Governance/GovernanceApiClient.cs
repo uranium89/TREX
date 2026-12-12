@@ -7,6 +7,7 @@ using Trex.Application.Agent;
 using Trex.Application.Credentials;
 using Trex.Application.Evidence;
 using Trex.Application.Findings;
+using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
 using Trex.Application.Reporting;
@@ -356,6 +357,83 @@ public sealed class GovernanceApiClient
         }
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
+    }
+
+    public async Task<ApprovalRecordPage> ListApprovalRecordsAsync(
+        ApprovalRecordQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"/api/governance/approvals?page={query.Page}&pageSize={query.PageSize}";
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            path += $"&status={Uri.EscapeDataString(query.Status)}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.DecidedBy))
+        {
+            path += $"&decidedBy={Uri.EscapeDataString(query.DecidedBy)}";
+        }
+
+        return await GetAsync<ApprovalRecordPage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<InterceptionRuleView>> ListInterceptionRulesAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<InterceptionRuleView>>(
+            "/api/governance/interception-rules", cancellationToken).ConfigureAwait(false);
+
+    public Task<InterceptionRuleView> CreateInterceptionRuleAsync(
+        CreateInterceptionRuleRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<InterceptionRuleView>(
+            HttpMethod.Post, "/api/governance/interception-rules", request, cancellationToken);
+
+    public Task<InterceptionRuleView> UpdateInterceptionRuleAsync(
+        Guid id,
+        CreateInterceptionRuleRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<InterceptionRuleView>(
+            HttpMethod.Put, $"/api/governance/interception-rules/{id}", request, cancellationToken);
+
+    public async Task DeleteInterceptionRuleAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/governance/interception-rules/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(response.StatusCode, "The rule could not be deleted.");
+        }
+    }
+
+    public Task<InterceptionRuleTestResult> TestInterceptionRuleAsync(
+        InterceptionRuleTestRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<InterceptionRuleTestResult>(
+            HttpMethod.Post, "/api/governance/interception-rules/test", request, cancellationToken);
+
+    public async Task<IReadOnlyList<AssetInterceptionRuleView>> ListAssetInterceptionAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<AssetInterceptionRuleView>>(
+            "/api/governance/asset-interception", cancellationToken).ConfigureAwait(false);
+
+    public Task<AssetInterceptionRuleView> CreateAssetInterceptionAsync(
+        CreateAssetInterceptionRuleRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AssetInterceptionRuleView>(
+            HttpMethod.Post, "/api/governance/asset-interception", request, cancellationToken);
+
+    public async Task DeleteAssetInterceptionAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/governance/asset-interception/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(response.StatusCode, "The rule could not be deleted.");
+        }
     }
 
     public async Task<AssetSearchPage> SearchAssetsAsync(

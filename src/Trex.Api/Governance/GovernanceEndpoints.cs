@@ -60,6 +60,15 @@ internal static class GovernanceEndpoints
         group.MapGet("/findings/{findingId:guid}/retests", ListFindingRetestsAsync);
         group.MapPost("/findings/{findingId:guid}/retests", CreateFindingRetestAsync);
         group.MapGet("/approvals/pending-count", PendingApprovalCountAsync);
+        group.MapGet("/approvals", ListApprovalRecordsAsync);
+        group.MapGet("/interception-rules", ListInterceptionRulesAsync);
+        group.MapPost("/interception-rules", CreateInterceptionRuleAsync);
+        group.MapPut("/interception-rules/{ruleId:guid}", UpdateInterceptionRuleAsync);
+        group.MapDelete("/interception-rules/{ruleId:guid}", DeleteInterceptionRuleAsync);
+        group.MapPost("/interception-rules/test", TestInterceptionRuleAsync);
+        group.MapGet("/asset-interception", ListAssetInterceptionAsync);
+        group.MapPost("/asset-interception", CreateAssetInterceptionAsync);
+        group.MapDelete("/asset-interception/{ruleId:guid}", DeleteAssetInterceptionAsync);
 
         group.MapPost("/engagements/{id:guid}/submit", (
                 Guid id, TransitionRequest request, HttpContext http,
@@ -1050,6 +1059,135 @@ internal static class GovernanceEndpoints
             caller.TenantId,
             new AssetSearchQuery(q, page ?? 1, pageSize ?? 50),
             cancellationToken));
+    }
+
+    private static async Task<IResult> ListApprovalRecordsAsync(
+        string? status,
+        string? decidedBy,
+        int? page,
+        int? pageSize,
+        HttpContext http,
+        IGlobalApprovalQuery approvals,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await approvals.ListAsync(
+            caller.TenantId,
+            new ApprovalRecordQuery(status, decidedBy, page ?? 1, pageSize ?? 20),
+            cancellationToken));
+    }
+
+    private static async Task<IResult> ListInterceptionRulesAsync(
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await rules.ListRulesAsync(caller.TenantId, cancellationToken));
+    }
+
+    private static async Task<IResult> CreateInterceptionRuleAsync(
+        CreateInterceptionRuleRequest request,
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var rule = await rules.AddRuleAsync(caller.TenantId, request, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Created($"/api/governance/interception-rules/{rule.Id}", rule);
+    }
+
+    private static async Task<IResult> UpdateInterceptionRuleAsync(
+        Guid ruleId,
+        CreateInterceptionRuleRequest request,
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var rule = await rules.UpdateRuleAsync(caller.TenantId, ruleId, request, cancellationToken)
+            .ConfigureAwait(false);
+        return rule is null ? Results.NotFound() : Results.Ok(rule);
+    }
+
+    private static async Task<IResult> DeleteInterceptionRuleAsync(
+        Guid ruleId,
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var deleted = await rules.DeleteRuleAsync(caller.TenantId, ruleId, cancellationToken)
+            .ConfigureAwait(false);
+        return deleted ? Results.NoContent() : Results.NotFound();
+    }
+
+    private static IResult TestInterceptionRuleAsync(InterceptionRuleTestRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.MatcherKind.ToLowerInvariant() switch
+        {
+            "argvprefix" => ArgvPrefixMatcher.Matches(
+                request.Pattern, request.Command, out var reason)
+                ? Results.Ok(new InterceptionRuleTestResult(true, reason, false))
+                : Results.Ok(new InterceptionRuleTestResult(false, reason, false)),
+            "regex" => TestRegex(request.Pattern, request.Command),
+            _ => Results.Ok(new InterceptionRuleTestResult(
+                request.Command.Contains(request.Pattern, StringComparison.OrdinalIgnoreCase),
+                "Literal substring match.",
+                false))
+        };
+    }
+
+    private static IResult TestRegex(string pattern, string command)
+    {
+        try
+        {
+            var matched = System.Text.RegularExpressions.Regex.IsMatch(
+                command,
+                pattern,
+                System.Text.RegularExpressions.RegexOptions.None,
+                TimeSpan.FromMilliseconds(250));
+            return Results.Ok(new InterceptionRuleTestResult(matched, "Regex match.", false));
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.Ok(new InterceptionRuleTestResult(false, exception.Message, false));
+        }
+    }
+
+    private static async Task<IResult> ListAssetInterceptionAsync(
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await rules.ListAssetRulesAsync(caller.TenantId, cancellationToken));
+    }
+
+    private static async Task<IResult> CreateAssetInterceptionAsync(
+        CreateAssetInterceptionRuleRequest request,
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var rule = await rules.AddAssetRuleAsync(caller.TenantId, request, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Created($"/api/governance/asset-interception/{rule.Id}", rule);
+    }
+
+    private static async Task<IResult> DeleteAssetInterceptionAsync(
+        Guid ruleId,
+        HttpContext http,
+        IInterceptionRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var deleted = await rules.DeleteAssetRuleAsync(caller.TenantId, ruleId, cancellationToken)
+            .ConfigureAwait(false);
+        return deleted ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> ListFindingsAsync(

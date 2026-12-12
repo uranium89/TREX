@@ -48,6 +48,10 @@ builder.Services.AddScoped<Trex.Application.Evidence.ITrafficFlowRepository,
     Trex.Infrastructure.Evidence.EfTrafficFlowRepository>();
 builder.Services.AddScoped<Trex.Application.Graph.IGlobalAssetCatalog,
     Trex.Infrastructure.Graph.EfGlobalAssetCatalog>();
+builder.Services.AddScoped<Trex.Application.Governance.IGlobalApprovalQuery,
+    Trex.Infrastructure.Governance.EfGlobalApprovalQuery>();
+builder.Services.AddScoped<Trex.Application.Governance.IInterceptionRuleStore,
+    Trex.Infrastructure.Governance.EfInterceptionRuleStore>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();

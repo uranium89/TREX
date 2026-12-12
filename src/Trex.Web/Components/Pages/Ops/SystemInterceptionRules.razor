@@ -1,0 +1,228 @@
+@page "/system/interception-rules"
+@rendermode InteractiveServer
+@using Trex.Application.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Interception rules · TREX</PageTitle>
+
+<h1>Interception rules</h1>
+<p class="lede">
+    Rules can allow, ask, or deny matched actions. Argv-prefix rules reject shell wrappers and
+    metacharacters; destructive actions still require human approval.
+</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="grid two">
+    <section class="panel" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Rules</h2>
+        @if (rules.Count == 0)
+        {
+            <p class="muted">No interception rules.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Priority</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Matcher</th>
+                            <th scope="col">Action</th>
+                            <th scope="col">Enabled</th>
+                            <th scope="col">Delete</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var rule in rules)
+                        {
+                            <tr @key="rule.Id">
+                                <td>@rule.Priority</td>
+                                <td>@rule.Name<br /><span class="meta">@rule.Pattern</span></td>
+                                <td>@rule.MatcherKind</td>
+                                <td><span class="badge">@rule.Action</span></td>
+                                <td>@(rule.Enabled ? "Yes" : "No")</td>
+                                <td>
+                                    <button type="button" class="danger small" @onclick="() => DeleteAsync(rule.Id)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="create-rule-heading">
+        <h2 id="create-rule-heading">Create rule</h2>
+        <div class="field">
+            <label for="rule-name">Name</label>
+            <input id="rule-name" @bind="name" maxlength="200" />
+        </div>
+        <div class="field">
+            <label for="rule-matcher">Matcher</label>
+            <select id="rule-matcher" @bind="matcherKind">
+                <option value="String">String</option>
+                <option value="Regex">Regex</option>
+                <option value="ArgvPrefix">ArgvPrefix (JSON array)</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="rule-pattern">Pattern</label>
+            <input id="rule-pattern" @bind="pattern" maxlength="2000" />
+        </div>
+        <div class="field">
+            <label for="rule-action">Action</label>
+            <select id="rule-action" @bind="action">
+                <option value="Ask">Ask</option>
+                <option value="Allow">Allow</option>
+                <option value="Deny">Deny</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="rule-reason">Reason</label>
+            <input id="rule-reason" @bind="reason" maxlength="1000" />
+        </div>
+        <div class="field">
+            <label for="rule-priority">Priority</label>
+            <input id="rule-priority" type="number" @bind="priority" />
+        </div>
+        <div class="actions">
+            <button type="button" @onclick="CreateAsync" disabled="@busy">Create rule</button>
+        </div>
+    </section>
+</div>
+
+<section class="panel" aria-labelledby="test-heading">
+    <h2 id="test-heading">Test a command safely</h2>
+    <p class="lede">This evaluates the matcher only; it never executes the command.</p>
+    <div class="form-grid">
+        <div class="field">
+            <label for="test-matcher">Matcher</label>
+            <select id="test-matcher" @bind="testMatcher">
+                <option value="String">String</option>
+                <option value="Regex">Regex</option>
+                <option value="ArgvPrefix">ArgvPrefix</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="test-pattern">Pattern</label>
+            <input id="test-pattern" @bind="testPattern" />
+        </div>
+        <div class="field">
+            <label for="test-command">Command</label>
+            <input id="test-command" @bind="testCommand" />
+        </div>
+    </div>
+    <div class="actions">
+        <button type="button" class="secondary" @onclick="TestAsync" disabled="@busy">Evaluate</button>
+    </div>
+    @if (testResult is not null)
+    {
+        <div class="@(testResult.Matched ? "alert success" : "alert info")" role="status">
+            <strong>@(testResult.Matched ? "Matched" : "No match")</strong> — @testResult.Reason
+        </div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<InterceptionRuleView> rules = [];
+    private string name = string.Empty;
+    private string matcherKind = "String";
+    private string pattern = string.Empty;
+    private string action = "Ask";
+    private string reason = string.Empty;
+    private int priority = 100;
+    private string testMatcher = "ArgvPrefix";
+    private string testPattern = "[\"git\", \"status\"]";
+    private string testCommand = "git status --short";
+    private InterceptionRuleTestResult? testResult;
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            rules = await Api.ListInterceptionRulesAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.CreateInterceptionRuleAsync(new CreateInterceptionRuleRequest(
+                null, name, matcherKind, pattern, action, reason, priority));
+            name = string.Empty;
+            pattern = string.Empty;
+            reason = string.Empty;
+            statusMessage = "Rule created.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        busy = true;
+        try
+        {
+            await Api.DeleteInterceptionRuleAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task TestAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            testResult = await Api.TestInterceptionRuleAsync(
+                new InterceptionRuleTestRequest(testMatcher, testPattern, testCommand));
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

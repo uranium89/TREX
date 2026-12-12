@@ -1,0 +1,219 @@
+@page "/system/approvals"
+@rendermode InteractiveServer
+@using Trex.Application.Governance
+@using Trex.Application.Governance.Contracts
+@using Trex.Domain.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Approval records · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Approval records</h1>
+        <p class="lede">Human gates for sensitive actions. Self-approval is blocked in the UI and the API.</p>
+    </div>
+    <div class="actions">
+        <span class="status-pill status-paused">@pendingCount pending</span>
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (actionError is not null)
+{
+    <p class="alert error" role="alert">@actionError</p>
+}
+
+<section class="panel" aria-label="Approval filters">
+    <div class="toolbar-grid">
+        <div class="field">
+            <label for="approval-status">Status</label>
+            <select id="approval-status" value="@statusFilter" @onchange="OnStatusChangedAsync">
+                <option value="">All statuses</option>
+                @foreach (var status in Enum.GetValues<ApprovalStatus>())
+                {
+                    <option value="@status">@status</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="approval-decider">Decided by</label>
+            <input id="approval-decider" value="@decidedBy" @onchange="OnDecidedByChangedAsync" />
+        </div>
+    </div>
+</section>
+
+@if (loading)
+{
+    <p role="status">Loading approvals…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (records.Count == 0)
+{
+    <p class="muted">No approval records match.</p>
+}
+else
+{
+    <div class="table-wrap panel">
+        <table>
+            <caption>All approval records (@total)</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Requested by</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Target</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Decided by</th>
+                    <th scope="col">Requested (UTC)</th>
+                    <th scope="col">Decision</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var approval in records)
+                {
+                    <tr @key="approval.Id">
+                        <td>@approval.RequestedBy</td>
+                        <td>@approval.ActionClass / @approval.ActionName</td>
+                        <td>@approval.TargetHost:@approval.TargetPort</td>
+                        <td>@approval.RequestReason</td>
+                        <td><span class="badge">@approval.Status</span></td>
+                        <td>@(approval.DecidedBy ?? "—")</td>
+                        <td>@approval.RequestedAtUtc.ToString("u")</td>
+                        <td>
+                            @if (approval.Status == ApprovalStatus.Pending)
+                            {
+                                @if (approval.RequestedBy == Api.ActorId)
+                                {
+                                    <span class="muted">Self-approval blocked</span>
+                                }
+                                else
+                                {
+                                    <button type="button" class="secondary small" disabled="@busy"
+                                            @onclick="() => DecideAsync(approval.Id, true)">Allow</button>
+                                    <button type="button" class="danger small" disabled="@busy"
+                                            @onclick="() => DecideAsync(approval.Id, false)">Deny</button>
+                                }
+                            }
+                            else
+                            {
+                                <span class="meta">@(approval.DecisionReason ?? "—")</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="pagination">
+            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
+            <div class="actions">
+                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)" @onclick="PreviousPageAsync">Previous</button>
+                <button type="button" class="secondary small" disabled="@(page * pageSize >= total || loading)" @onclick="NextPageAsync">Next</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ApprovalSummary> records = [];
+    private string statusFilter = string.Empty;
+    private string decidedBy = string.Empty;
+    private int page = 1;
+    private int pageSize = 20;
+    private int total;
+    private int pendingCount;
+    private bool loading = true;
+    private bool busy;
+    private string? error;
+    private string? actionError;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            pendingCount = (await Api.GetPendingApprovalCountAsync()).PendingCount;
+            var result = await Api.ListApprovalRecordsAsync(new ApprovalRecordQuery(
+                statusFilter, decidedBy, page, pageSize));
+            records = result.Items;
+            total = result.Total;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    {
+        statusFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnDecidedByChangedAsync(ChangeEventArgs args)
+    {
+        decidedBy = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (page > 1)
+        {
+            page--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (page * pageSize < total)
+        {
+            page++;
+            await LoadAsync();
+        }
+    }
+
+    private async Task DecideAsync(Guid id, bool approve)
+    {
+        busy = true;
+        actionError = null;
+        try
+        {
+            if (approve)
+            {
+                await Api.ApproveApprovalAsync(id, new DecisionRequest("approved in records console"));
+            }
+            else
+            {
+                await Api.DenyApprovalAsync(id, new DecisionRequest("denied in records console"));
+            }
+
+            statusMessage = approve ? "Approval allowed." : "Approval denied.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
