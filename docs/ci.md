@@ -15,7 +15,8 @@ protection for `main`:
 | `CodeQL` | C# code scanning with the `security-and-quality` query suite; results upload to code scanning. |
 | `Dependency review` | Pull requests fail on newly introduced dependencies with high or critical advisories. |
 | `CycloneDX SBOM` | A CycloneDX JSON SBOM is generated and uploaded as a workflow artifact for every run. |
-| `Container scan` | The API image is built and scanned with Trivy; fixable high/critical findings fail the build. |
+| `Container scan` | The API and web images are built and scanned with Trivy; fixable high/critical findings fail the build. |
+| `Docker Compose smoke` | Compose configuration is validated, then the API/web/PostgreSQL stack starts with local fixtures, passes readiness, survives a restart with persistent data, and shuts down cleanly. |
 
 `Dependency review` only runs for pull requests. The other checks run for both pushes and
 pull requests.

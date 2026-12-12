@@ -24,7 +24,9 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         libc-bin=2.39-0ubuntu8.13 \
         libc6=2.39-0ubuntu8.13 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/lib/trex/keys \
+    && chown -R 65534:65534 /var/lib/trex
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_RUNNING_IN_CONTAINER=true \

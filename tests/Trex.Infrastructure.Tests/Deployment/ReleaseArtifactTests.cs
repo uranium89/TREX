@@ -29,8 +29,21 @@ public sealed class ReleaseArtifactTests
         Assert.Contains("cosign sign --yes", workflow, StringComparison.Ordinal);
         Assert.Contains("cosign sign-blob --yes", workflow, StringComparison.Ordinal);
         Assert.Contains("id-token: write", workflow, StringComparison.Ordinal);
-        Assert.Contains("verify-local.sh", workflow, StringComparison.Ordinal);
+        Assert.Contains("deploy/docker/smoke.sh", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("uses: actions/checkout@v", workflow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Release_workflow_builds_scans_and_signs_api_and_web_images()
+    {
+        var workflow = File.ReadAllText(
+            Path.Combine(FindRepositoryRoot(), ".github", "workflows", "release.yml"));
+
+        Assert.Contains("Dockerfile.web", workflow, StringComparison.Ordinal);
+        Assert.Contains("web_image", workflow, StringComparison.Ordinal);
+        Assert.Contains("web-digest", workflow, StringComparison.Ordinal);
+        Assert.Contains("trex-web.spdx.json", workflow, StringComparison.Ordinal);
+        Assert.Contains("cosign sign --yes \"${WEB_IMAGE}@${WEB_DIGEST}\"", workflow, StringComparison.Ordinal);
     }
 
     [Fact]

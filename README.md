@@ -42,6 +42,24 @@ blocking container scan. Signed release builds, provenance, SBOM verification, a
 upgrade/rollback steps are in [docs/release-engineering/release-process.md](docs/release-engineering/release-process.md).
 See [docs/ci.md](docs/ci.md) for required checks and local equivalents.
 
+## Docker Compose quick start
+
+A first-class single-host deployment is available for operators who do not want to assemble
+services manually:
+
+```sh
+cp .env.example .env
+# Set TREX_DB_PASSWORD and OIDC settings in .env; never commit .env.
+docker compose --profile ui up -d --build
+curl --fail http://127.0.0.1:8080/health
+```
+
+The API and web ports bind to localhost by default, PostgreSQL is not published, and the
+header identity fallback is disabled. See
+[docs/operations/docker-compose.md](docs/operations/docker-compose.md) for prerequisites,
+secrets, OIDC, persistence, upgrades, rollback, backup/restore, troubleshooting, and the
+fail-closed assessment-execution limitation.
+
 ## Run the API
 
 The API requires a PostgreSQL connection string (see [docs/database.md](docs/database.md)):

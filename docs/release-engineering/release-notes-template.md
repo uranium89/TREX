@@ -2,10 +2,11 @@
 
 Released from source revision `__REVISION__`.
 
-## Artifact
+## Artifacts
 
-- Image: `__IMAGE__`
-- SBOM: `trex-api.spdx.json` (SPDX JSON, signed)
+- API image: `__API_IMAGE__`
+- Web image: `__WEB_IMAGE__`
+- SBOMs: `trex-api.spdx.json`, `trex-web.spdx.json` (SPDX JSON, signed)
 - Manifest: `release-manifest.json`
 
 ## Verification
@@ -14,26 +15,37 @@ Released from source revision `__REVISION__`.
 cosign verify \
   --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/__VERSION__" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  "__IMAGE__"
+  "__API_IMAGE__"
+cosign verify \
+  --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/__VERSION__" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "__WEB_IMAGE__"
 
 cosign verify-attestation \
   --type slsaprovenance \
   --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/__VERSION__" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  "__IMAGE__"
+  "__API_IMAGE__"
 
 cosign verify-blob \
   --certificate trex-api.spdx.pem \
   --signature trex-api.spdx.sig \
   trex-api.spdx.json
+cosign verify-blob \
+  --certificate trex-web.spdx.pem \
+  --signature trex-web.spdx.sig \
+  trex-web.spdx.json
 ```
 
-See `docs/release-engineering/release-process.md` for full verification, upgrade, and rollback steps.
+See `docs/release-engineering/release-process.md` for full verification, upgrade, and
+rollback steps.
 
 ## Upgrade notes
 
 - Back up PostgreSQL and encrypted evidence/archive storage before upgrading.
 - Deploy by image digest, not the mutable tag.
+- Docker Compose: set `TREX_API_IMAGE` and `TREX_WEB_IMAGE` to the signed digests; Helm uses
+  the API digest.
 - Review migration warnings and run the documented rollback path if a schema change is not
   backward compatible.
 

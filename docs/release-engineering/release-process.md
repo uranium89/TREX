@@ -2,24 +2,25 @@
 
 This runbook describes the repeatable release pipeline for `v*` tags. It is implemented in
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) and verified locally by
-[`deploy/release-verify/verify-local.sh`](../../deploy/release-verify/verify-local.sh).
+[`deploy/docker/smoke.sh`](../../deploy/docker/smoke.sh).
 
 **Do not create a tag, publish a release, or push a `release/` branch without explicit human
 approval.** The agent may prepare and merge the pipeline code.
 
 ## Pipeline stages
 
-1. **Candidate build.** Build the API image from `Dockerfile` with digest-pinned base images.
-2. **Vulnerability gate.** Trivy scans the candidate for OS and library vulnerabilities.
+1. **Candidate build.** Build the API image from `Dockerfile` and the web image from
+   `Dockerfile.web` with digest-pinned base images.
+2. **Vulnerability gate.** Trivy scans both candidates for OS and library vulnerabilities.
    Fixable `CRITICAL` and `HIGH` findings fail the build. Unfixed findings are reported.
-3. **SBOM.** Syft generates `trex-api.spdx.json` (SPDX JSON).
-4. **Deployment verification.** The candidate image is installed against a disposable
-   PostgreSQL database, upgraded to a second image tag, and rolled back. A governance
-   engagement created before the upgrade must remain readable after the rollback; migration
-   history must exist.
-5. **Publish (tag only).** Push the image with `provenance: mode=max` and `sbom: true`,
-   then sign the digest and SBOM with keyless cosign. A release manifest and GitHub release
-   are published with the SBOM and signatures.
+3. **SBOM.** Syft generates `trex-api.spdx.json` and `trex-web.spdx.json` (SPDX JSON).
+4. **Deployment verification.** The candidate API and web images are installed against a
+   disposable PostgreSQL database, restarted with volumes preserved, and checked for data
+   continuity. A governance engagement created before the restart must remain readable;
+   migration history must exist.
+5. **Publish (tag only).** Push both images with `provenance: mode=max` and `sbom: true`,
+   then sign both digests and SBOMs with keyless cosign. A release manifest and GitHub
+   release are published with both SBOMs and signatures.
 
 `workflow_dispatch` is a dry run: it performs stages 1–4 and uploads the SBOM/evidence, but
 does not push an image, sign, or create a release.
@@ -29,7 +30,7 @@ does not push an image, sign, or create a release.
 - Release tags use `vMAJOR.MINOR.PATCH` (for example `v0.2.0`).
 - The tag must point at a commit on `main` that passed required CI.
 - The Helm chart version is independent and is bumped when chart templates/values change.
-- The image is also tagged `sha-<full source revision>` for traceability.
+- Both images are also tagged `sha-<full source revision>` for traceability.
 
 ## Vulnerability thresholds and exceptions
 
@@ -50,38 +51,59 @@ severity ignore.
 Replace `vX.Y.Z` with the release tag.
 
 ```sh
-IMAGE=ghcr.io/uranium89/trex
 TAG=vX.Y.Z
-DIGEST="$(crane digest "${IMAGE}:${TAG}")"   # or docker buildx imagetools inspect
 
-# 1. Verify the keyless signature.
+# 1. Verify the keyless API and web signatures.
+API_IMAGE=ghcr.io/uranium89/trex
+WEB_IMAGE=ghcr.io/uranium89/trex-web
+API_DIGEST="$(crane digest "${API_IMAGE}:${TAG}")"
+WEB_DIGEST="$(crane digest "${WEB_IMAGE}:${TAG}")"
 cosign verify \
   --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/${TAG}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  "${IMAGE}@${DIGEST}"
+  "${API_IMAGE}@${API_DIGEST}"
+cosign verify \
+  --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/${TAG}" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "${WEB_IMAGE}@${WEB_DIGEST}"
 
-# 2. Verify build provenance.
+# 2. Verify build provenance for both images.
 cosign verify-attestation \
   --type slsaprovenance \
   --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/${TAG}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  "${IMAGE}@${DIGEST}"
+  "${API_IMAGE}@${API_DIGEST}"
+cosign verify-attestation \
+  --type slsaprovenance \
+  --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/${TAG}" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "${WEB_IMAGE}@${WEB_DIGEST}"
 
-# 3. Verify the SBOM signature and digest from release-manifest.json.
+# 3. Verify the SBOM signatures and digests from release-manifest.json.
 cosign verify-blob \
   --certificate trex-api.spdx.pem \
   --signature trex-api.spdx.sig \
   trex-api.spdx.json
-sha256sum trex-api.spdx.json   # compare with release-manifest.json
+cosign verify-blob \
+  --certificate trex-web.spdx.pem \
+  --signature trex-web.spdx.sig \
+  trex-web.spdx.json
+sha256sum trex-api.spdx.json trex-web.spdx.json   # compare with release-manifest.json
 ```
 
 Deploy by digest, not by tag:
 
 ```sh
+# Helm (API)
 helm upgrade --install trex deploy/helm/trex \
   --set image.repository=ghcr.io/uranium89/trex \
   --set image.digest="sha256:..." \
   --set existingSecret=trex-secrets
+
+# Docker Compose (API + web)
+export TREX_API_IMAGE="ghcr.io/uranium89/trex@sha256:..."
+export TREX_WEB_IMAGE="ghcr.io/uranium89/trex-web@sha256:..."
+docker compose --profile ui up -d --no-build
 ```
 
 ## Upgrade and rollback
@@ -98,9 +120,9 @@ helm upgrade --install trex deploy/helm/trex \
 
 ## Release notes
 
-The workflow renders `docs/release-engineering/release-notes-template.md` with the version, revision, and
-signed image reference. The release includes the manifest, SPDX SBOM, signature, and
-certificate. Add product-specific highlights and migration warnings to the release PR before
+The workflow renders `docs/release-engineering/release-notes-template.md` with the version,
+revision, and signed API/web image references. The release includes the manifest, both SPDX
+SBOMs, signatures, and certificates. Add product-specific highlights and migration warnings to the release PR before
 tagging; do not claim a certification or an untested availability target.
 
 ## Base image and dependency updates
