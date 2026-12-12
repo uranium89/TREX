@@ -57,6 +57,9 @@ public interface IToolRegistryRepository
 
     Task AddToolAsync(ToolDefinition tool, CancellationToken cancellationToken = default);
 
+    Task SaveToolAsync(ToolDefinition tool, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This tool repository does not support updates.");
+
     Task<EngagementToolAllowlist?> FindAllowlistAsync(
         string tenantId,
         Guid engagementId,

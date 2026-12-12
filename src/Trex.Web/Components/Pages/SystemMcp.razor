@@ -1,0 +1,161 @@
+@page "/system/mcp"
+@rendermode InteractiveServer
+@using Trex.Application.Registry
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>MCP servers · TREX</PageTitle>
+
+<h1>MCP servers</h1>
+<p class="lede">Governed registry. Endpoints resolving to loopback/private/metadata addresses are rejected.</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="grid two">
+    <section class="panel" aria-labelledby="mcp-list-heading">
+        <h2 id="mcp-list-heading">Registered servers</h2>
+        @if (servers.Count == 0)
+        {
+            <p class="muted">No MCP servers registered.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Name</th><th scope="col">Endpoint</th><th scope="col">Enabled</th><th scope="col">Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var server in servers)
+                        {
+                            <tr @key="server.Id">
+                                <td>@server.Name <span class="meta">v@server.Version</span></td>
+                                <td class="mono">@server.Endpoint</td>
+                                <td><span class="badge">@(server.IsEnabled ? "Yes" : "No")</span></td>
+                                <td>
+                                    <button type="button" class="secondary small" @onclick="() => ToggleAsync(server)">@(server.IsEnabled ? "Disable" : "Enable")</button>
+                                    <button type="button" class="secondary small" @onclick="() => ProbeAsync(server)">Test</button>
+                                    <button type="button" class="danger small" @onclick="() => DeleteAsync(server.Id)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="mcp-create-heading">
+        <h2 id="mcp-create-heading">Register server</h2>
+        <div class="field">
+            <label for="mcp-name">Name</label>
+            <input id="mcp-name" @bind="name" maxlength="200" />
+        </div>
+        <div class="field">
+            <label for="mcp-endpoint">Endpoint</label>
+            <input id="mcp-endpoint" @bind="endpoint" placeholder="https://mcp.example.com/rpc" />
+        </div>
+        <div class="field">
+            <label for="mcp-version">Version</label>
+            <input id="mcp-version" type="number" min="1" @bind="version" />
+        </div>
+        <div class="actions">
+            <button type="button" @onclick="RegisterAsync" disabled="@busy">Register</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<McpServerView> servers = [];
+    private string name = string.Empty;
+    private string endpoint = string.Empty;
+    private int version = 1;
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            servers = await Api.ListMcpServersAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task RegisterAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.RegisterMcpServerAsync(new RegisterMcpServerRequest(name, endpoint, version));
+            name = string.Empty;
+            endpoint = string.Empty;
+            statusMessage = "MCP server registered.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ToggleAsync(McpServerView server)
+    {
+        try
+        {
+            await Api.SetMcpEnabledAsync(server.Id, !server.IsEnabled);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task ProbeAsync(McpServerView server)
+    {
+        try
+        {
+            var tools = await Api.ProbeMcpServerAsync(server.Id);
+            statusMessage = tools.Count == 0
+                ? "Probe succeeded; no tools reported."
+                : $"Probe succeeded: {string.Join(", ", tools)}.";
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        try
+        {
+            await Api.DeleteMcpServerAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+}

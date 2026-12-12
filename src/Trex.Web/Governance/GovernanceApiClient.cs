@@ -12,6 +12,7 @@ using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
 using Trex.Application.Llm;
+using Trex.Application.Registry;
 using Trex.Application.Reporting;
 using Trex.Application.Tools;
 using Trex.Application.Workspace;
@@ -361,6 +362,151 @@ public sealed class GovernanceApiClient
         }
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AgentDefinitionView>> ListAgentsAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<AgentDefinitionView>>(
+            "/api/system/agents", cancellationToken).ConfigureAwait(false);
+
+    public Task<AgentDefinitionView> CreateAgentAsync(
+        CreateAgentDefinitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AgentDefinitionView>(
+            HttpMethod.Post, "/api/system/agents", request, cancellationToken);
+
+    public Task<AgentDefinitionView> UpdateAgentAsync(
+        Guid id,
+        CreateAgentDefinitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AgentDefinitionView>(
+            HttpMethod.Put, $"/api/system/agents/{id}", request, cancellationToken);
+
+    public async Task DeleteAgentAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/system/agents/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+    }
+
+    public async Task<IReadOnlyList<SkillDefinitionView>> ListSkillsAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<SkillDefinitionView>>(
+            "/api/system/skills", cancellationToken).ConfigureAwait(false);
+
+    public Task<SkillDefinitionView> CreateSkillAsync(
+        CreateSkillDefinitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SkillDefinitionView>(
+            HttpMethod.Post, "/api/system/skills", request, cancellationToken);
+
+    public Task<SkillDefinitionView> UpdateSkillAsync(
+        Guid id,
+        CreateSkillDefinitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SkillDefinitionView>(
+            HttpMethod.Put, $"/api/system/skills/{id}", request, cancellationToken);
+
+    public async Task DeleteSkillAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/system/skills/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(response.StatusCode, "The skill could not be deleted.");
+        }
+    }
+
+    public async Task<IReadOnlyList<McpServerView>> ListMcpServersAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<McpServerView>>(
+            "/api/system/mcp", cancellationToken).ConfigureAwait(false);
+
+    public Task<McpServerView> RegisterMcpServerAsync(
+        RegisterMcpServerRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<McpServerView>(
+            HttpMethod.Post, "/api/system/mcp", request, cancellationToken);
+
+    public async Task<McpServerView> SetMcpEnabledAsync(
+        Guid id,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.PutAsync(
+            $"/api/system/mcp/{id}?enabled={(enabled ? "true" : "false")}",
+            null,
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        return (await response.Content.ReadFromJsonAsync<McpServerView>(
+            JsonOptions, cancellationToken).ConfigureAwait(false))!;
+    }
+
+    public async Task DeleteMcpServerAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/system/mcp/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(response.StatusCode, "The MCP server could not be deleted.");
+        }
+    }
+
+    public async Task<IReadOnlyList<string>> ProbeMcpServerAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await GetAsync<List<ProbeTool>>(
+            $"/api/system/mcp/{id}/probe", cancellationToken).ConfigureAwait(false);
+        return result.Select(tool => tool.Name).ToArray();
+    }
+
+    public Task<SystemToolsView> GetSystemToolsAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<SystemToolsView>("/api/system/tools", cancellationToken);
+
+    public Task<CustomToolView> RegisterCustomToolAsync(
+        RegisterCustomToolRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<CustomToolView>(
+            HttpMethod.Post, "/api/system/tools/custom", request, cancellationToken);
+
+    public async Task<CustomToolView> SetToolEnabledAsync(
+        Guid id,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.PutAsync(
+            $"/api/system/tools/custom/{id}?enabled={(enabled ? "true" : "false")}",
+            null,
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        return (await response.Content.ReadFromJsonAsync<CustomToolView>(
+            JsonOptions, cancellationToken).ConfigureAwait(false))!;
+    }
+
+    public async Task DeleteCustomToolAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/system/tools/custom/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(response.StatusCode, "The tool could not be deleted.");
+        }
     }
 
     public async Task<ToolExecutionPage> ListToolExecutionsAsync(
@@ -993,6 +1139,8 @@ public sealed class GovernanceApiClient
 
     private sealed record ProblemDetail(string? Title, string? Detail);
 }
+
+public sealed record ProbeTool(string Name, string Description);
 
 public sealed record RevealResponse(string Secret);
 

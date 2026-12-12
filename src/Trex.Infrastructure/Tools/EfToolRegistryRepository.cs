@@ -102,6 +102,19 @@ public sealed class EfToolRegistryRepository(TrexDbContext dbContext) : IToolReg
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task SaveToolAsync(
+        ToolDefinition tool, CancellationToken cancellationToken = default)
+    {
+        var record = await dbContext.ToolDefinitions
+            .FirstAsync(
+                item => item.TenantId == tool.TenantId && item.Id == tool.Id,
+                cancellationToken)
+            .ConfigureAwait(false);
+        record.IsEnabled = tool.IsEnabled;
+        record.Revision = tool.Revision;
+        await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<EngagementToolAllowlist?> FindAllowlistAsync(
         string tenantId,
         Guid engagementId,

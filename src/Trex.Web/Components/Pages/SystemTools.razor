@@ -1,0 +1,212 @@
+@page "/system/tools"
+@rendermode InteractiveServer
+@using Trex.Application.Registry
+@using Trex.Domain.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Tools · TREX</PageTitle>
+
+<h1>Tools</h1>
+<p class="lede">Pinned built-in catalog plus human-approved custom tools. Custom tools still obey scope, policy, and approval gates.</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<section class="panel" aria-labelledby="builtin-heading">
+    <h2 id="builtin-heading">Built-in pinned catalog</h2>
+    @if (tools is null || tools.BuiltIn.Count == 0)
+    {
+        <p class="muted">No built-in images are pinned in this catalog.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Name</th><th scope="col">Reference</th><th scope="col">Purpose</th></tr></thead>
+                <tbody>
+                    @foreach (var tool in tools.BuiltIn)
+                    {
+                        <tr><td>@tool.Name</td><td class="mono">@tool.Reference</td><td>@tool.Purpose</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="grid two">
+    <section class="panel" aria-labelledby="custom-heading">
+        <h2 id="custom-heading">Custom tools</h2>
+        @if (tools is null || tools.Custom.Count == 0)
+        {
+            <p class="muted">No custom tools registered.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th scope="col">Name</th><th scope="col">Class</th><th scope="col">Enabled</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var tool in tools.Custom)
+                        {
+                            <tr @key="tool.Id">
+                                <td>@tool.Name <span class="meta">v@tool.Version</span></td>
+                                <td><span class="badge">@tool.ActionClass</span></td>
+                                <td>@(tool.IsEnabled ? "Yes" : "No")</td>
+                                <td>
+                                    <button type="button" class="secondary small" @onclick="() => ToggleAsync(tool)">@(tool.IsEnabled ? "Disable" : "Enable")</button>
+                                    <button type="button" class="danger small" @onclick="() => DeleteAsync(tool.Id)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="tool-create-heading">
+        <h2 id="tool-create-heading">Register custom tool</h2>
+        <div class="field">
+            <label for="tool-name">Name</label>
+            <input id="tool-name" @bind="name" />
+        </div>
+        <div class="field">
+            <label for="tool-server">MCP server</label>
+            <select id="tool-server" value="@serverId" @onchange="OnServerChanged">
+                <option value="">Select a server</option>
+                @foreach (var server in servers)
+                {
+                    <option value="@server.Id">@server.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="tool-remote">Remote name</label>
+            <input id="tool-remote" @bind="remoteName" />
+        </div>
+        <div class="field">
+            <label for="tool-description">Description</label>
+            <input id="tool-description" @bind="description" maxlength="1000" />
+        </div>
+        <div class="field">
+            <label for="tool-class">Action class</label>
+            <select id="tool-class" @bind="actionClass">
+                @foreach (var value in Enum.GetValues<ActionClass>())
+                {
+                    <option value="@value">@value</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="tool-schema">Parameters schema (JSON)</label>
+            <textarea id="tool-schema" rows="4" @bind="schemaJson"></textarea>
+        </div>
+        <div class="actions">
+            <button type="button" @onclick="RegisterAsync" disabled="@busy">Register tool</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private SystemToolsView? tools;
+    private IReadOnlyList<McpServerView> servers = [];
+    private string name = string.Empty;
+    private string serverId = string.Empty;
+    private string remoteName = string.Empty;
+    private string description = string.Empty;
+    private ActionClass actionClass = ActionClass.Passive;
+    private string schemaJson = "{\"type\":\"object\",\"properties\":{}}";
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            tools = await Api.GetSystemToolsAsync();
+            servers = await Api.ListMcpServersAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private void OnServerChanged(ChangeEventArgs args) =>
+        serverId = args.Value?.ToString() ?? string.Empty;
+
+    private async Task RegisterAsync()
+    {
+        if (!Guid.TryParse(serverId, out var parsedServer))
+        {
+            error = "Select an MCP server.";
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.RegisterCustomToolAsync(new RegisterCustomToolRequest(
+                name,
+                1,
+                description,
+                actionClass,
+                parsedServer,
+                remoteName,
+                "target_host",
+                "target_port",
+                schemaJson));
+            name = string.Empty;
+            remoteName = string.Empty;
+            description = string.Empty;
+            statusMessage = "Custom tool registered.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ToggleAsync(CustomToolView tool)
+    {
+        try
+        {
+            await Api.SetToolEnabledAsync(tool.Id, !tool.IsEnabled);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        try
+        {
+            await Api.DeleteCustomToolAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+}
