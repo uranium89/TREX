@@ -114,6 +114,7 @@ public sealed record AuditEntry
         ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
         ArgumentException.ThrowIfNullOrWhiteSpace(previousHash);
         ArgumentOutOfRangeException.ThrowIfLessThan(sequence, 1);
+        occurredAtUtc = AuditHashChain.NormalizeTimestamp(occurredAtUtc);
 
         var hash = AuditHashChain.ComputeHash(
             tenantId,
@@ -169,7 +170,9 @@ public static class AuditHashChain
         Append(builder, actorId);
         Append(builder, actorCategory.ToString());
         Append(builder, action);
-        Append(builder, occurredAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        Append(
+            builder,
+            NormalizeTimestamp(occurredAtUtc).ToString("O", CultureInfo.InvariantCulture));
         Append(builder, correlationId);
         Append(builder, outcome.ToString());
         Append(builder, reason);
@@ -243,6 +246,17 @@ public static class AuditHashChain
         }
 
         return AuditVerificationResult.Valid(entries.Count);
+    }
+
+    /// <summary>
+    /// PostgreSQL timestamptz stores microseconds. Normalize before hashing so a value read
+    /// back from the database produces the same hash as the value that was written.
+    /// </summary>
+    public static DateTimeOffset NormalizeTimestamp(DateTimeOffset value)
+    {
+        var utc = value.ToUniversalTime();
+        var microseconds = utc.Ticks - (utc.Ticks % 10);
+        return new DateTimeOffset(microseconds, TimeSpan.Zero);
     }
 
     private static void Append(StringBuilder builder, string? value)

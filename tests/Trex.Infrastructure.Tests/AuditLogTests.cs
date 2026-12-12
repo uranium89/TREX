@@ -60,6 +60,25 @@ public sealed class AuditLogTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task High_precision_timestamps_verify_after_database_round_trip()
+    {
+        var connectionString = await CreateMigratedDatabaseAsync();
+        await using (var context = PostgresFixture.CreateDbContext(connectionString))
+        {
+            var log = new EfAuditLog(context);
+            await log.AppendAsync(Draft("eng-1", "high precision") with
+            {
+                OccurredAtUtc = DateTimeOffset.UtcNow
+            });
+        }
+
+        await using var verifyContext = PostgresFixture.CreateDbContext(connectionString);
+        var verification = await new EfAuditLog(verifyContext).VerifyAsync("tenant-a");
+        Assert.True(verification.IsValid, verification.Reason);
+        Assert.Equal(1, verification.VerifiedCount);
+    }
+
+    [Fact]
     public async Task Read_can_filter_by_engagement()
     {
         var connectionString = await CreateMigratedDatabaseAsync();
