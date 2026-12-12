@@ -18,3 +18,5 @@ Related material:
 - [Safety invariants](../../.github/copilot-instructions.md)
 
 - [Compliance control mapping (draft)](../compliance/control-mapping.md) - SOC 2, ISO 27001, and OWASP ASVS evidence mapping for issue #48. Not a certification; human review required.
+
+- [Internal security assessment (December 2026)](internal-assessment-2026-12.md) - internal pre-assessment; not a substitute for the independent #47 assessment.
