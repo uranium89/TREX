@@ -1,4 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
+
 using Trex.Application.Agent;
+using Trex.Application.Archive;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Governance;
@@ -25,6 +28,18 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements", ListEngagementsAsync);
         group.MapGet("/engagements/{id:guid}", GetEngagementAsync);
         group.MapPost("/engagements", CreateEngagementAsync);
+        group.MapPost("/engagements/workspace", CreateWorkspaceEngagementAsync);
+        group.MapPut("/engagements/{id:guid}/metadata", UpdateEngagementMetadataAsync);
+        group.MapPost("/engagements/{id:guid}/star", ToggleStarAsync);
+        group.MapGet("/categories", ListCategoriesAsync);
+        group.MapPost("/categories", CreateCategoryAsync);
+        group.MapPut("/categories/{categoryId:guid}", UpdateCategoryAsync);
+        group.MapDelete("/categories/{categoryId:guid}", DeleteCategoryAsync);
+        group.MapGet("/settings/concurrency", GetConcurrencyAsync);
+        group.MapPut("/settings/concurrency", SetConcurrencyAsync);
+        group.MapGet("/archives", ListArchivesAsync);
+        group.MapPost("/engagements/{id:guid}/archive", ArchiveEngagementAsync);
+        group.MapPost("/archives/{archiveId:guid}/restore", RestoreArchiveAsync);
         group.MapGet("/search", SearchAsync);
         group.MapGet("/dashboard", GetDashboardAsync);
         group.MapGet("/approvals/pending-count", PendingApprovalCountAsync);
@@ -101,12 +116,237 @@ internal static class GovernanceEndpoints
     private static async Task<IResult> ListEngagementsAsync(
         HttpContext http,
         EngagementService engagements,
+        IEngagementWorkspaceService workspace,
+        string? q,
+        string? status,
+        Guid? categoryId,
+        int? page,
+        int? pageSize,
+        bool? archived,
         CancellationToken cancellationToken)
     {
         var caller = ApiCaller.From(http);
-        var items = await engagements.ListAsync(caller.TenantId, cancellationToken);
-        return Results.Ok(items.Select(GovernanceMapper.ToListItem).ToArray());
+        var hasWorkspaceQuery = q is not null
+            || status is not null
+            || categoryId is not null
+            || page is not null
+            || pageSize is not null
+            || archived is not null;
+        if (!hasWorkspaceQuery)
+        {
+            var items = await engagements.ListAsync(caller.TenantId, cancellationToken);
+            return Results.Ok(items.Select(GovernanceMapper.ToListItem).ToArray());
+        }
+
+        EngagementState? parsedStatus = null;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!Enum.TryParse<EngagementState>(status, true, out var value))
+            {
+                return Results.Problem(
+                    title: "Unknown engagement status.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            parsedStatus = value;
+        }
+
+        var result = await workspace.ListAsync(
+            caller.TenantId,
+            new EngagementListQuery(
+                archived ?? false,
+                q,
+                parsedStatus,
+                categoryId,
+                page ?? 1,
+                pageSize ?? 20),
+            cancellationToken);
+        return Results.Ok(result);
     }
+
+    private static async Task<IResult> CreateWorkspaceEngagementAsync(
+        CreateWorkspaceEngagementRequest request,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var row = await workspace.CreateAsync(
+            caller.TenantId,
+            caller.Actor.Id,
+            request,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken);
+        return Results.Created($"/api/governance/engagements/{row.Id}", row);
+    }
+
+    private static async Task<IResult> UpdateEngagementMetadataAsync(
+        Guid id,
+        UpdateEngagementMetadataRequest request,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var row = await workspace.UpdateMetadataAsync(
+            caller.TenantId, caller.Actor.Id, id, request, cancellationToken);
+        return row is null ? Results.NotFound() : Results.Ok(row);
+    }
+
+    private static async Task<IResult> ToggleStarAsync(
+        Guid id,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var row = await workspace.ToggleStarAsync(caller.TenantId, id, cancellationToken);
+        return row is null ? Results.NotFound() : Results.Ok(row);
+    }
+
+    private static async Task<IResult> ListCategoriesAsync(
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await workspace.ListCategoriesAsync(caller.TenantId, cancellationToken));
+    }
+
+    private static async Task<IResult> CreateCategoryAsync(
+        CreateCategoryRequest request,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var category = await workspace.CreateCategoryAsync(
+            caller.TenantId, request, cancellationToken);
+        return Results.Created($"/api/governance/categories/{category.Id}", category);
+    }
+
+    private static async Task<IResult> UpdateCategoryAsync(
+        Guid categoryId,
+        CreateCategoryRequest request,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var category = await workspace.UpdateCategoryAsync(
+            caller.TenantId, categoryId, request, cancellationToken);
+        return category is null ? Results.NotFound() : Results.Ok(category);
+    }
+
+    private static async Task<IResult> DeleteCategoryAsync(
+        Guid categoryId,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var deleted = await workspace.DeleteCategoryAsync(
+            caller.TenantId, categoryId, cancellationToken);
+        return deleted ? Results.NoContent() : Results.NotFound();
+    }
+
+    private static async Task<IResult> GetConcurrencyAsync(
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await workspace.GetConcurrencyAsync(caller.TenantId, cancellationToken));
+    }
+
+    private static async Task<IResult> SetConcurrencyAsync(
+        ConcurrencySettingsView request,
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await workspace.SetConcurrencyAsync(
+            caller.TenantId, request.MaxConcurrentWorkers, cancellationToken));
+    }
+
+    private static async Task<IResult> ListArchivesAsync(
+        HttpContext http,
+        IEngagementWorkspaceService workspace,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await workspace.ListArchivesAsync(caller.TenantId, cancellationToken));
+    }
+
+    private static async Task<IResult> ArchiveEngagementAsync(
+        Guid id,
+        HttpContext http,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        if (services.GetService<ArchiveService>() is not { } archive)
+        {
+            return ArchiveUnavailable();
+        }
+
+        var caller = ApiCaller.From(http);
+        var record = await archive.ArchiveAsync(
+            OperatorUser(caller),
+            caller.TenantId,
+            id,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken);
+        return Results.Ok(ToArchiveSummary(record));
+    }
+
+    private static async Task<IResult> RestoreArchiveAsync(
+        Guid archiveId,
+        HttpContext http,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        if (services.GetService<ArchiveService>() is not { } archive)
+        {
+            return ArchiveUnavailable();
+        }
+
+        var caller = ApiCaller.From(http);
+        var result = await archive.RestoreAsync(
+            OperatorUser(caller),
+            caller.TenantId,
+            archiveId,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken);
+        return Results.Ok(new
+        {
+            archiveId = result.ArchiveId,
+            engagementId = result.EngagementId,
+            alreadyRestored = result.AlreadyRestored
+        });
+    }
+
+    private static IResult ArchiveUnavailable() =>
+        Results.Problem(
+            title: "Archive services are not configured for this deployment.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private static Trex.Application.Identity.AuthenticatedUser OperatorUser(ApiCaller caller) =>
+        Trex.Application.Identity.AuthenticatedUser.Create(
+            caller.Actor.Id,
+            caller.TenantId,
+            [Trex.Application.Identity.TrexRole.EngagementLead]);
+
+    private static EngagementArchiveSummary ToArchiveSummary(
+        Trex.Application.Archive.EngagementArchive record) =>
+        new(
+            record.Id,
+            record.EngagementId,
+            record.Status.ToString(),
+            record.CreatedAtUtc,
+            record.RestoredAtUtc,
+            record.RestoredEngagementId,
+            record.FailureReason);
 
     private static readonly (string Title, string Group, string Route)[] NavigationTargets =
     [

@@ -65,6 +65,13 @@ services:
       Oidc__Issuer: ${OIDC_ISSUER:-}
       Oidc__RequireHttpsMetadata: ${OIDC_REQUIRE_HTTPS_METADATA:-true}
       Observability__OtlpEndpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # Optional archive/evidence encryption. Leave the keys empty to keep archive
+      # endpoints disabled (they fail closed with 503).
+      Security__WrappingKeyBase64: ${TREX_WRAPPING_KEY_BASE64:-}
+      Security__WrappingKeyId: ${TREX_WRAPPING_KEY_ID:-local-v1}
+      Evidence__EncryptionKeyBase64: ${TREX_EVIDENCE_KEY_BASE64:-}
+      Evidence__EncryptionKeyId: ${TREX_EVIDENCE_KEY_ID:-evidence-v1}
+      Archive__RootDirectory: /var/lib/trex/archives
     ports:
       - "127.0.0.1:${TREX_API_PORT:-8080}:8080"
     volumes:

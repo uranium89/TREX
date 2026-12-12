@@ -1,118 +1,447 @@
 @page "/engagements"
 @rendermode InteractiveServer
-@using Trex.Web.Governance
+@using Trex.Application.Governance.Contracts
+@using Trex.Domain.Engagements
 @inject Trex.Web.Governance.GovernanceApiClient Api
 @inject NavigationManager Navigation
-@using Trex.Application.Governance.Contracts
 
-<PageTitle>Engagements</PageTitle>
+<PageTitle>Tasks · TREX</PageTitle>
 
-<h1>Engagements</h1>
-<p class="lede">
-    Every engagement starts as a Draft. Work cannot start until a valid, approved Rules of
-    Engagement exists and policy and scope checks pass.
-</p>
-
-@if (loading)
-{
-    <p role="status" aria-live="polite">Loading engagements…</p>
-}
-else if (loadError is not null)
-{
-    <div class="alert error" role="alert">
-        <h2>Could not load engagements</h2>
-        <p>@loadError</p>
-        <button type="button" @onclick="LoadAsync">Retry</button>
+<div class="page-heading">
+    <div>
+        <h1>Tasks</h1>
+        <p class="lede">
+            Every engagement starts as a Draft. Work cannot start until an approved Rules of
+            Engagement exists and policy and scope checks pass.
+        </p>
     </div>
-}
-else if (engagements.Count == 0)
-{
-    <div class="alert info">
-        <p>No engagements yet. Create a draft below.</p>
+    <div class="actions">
+        <button type="button" class="secondary" @onclick="OpenConcurrencyAsync">Concurrency</button>
+        <button type="button" class="secondary" @onclick="OpenCategoriesAsync">Category management</button>
+        <button type="button" @onclick="OpenDrawer">+ New task</button>
     </div>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Task views">
+    <button type="button" role="tab" aria-selected="@(tab == "current")"
+            class="@(tab == "current" ? "tab active" : "tab")"
+            @onclick='() => SwitchTabAsync("current")'>
+        Current tasks
+        <span class="tab-count">@(tab == "current" ? total : currentTotal)</span>
+    </button>
+    <button type="button" role="tab" aria-selected="@(tab == "archived")"
+            class="@(tab == "archived" ? "tab active" : "tab")"
+            @onclick='() => SwitchTabAsync("archived")'>
+        Archived
+        <span class="tab-count">@(tab == "archived" ? total : archives.Count)</span>
+    </button>
+</div>
+
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (actionError is not null)
+{
+    <div class="alert error" role="alert">@actionError</div>
+}
+
+@if (tab == "current")
+{
+    <section class="panel" aria-label="Task filters">
+        <div class="toolbar-grid">
+            <div class="field">
+                <label for="task-search">Search</label>
+                <input id="task-search" type="search" placeholder="Name, goal, description, or ID"
+                       value="@searchText" @oninput="OnSearchInputAsync" />
+            </div>
+            <div class="field">
+                <label for="task-status">Status</label>
+                <select id="task-status" value="@statusFilter" @onchange="OnStatusChangedAsync">
+                    <option value="">All statuses</option>
+                    @foreach (var status in Enum.GetValues<EngagementState>())
+                    {
+                        <option value="@status">@status</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="task-category">Category</label>
+                <select id="task-category" value="@categoryFilter" @onchange="OnCategoryChangedAsync">
+                    <option value="">All categories</option>
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category.Id">@category.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label>Match</label>
+                <p class="toolbar-count">@total matching tasks</p>
+            </div>
+        </div>
+    </section>
+
+    @if (loading)
+    {
+        <p role="status" aria-live="polite">Loading tasks…</p>
+    }
+    else if (loadError is not null)
+    {
+        <div class="alert error" role="alert">
+            <h2>Could not load tasks</h2>
+            <p>@loadError</p>
+            <button type="button" @onclick="LoadCurrentAsync">Retry</button>
+        </div>
+    }
+    else if (rows.Count == 0)
+    {
+        <div class="alert info">
+            <p>No tasks match these filters. <button type="button" class="ghost" @onclick="OpenDrawer">Create a task</button></p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap panel">
+            <table>
+                <caption>Tenant @Api.TenantId tasks</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><span class="sr-only">Select</span></th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Goal</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Goal progress</th>
+                        <th scope="col">Findings C/H/M/L</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr @key="row.Id">
+                            <td><input type="checkbox" aria-label="@($"Select {row.Name}")" /></td>
+                            <td><span class="id-chip">@ShortId(row.Id)</span></td>
+                            <td>
+                                <button type="button" class="star-button"
+                                        aria-label="@(row.IsStarred ? "Unstar" : "Star") @row.Name"
+                                        @onclick="() => ToggleStarAsync(row)">
+                                    @(row.IsStarred ? "★" : "☆")
+                                </button>
+                                <a href="@($"/engagements/{row.Id}")">@row.Name</a>
+                                @if (row.CategoryName is not null)
+                                {
+                                    <span class="category-chip" style="@($"--chip:{row.CategoryColorHex}")">
+                                        @row.CategoryName
+                                    </span>
+                                }
+                            </td>
+                            <td>@(row.Description ?? "—")</td>
+                            <td>@(row.Goal ?? "—")</td>
+                            <td><span class="@StateClass(row.State)">@row.State</span></td>
+                            <td>@row.CompletedGoals / @row.TotalGoals</td>
+                            <td class="finding-counts">
+                                <span class="severity severity-critical">@row.CriticalCount</span>
+                                <span class="severity severity-high">@row.HighCount</span>
+                                <span class="severity severity-medium">@row.MediumCount</span>
+                                <span class="severity severity-low">@row.LowCount</span>
+                            </td>
+                            <td>
+                                <div class="row-actions">
+                                    <a class="button-link small" href="@($"/engagements/{row.Id}")">View</a>
+                                    @if (row.State == EngagementState.Running)
+                                    {
+                                        <button type="button" class="secondary small" disabled="@busy"
+                                                @onclick='() => RequestTransitionAsync(row, "pause")'>
+                                            @(Confirming(row.Id, "pause") ? "Confirm" : "Pause")
+                                        </button>
+                                    }
+                                    else if (row.State == EngagementState.Paused)
+                                    {
+                                        <button type="button" class="secondary small" disabled="@busy"
+                                                @onclick='() => RequestTransitionAsync(row, "resume")'>
+                                            @(Confirming(row.Id, "resume") ? "Confirm" : "Resume")
+                                        </button>
+                                    }
+                                    @if (row.State is EngagementState.Completed or EngagementState.Aborted)
+                                    {
+                                        <button type="button" class="secondary small" disabled="@busy"
+                                                @onclick="() => ArchiveAsync(row)">
+                                            @(Confirming(row.Id, "archive") ? "Confirm" : "Archive")
+                                        </button>
+                                    }
+                                    @if (row.State is not (EngagementState.Completed or EngagementState.Aborted))
+                                    {
+                                        <button type="button" class="danger small" disabled="@busy"
+                                                @onclick='() => RequestTransitionAsync(row, "abort")'>
+                                            @(Confirming(row.Id, "abort") ? "Confirm" : "Abort")
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="pagination">
+                <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
+                <div class="actions">
+                    <button type="button" class="secondary small" disabled="@(page <= 1 || loading)"
+                            @onclick="PreviousPageAsync">Previous</button>
+                    <button type="button" class="secondary small"
+                            disabled="@(page * pageSize >= total || loading)"
+                            @onclick="NextPageAsync">Next</button>
+                    <select aria-label="Page size" value="@pageSize" @onchange="OnPageSizeChangedAsync">
+                        <option value="20">20 per page</option>
+                        <option value="50">50 per page</option>
+                        <option value="100">100 per page</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    }
 }
 else
 {
-    <div class="table-wrap">
-        <table>
-            <caption>Engagements in tenant @Api.TenantId</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">State</th>
-                    <th scope="col">Updated (UTC)</th>
-                    <th scope="col">Template</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var engagement in engagements)
-                {
-                    <tr @key="engagement.Id">
-                        <td><a href="@($"/engagements/{engagement.Id}")">@engagement.Name</a></td>
-                        <td><span class="@StateClass(engagement.State)">@engagement.State</span></td>
-                        <td>@engagement.UpdatedAtUtc.ToString("u")</td>
-                        <td>
-                            @if (engagement.TemplateId is null)
-                            {
-                                <span class="muted">None</span>
-                            }
-                            else
-                            {
-                                <span>v@engagement.TemplateVersion</span>
-                            }
-                        </td>
+    @if (loading)
+    {
+        <p role="status" aria-live="polite">Loading archives…</p>
+    }
+    else if (archives.Count == 0)
+    {
+        <div class="alert info">No archived engagements yet.</div>
+    }
+    else
+    {
+        <div class="table-wrap panel">
+            <table>
+                <caption>Encrypted engagement archives</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Archive</th>
+                        <th scope="col">Engagement</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Created (UTC)</th>
+                        <th scope="col">Restored</th>
+                        <th scope="col">Action</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var archive in archives)
+                    {
+                        <tr @key="archive.Id">
+                            <td><span class="id-chip">@ShortId(archive.Id)</span></td>
+                            <td><a href="@($"/engagements/{archive.EngagementId}")">@ShortId(archive.EngagementId)</a></td>
+                            <td><span class="badge">@archive.Status</span></td>
+                            <td>@archive.CreatedAtUtc.ToString("u")</td>
+                            <td>@(archive.RestoredEngagementId is null ? "—" : ShortId(archive.RestoredEngagementId.Value))</td>
+                            <td>
+                                @if (archive.Status == "Verified" && archive.RestoredEngagementId is null)
+                                {
+                                    <button type="button" class="secondary small" disabled="@busy"
+                                            @onclick="() => RestoreAsync(archive)">
+                                        @(Confirming(archive.Id, "restore") ? "Confirm restore" : "Restore as Draft")
+                                    </button>
+                                }
+                                else if (archive.FailureReason is not null)
+                                {
+                                    <span class="muted">@archive.FailureReason</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">Restored</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@if (drawerOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseDrawer">
+        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-heading"
+               @onclick:stopPropagation="true">
+            <div class="detail-header">
+                <h2 id="drawer-heading">New task</h2>
+                <button type="button" class="ghost" @onclick="CloseDrawer">Close</button>
+            </div>
+            <p class="lede">The task is always created as a Draft. No work starts automatically.</p>
+            <div class="field">
+                <label for="drawer-name">Name</label>
+                <input id="drawer-name" @bind="newName" maxlength="200" autocomplete="off" />
+            </div>
+            <div class="field">
+                <label for="drawer-description">Description (optional)</label>
+                <textarea id="drawer-description" @bind="newDescription" maxlength="500"></textarea>
+            </div>
+            <div class="field">
+                <label for="drawer-goal">Goal (optional)</label>
+                <textarea id="drawer-goal" @bind="newGoal" maxlength="1000"></textarea>
+            </div>
+            <div class="field">
+                <label for="drawer-category">Category (optional)</label>
+                <select id="drawer-category" @bind="newCategoryId">
+                    <option value="">No category</option>
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category.Id">@category.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="drawer-template">Template (optional)</label>
+                <select id="drawer-template" @bind="newTemplateId">
+                    <option value="">No template</option>
+                    @foreach (var template in templates)
+                    {
+                        <option value="@template.Id">@template.Name (v@template.Version)</option>
+                    }
+                </select>
+                <span class="help">Templates never copy authorization, approvals, or credentials.</span>
+            </div>
+            @if (createError is not null)
+            {
+                <div class="alert error" role="alert">@createError</div>
+            }
+            <div class="actions">
+                <button type="button" @onclick="CreateAsync" disabled="@creating">
+                    @(creating ? "Creating…" : "Create draft")
+                </button>
+            </div>
+        </aside>
     </div>
 }
 
-<section class="panel" aria-labelledby="create-engagement-heading">
-    <h2 id="create-engagement-heading">Create a draft engagement</h2>
-    <div class="form-grid">
-        <div class="field">
-            <label for="engagement-name">Engagement name</label>
-            <input id="engagement-name" @bind="newName" maxlength="200" autocomplete="off" />
-        </div>
-        <div class="field">
-            <label for="engagement-template">Start from template (optional)</label>
-            <select id="engagement-template" @bind="selectedTemplateId">
-                <option value="">No template</option>
-                @foreach (var template in templates)
-                {
-                    <option value="@template.Id">@template.Name (v@template.Version)</option>
-                }
-            </select>
-            <span class="help">Templates never copy authorization, approvals, or credentials.</span>
+@if (concurrencyOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseConcurrency">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="concurrency-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="concurrency-heading">Concurrent workers</h2>
+            <p class="lede">Tenant-wide cap for concurrently running workers. Between 1 and 100.</p>
+            <div class="field">
+                <label for="concurrency-value">Maximum concurrent workers</label>
+                <input id="concurrency-value" type="number" min="1" max="100" @bind="maxWorkers" />
+            </div>
+            @if (modalError is not null)
+            {
+                <div class="alert error" role="alert">@modalError</div>
+            }
+            <div class="actions">
+                <button type="button" @onclick="SaveConcurrencyAsync" disabled="@busy">Save</button>
+                <button type="button" class="ghost" @onclick="CloseConcurrency">Cancel</button>
+            </div>
         </div>
     </div>
-    <div class="actions">
-        <button type="button" @onclick="CreateAsync" disabled="@creating">
-            @(creating ? "Creating…" : "Create draft")
-        </button>
+}
+
+@if (categoriesOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseCategories">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="categories-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="categories-heading">Category management</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="category-name">Name</label>
+                    <input id="category-name" @bind="categoryName" maxlength="80" />
+                </div>
+                <div class="field">
+                    <label for="category-color">Color</label>
+                    <input id="category-color" type="color" @bind="categoryColor" />
+                </div>
+            </div>
+            @if (modalError is not null)
+            {
+                <div class="alert error" role="alert">@modalError</div>
+            }
+            <div class="actions">
+                <button type="button" @onclick="CreateCategoryAsync" disabled="@busy">Add category</button>
+            </div>
+            <table>
+                <caption>Categories</caption>
+                <thead>
+                    <tr><th scope="col">Name</th><th scope="col">Color</th><th scope="col">Action</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var category in categories)
+                    {
+                        <tr @key="category.Id">
+                            <td>@category.Name</td>
+                            <td><span class="color-dot" style="@($"--dot:{category.ColorHex}")"></span> @category.ColorHex</td>
+                            <td>
+                                <button type="button" class="danger small" disabled="@busy"
+                                        @onclick="() => DeleteCategoryAsync(category)">
+                                    @(Confirming(category.Id, "delete-category") ? "Confirm delete" : "Delete")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="actions">
+                <button type="button" class="ghost" @onclick="CloseCategories">Done</button>
+            </div>
+        </div>
     </div>
-    @if (createError is not null)
-    {
-        <div class="alert error" role="alert">@createError</div>
-    }
-    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
-</section>
+}
 
 @code {
-    private IReadOnlyList<EngagementListItem> engagements = [];
+    private IReadOnlyList<EngagementWorkspaceRow> rows = [];
+    private IReadOnlyList<EngagementCategoryView> categories = [];
+    private IReadOnlyList<EngagementArchiveSummary> archives = [];
     private IReadOnlyList<TemplateListItem> templates = [];
+    private string tab = "current";
+    private string searchText = string.Empty;
+    private string statusFilter = string.Empty;
+    private string categoryFilter = string.Empty;
+    private int page = 1;
+    private int pageSize = 20;
+    private int total;
+    private int currentTotal;
     private bool loading = true;
+    private bool busy;
     private bool creating;
+    private bool drawerOpen;
+    private bool concurrencyOpen;
+    private bool categoriesOpen;
     private string? loadError;
+    private string? actionError;
     private string? createError;
+    private string? modalError;
     private string? statusMessage;
+    private string? confirmingAction;
     private string newName = string.Empty;
-    private string selectedTemplateId = string.Empty;
+    private string newDescription = string.Empty;
+    private string newGoal = string.Empty;
+    private string newCategoryId = string.Empty;
+    private string newTemplateId = string.Empty;
+    private int maxWorkers = 4;
+    private string categoryName = string.Empty;
+    private string categoryColor = "#5B6573";
+    private CancellationTokenSource? searchCancellation;
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadReferenceDataAsync();
         await LoadAsync();
+    }
+
+    private async Task LoadReferenceDataAsync()
+    {
+        try
+        {
+            categories = await Api.ListCategoriesAsync();
+            templates = await Api.ListTemplatesAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            loadError = exception.Message;
+        }
     }
 
     private async Task LoadAsync()
@@ -121,10 +450,33 @@ else
         loadError = null;
         try
         {
-            engagements = await Api.ListEngagementsAsync();
-            templates = await Api.ListTemplatesAsync();
+            if (tab == "archived")
+            {
+                archives = await Api.ListArchivesAsync();
+                total = archives.Count;
+            }
+            else
+            {
+                EngagementState? status = Enum.TryParse<EngagementState>(statusFilter, out var parsed)
+                    ? parsed
+                    : null;
+                Guid? categoryId = Guid.TryParse(categoryFilter, out var parsedCategory)
+                    ? parsedCategory
+                    : null;
+                var result = await Api.ListEngagementWorkspaceAsync(new EngagementListQuery(
+                    Archived: false,
+                    Q: searchText,
+                    Status: status,
+                    CategoryId: categoryId,
+                    Page: page,
+                    PageSize: pageSize));
+                rows = result.Items;
+                total = result.Total;
+                currentTotal = result.Total;
+            }
         }
-        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
         {
             loadError = exception.Message;
         }
@@ -134,37 +486,118 @@ else
         }
     }
 
+    private async Task LoadCurrentAsync() => await LoadAsync();
+
+    private async Task OnSearchInputAsync(ChangeEventArgs args)
+    {
+        searchText = args.Value?.ToString() ?? string.Empty;
+        searchCancellation?.Cancel();
+        searchCancellation?.Dispose();
+        searchCancellation = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(250, searchCancellation.Token);
+            page = 1;
+            await LoadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer keystroke replaced this search.
+        }
+    }
+
+    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    {
+        statusFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnCategoryChangedAsync(ChangeEventArgs args)
+    {
+        categoryFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnPageSizeChangedAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var size) && size is 20 or 50 or 100)
+        {
+            pageSize = size;
+            page = 1;
+            await LoadAsync();
+        }
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (page > 1)
+        {
+            page--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (page * pageSize < total)
+        {
+            page++;
+            await LoadAsync();
+        }
+    }
+
+    private async Task SwitchTabAsync(string value)
+    {
+        tab = value;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private void OpenDrawer()
+    {
+        drawerOpen = true;
+        createError = null;
+    }
+
+    private void CloseDrawer() => drawerOpen = false;
+
     private async Task CreateAsync()
     {
         createError = null;
-        statusMessage = null;
-
         if (string.IsNullOrWhiteSpace(newName))
         {
-            createError = "Enter an engagement name.";
+            createError = "Enter a task name.";
             return;
-        }
-
-        Guid? templateId = null;
-        if (!string.IsNullOrWhiteSpace(selectedTemplateId))
-        {
-            if (!Guid.TryParse(selectedTemplateId, out var parsed))
-            {
-                createError = "Select a valid template.";
-                return;
-            }
-
-            templateId = parsed;
         }
 
         creating = true;
         try
         {
-            var created = await Api.CreateEngagementAsync(new CreateEngagementRequest(newName, templateId));
+            Guid? categoryId = Guid.TryParse(newCategoryId, out var parsedCategory)
+                ? parsedCategory
+                : null;
+            Guid? templateId = Guid.TryParse(newTemplateId, out var parsedTemplate)
+                ? parsedTemplate
+                : null;
+            var created = await Api.CreateWorkspaceEngagementAsync(new CreateWorkspaceEngagementRequest(
+                newName.Trim(),
+                string.IsNullOrWhiteSpace(newDescription) ? null : newDescription.Trim(),
+                string.IsNullOrWhiteSpace(newGoal) ? null : newGoal.Trim(),
+                categoryId,
+                templateId));
+            drawerOpen = false;
             statusMessage = $"Draft '{created.Name}' created.";
+            newName = string.Empty;
+            newDescription = string.Empty;
+            newGoal = string.Empty;
+            newCategoryId = string.Empty;
+            newTemplateId = string.Empty;
             Navigation.NavigateTo($"/engagements/{created.Id}");
         }
-        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
         {
             createError = exception.Message;
         }
@@ -174,11 +607,223 @@ else
         }
     }
 
-    private static string StateClass(Trex.Domain.Engagements.EngagementState state) => state switch
+    private async Task OpenConcurrencyAsync()
     {
-        Trex.Domain.Engagements.EngagementState.Running => "badge ok",
-        Trex.Domain.Engagements.EngagementState.Paused => "badge warn",
-        Trex.Domain.Engagements.EngagementState.Aborted => "badge danger",
-        _ => "badge"
+        modalError = null;
+        concurrencyOpen = true;
+        try
+        {
+            maxWorkers = (await Api.GetConcurrencyAsync()).MaxConcurrentWorkers;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+    }
+
+    private void CloseConcurrency() => concurrencyOpen = false;
+
+    private async Task SaveConcurrencyAsync()
+    {
+        modalError = null;
+        busy = true;
+        try
+        {
+            var settings = await Api.SetConcurrencyAsync(maxWorkers);
+            maxWorkers = settings.MaxConcurrentWorkers;
+            concurrencyOpen = false;
+            statusMessage = $"Concurrency set to {maxWorkers}.";
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenCategoriesAsync()
+    {
+        modalError = null;
+        categoriesOpen = true;
+        await LoadReferenceDataAsync();
+    }
+
+    private void CloseCategories() => categoriesOpen = false;
+
+    private async Task CreateCategoryAsync()
+    {
+        modalError = null;
+        busy = true;
+        try
+        {
+            await Api.CreateCategoryAsync(new CreateCategoryRequest(categoryName, categoryColor));
+            categories = await Api.ListCategoriesAsync();
+            categoryName = string.Empty;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteCategoryAsync(EngagementCategoryView category)
+    {
+        if (!Confirming(category.Id, "delete-category"))
+        {
+            Confirm(category.Id, "delete-category");
+            return;
+        }
+
+        confirmingAction = null;
+        busy = true;
+        try
+        {
+            await Api.DeleteCategoryAsync(category.Id);
+            categories = await Api.ListCategoriesAsync();
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private bool Confirming(Guid id, string action) => confirmingAction == $"{id:D}:{action}";
+
+    private void Confirm(Guid id, string action)
+    {
+        confirmingAction = $"{id:D}:{action}";
+        statusMessage = "Press the confirm button to continue.";
+    }
+
+    private async Task RequestTransitionAsync(EngagementWorkspaceRow row, string action)
+    {
+        if (!Confirming(row.Id, action))
+        {
+            Confirm(row.Id, action);
+            return;
+        }
+
+        confirmingAction = null;
+        busy = true;
+        actionError = null;
+        try
+        {
+            await Api.TransitionAsync(row.Id, action, new TransitionRequest());
+            statusMessage = $"Task {action} accepted.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ToggleStarAsync(EngagementWorkspaceRow row)
+    {
+        busy = true;
+        actionError = null;
+        try
+        {
+            await Api.ToggleStarAsync(row.Id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ArchiveAsync(EngagementWorkspaceRow row)
+    {
+        if (!Confirming(row.Id, "archive"))
+        {
+            Confirm(row.Id, "archive");
+            return;
+        }
+
+        confirmingAction = null;
+        busy = true;
+        actionError = null;
+        try
+        {
+            await Api.ArchiveEngagementAsync(row.Id);
+            statusMessage = $"Task '{row.Name}' archived.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task RestoreAsync(EngagementArchiveSummary archive)
+    {
+        if (!Confirming(archive.Id, "restore"))
+        {
+            Confirm(archive.Id, "restore");
+            return;
+        }
+
+        confirmingAction = null;
+        busy = true;
+        actionError = null;
+        try
+        {
+            var restored = await Api.RestoreArchiveAsync(archive.Id);
+            statusMessage = $"Archive restored as draft {ShortId(restored.EngagementId)}.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string ShortId(Guid id) => id.ToString("D")[..8];
+
+    private static string StateClass(EngagementState state) => state switch
+    {
+        EngagementState.Running => "status-pill status-running",
+        EngagementState.Paused => "status-pill status-paused",
+        EngagementState.PendingApproval => "status-pill status-pendingapproval",
+        EngagementState.Aborted => "status-pill status-aborted",
+        EngagementState.Completed => "status-pill status-completed",
+        _ => "status-pill status-draft"
     };
 }

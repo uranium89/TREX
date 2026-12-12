@@ -61,6 +61,117 @@ public sealed class GovernanceApiClient
         CancellationToken cancellationToken = default) =>
         GetAsync<DashboardSummaryView>("/api/governance/dashboard", cancellationToken);
 
+    public async Task<EngagementWorkspacePage> ListEngagementWorkspaceAsync(
+        EngagementListQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var path = $"/api/governance/engagements?archived={(query.Archived ? "true" : "false")}"
+            + $"&page={query.Page}&pageSize={query.PageSize}";
+        if (!string.IsNullOrWhiteSpace(query.Q))
+        {
+            path += $"&q={Uri.EscapeDataString(query.Q)}";
+        }
+
+        if (query.Status is { } status)
+        {
+            path += $"&status={status}";
+        }
+
+        if (query.CategoryId is { } categoryId)
+        {
+            path += $"&categoryId={categoryId:D}";
+        }
+
+        return await GetAsync<EngagementWorkspacePage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<EngagementWorkspaceRow> CreateWorkspaceEngagementAsync(
+        CreateWorkspaceEngagementRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementWorkspaceRow>(
+            HttpMethod.Post, "/api/governance/engagements/workspace", request, cancellationToken);
+
+    public Task<EngagementWorkspaceRow> ToggleStarAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementWorkspaceRow>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{id}/star",
+            new { },
+            cancellationToken);
+
+    public async Task<IReadOnlyList<EngagementCategoryView>> ListCategoriesAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<EngagementCategoryView>>(
+            "/api/governance/categories", cancellationToken).ConfigureAwait(false);
+
+    public Task<EngagementCategoryView> CreateCategoryAsync(
+        CreateCategoryRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementCategoryView>(
+            HttpMethod.Post, "/api/governance/categories", request, cancellationToken);
+
+    public Task<EngagementCategoryView> UpdateCategoryAsync(
+        Guid categoryId,
+        CreateCategoryRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementCategoryView>(
+            HttpMethod.Put,
+            $"/api/governance/categories/{categoryId}",
+            request,
+            cancellationToken);
+
+    public async Task DeleteCategoryAsync(
+        Guid categoryId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/governance/categories/{categoryId}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(
+                response.StatusCode, "The category could not be deleted.");
+        }
+    }
+
+    public Task<ConcurrencySettingsView> GetConcurrencyAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<ConcurrencySettingsView>(
+            "/api/governance/settings/concurrency", cancellationToken);
+
+    public Task<ConcurrencySettingsView> SetConcurrencyAsync(
+        int maxConcurrentWorkers,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ConcurrencySettingsView>(
+            HttpMethod.Put,
+            "/api/governance/settings/concurrency",
+            new ConcurrencySettingsView(maxConcurrentWorkers),
+            cancellationToken);
+
+    public async Task<IReadOnlyList<EngagementArchiveSummary>> ListArchivesAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<EngagementArchiveSummary>>(
+            "/api/governance/archives", cancellationToken).ConfigureAwait(false);
+
+    public Task<EngagementArchiveSummary> ArchiveEngagementAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<EngagementArchiveSummary>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{id}/archive",
+            new { },
+            cancellationToken);
+
+    public Task<ArchiveRestoreResponse> RestoreArchiveAsync(
+        Guid archiveId,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ArchiveRestoreResponse>(
+            HttpMethod.Post,
+            $"/api/governance/archives/{archiveId}/restore",
+            new { },
+            cancellationToken);
+
     public Task<EngagementDetailView?> GetEngagementAsync(
         Guid id,
         CancellationToken cancellationToken = default) =>

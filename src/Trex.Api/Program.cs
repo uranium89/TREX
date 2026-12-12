@@ -3,9 +3,12 @@ using System.Text.Json.Serialization;
 using Trex.Api.Export;
 using Trex.Api.Governance;
 using Trex.Api.Identity;
+using Trex.Application.Security;
 using Trex.Infrastructure.Agent;
+using Trex.Infrastructure.Archive;
 using Trex.Infrastructure.Audit;
 using Trex.Infrastructure.Engagements;
+using Trex.Infrastructure.Evidence;
 using Trex.Infrastructure.Findings;
 using Trex.Infrastructure.Governance;
 using Trex.Infrastructure.Graph;
@@ -13,7 +16,9 @@ using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Observability;
 using Trex.Infrastructure.Persistence;
+using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Scope;
+using Trex.Infrastructure.Security;
 using Trex.Infrastructure.Tools;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,6 +37,30 @@ builder.Services.AddScoped<Trex.Application.Findings.IFindingRepository,
     Trex.Infrastructure.Findings.EfFindingRepository>();
 builder.Services.AddScoped<Trex.Application.Export.FindingExportService>();
 builder.Services.AddTrexIdentity();
+
+var wrappingKey = builder.Configuration["Security:WrappingKeyBase64"];
+var wrappingKeyId = builder.Configuration["Security:WrappingKeyId"] ?? "local-v1";
+var evidenceKey = builder.Configuration["Evidence:EncryptionKeyBase64"];
+var evidenceKeyId = builder.Configuration["Evidence:EncryptionKeyId"] ?? "evidence-v1";
+var archiveRoot = builder.Configuration["Archive:RootDirectory"];
+if (!string.IsNullOrWhiteSpace(wrappingKey)
+    && !string.IsNullOrWhiteSpace(evidenceKey)
+    && !string.IsNullOrWhiteSpace(archiveRoot))
+{
+    builder.Services.AddTrexSecrets(
+        new AesKekWrappingKeyProvider(
+            new Dictionary<string, string> { [wrappingKeyId] = wrappingKey }, wrappingKeyId));
+    builder.Services.AddTrexEvidence(new EvidenceServiceOptions
+    {
+        Encryption = new EvidenceEncryptionOptions
+        {
+            KeyId = evidenceKeyId,
+            Base64Key = evidenceKey
+        }
+    });
+    builder.Services.AddTrexArchives(new LocalArchiveOptions { RootDirectory = archiveRoot });
+    builder.Services.AddTrexRetention();
+}
 var oidcAuthority = builder.Configuration["Oidc:Authority"];
 if (string.IsNullOrWhiteSpace(oidcAuthority))
 {

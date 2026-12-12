@@ -33,4 +33,11 @@ public sealed class SystemSetting
     public string Value { get; private set; } = string.Empty;
 
     public DateTimeOffset UpdatedAtUtc { get; private set; }
+
+    public void Update(string value, DateTimeOffset updatedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Value = value;
+        UpdatedAtUtc = updatedAtUtc;
+    }
 }
