@@ -24,8 +24,25 @@ namespace Trex.Infrastructure.Persistence;
 /// Baseline persistence context. Product aggregates and tenant query filters are added in
 /// later milestones; see docs/adr/0002-persistence-baseline.md.
 /// </summary>
-public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbContext(options)
+public sealed class TrexDbContext : DbContext
 {
+    private readonly ITenantContext? _tenantContext;
+
+    public TrexDbContext(
+        DbContextOptions<TrexDbContext> options,
+        ITenantContext? tenantContext = null)
+        : base(options)
+    {
+        _tenantContext = tenantContext;
+    }
+
+    /// <summary>
+    /// Live tenant for query filters. The property is read on every query rather than
+    /// captured once, because the EF model (and therefore the filter expression) is cached
+    /// process-wide while the ambient tenant changes per request.
+    /// </summary>
+    public string? CurrentTenantId => _tenantContext?.TenantId ?? TenantFilterState.TenantId;
+
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     public DbSet<AuditEntryRecord> AuditEntries => Set<AuditEntryRecord>();
@@ -912,7 +929,7 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
             .HasDatabaseName("ix_auth_sessions_tenant_expiry");
     }
 
-    private static void ApplyTenantFilters(ModelBuilder modelBuilder)
+    private void ApplyTenantFilters(ModelBuilder modelBuilder)
     {
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
@@ -930,9 +947,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
                 parameter,
                 System.Linq.Expressions.Expression.Constant("TenantId"));
             var current = System.Linq.Expressions.Expression.Property(
-                null,
-                typeof(TenantFilterState),
-                nameof(TenantFilterState.TenantId));
+                System.Linq.Expressions.Expression.Constant(this),
+                nameof(CurrentTenantId));
             var unset = System.Linq.Expressions.Expression.Equal(
                 current,
                 System.Linq.Expressions.Expression.Constant(null, typeof(string)));
@@ -944,8 +960,8 @@ public sealed class TrexDbContext(DbContextOptions<TrexDbContext> options) : DbC
 
         // Global kill-switch state is intentionally visible to every tenant.
         modelBuilder.Entity<StopStateRecord>().HasQueryFilter(
-            state => TenantFilterState.TenantId == null
-                || state.TenantId == TenantFilterState.TenantId
+            state => CurrentTenantId == null
+                || state.TenantId == CurrentTenantId
                 || state.TenantId == Trex.Domain.Governance.StopState.GlobalTenantId);
     }
 
