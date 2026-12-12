@@ -1,0 +1,181 @@
+# Docker Compose deployment
+
+This is the first-class single-host Docker Compose deployment for TREX. Docker is packaging
+and orchestration, **not** authorization and not sufficient isolation by itself. Every
+engagement still requires an approved Rules of Engagement, and no public or third-party target
+may be tested without written authorization.
+
+## What this stack runs
+
+| Service | Default | Purpose |
+| --- | --- | --- |
+| `db` | always | PostgreSQL 17, internal only, persistent named volume |
+| `api` | always | TREX governance API, bound to `127.0.0.1` |
+| `web` | optional `ui` profile | Blazor governance workspace, bound to `127.0.0.1` |
+
+The current architecture has **no independently deployable worker or egress-proxy host**, so
+this Compose stack deliberately does not start assessment workers or the Docker socket. There
+is no route around the sandbox/egress controls because assessment execution is not exposed:
+the deployment fails closed for assessment traffic. Do not add a Docker socket mount or a
+worker container as a workaround.
+
+## Prerequisites
+
+- Docker Engine with Compose v2 (for example Docker 29).
+- 2 vCPU / 4 GiB RAM minimum for the default stack; production sizing depends on engagements.
+- An OIDC provider for multi-user production use, or an explicitly enabled local header
+  fallback for a single-user evaluation on localhost.
+- A signed TREX image digest from the release process, or a local build.
+
+## First run
+
+```sh
+cp .env.example .env
+# Edit .env: set TREX_DB_PASSWORD and OIDC settings. Never commit .env.
+docker compose --profile ui up -d --build
+docker compose ps
+curl --fail http://127.0.0.1:8080/health
+curl --fail http://127.0.0.1:8081/health
+```
+
+Without `--profile ui`, only PostgreSQL and the API start:
+
+```sh
+docker compose up -d --build
+```
+
+The API is the primary interface. The web UI requires either OIDC or the local fallback:
+
+- **Production:** configure `OIDC_AUTHORITY`, `OIDC_AUDIENCE`, and `OIDC_ISSUER`. Leave
+  `TREX_ALLOW_HEADER_FALLBACK=false`.
+- **Local single-user evaluation only:** set `TREX_ALLOW_HEADER_FALLBACK=true` and keep both
+  ports bound to `127.0.0.1`. This trusts `X-Actor-Id` / `X-Tenant-Id`; never expose it to an
+  untrusted network.
+
+## Configuration and secrets
+
+Compose reads `.env` from the repository root. `.env` is git-ignored; `.env.example` contains
+placeholders only. For production, inject `TREX_DB_PASSWORD` and OIDC/client secrets from a
+secret manager or protected environment; do not bake them into images or commit them.
+
+| Variable | Purpose |
+| --- | --- |
+| `TREX_DB_PASSWORD` | Required PostgreSQL password. Avoid characters that break the connection string, or override `ConnectionStrings__Trex` through your secret manager. |
+| `TREX_API_PORT` / `TREX_WEB_PORT` | Localhost-published ports (`8080` / `8081`). |
+| `OIDC_AUTHORITY` / `OIDC_AUDIENCE` / `OIDC_ISSUER` | OIDC validation settings. |
+| `OIDC_REQUIRE_HTTPS_METADATA` | Keep `true` outside local testing. |
+| `TREX_ALLOW_HEADER_FALLBACK` | Defaults to `false`; local single-user opt-in only. |
+| `TREX_API_IMAGE` / `TREX_WEB_IMAGE` | Pin a signed release digest instead of a local build. |
+| `TREX_*_MEM_LIMIT` / `TREX_*_CPUS` | Resource bounds for the single-host stack. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional operator-controlled collector. |
+
+## Network exposure
+
+- PostgreSQL has no host port mapping.
+- The API and web UI bind to `127.0.0.1` by default.
+- Do not publish the database or internal worker/proxy ports.
+- Remote exposure is an explicit opt-in: put a TLS-terminating reverse proxy in front of the
+  localhost ports, keep OIDC enabled, and review the firewall/network policy. The Compose
+  bridge network is not a security boundary.
+
+## Persistence
+
+Named volumes:
+
+- `trex-db-data` — PostgreSQL data. All current application state (engagements, audit,
+  evidence blobs, findings, sessions, budgets) persists here.
+- `trex-app-data` — reserved for file-backed application data/keys for future single-node
+  features. It is mounted at `/var/lib/trex`.
+
+`docker compose down` preserves volumes. `docker compose down -v` deletes them; use it only
+for a deliberate clean reset.
+
+## Health, logs, and troubleshooting
+
+```sh
+docker compose ps
+docker compose logs -f api
+docker compose logs -f web
+docker compose logs -f db
+```
+
+| Symptom | Check |
+| --- | --- |
+| API 401/403 | OIDC settings are correct, or the local fallback is explicitly enabled and the client sends the expected identity headers. |
+| API unhealthy | `docker compose logs api`; confirm `TREX_DB_PASSWORD` matches and the database is healthy. |
+| Web 401 from API | The UI uses header identity; configure OIDC or enable the localhost-only fallback. |
+| Port already in use | Change `TREX_API_PORT` / `TREX_WEB_PORT` in `.env`. |
+| Migration failure | Back up first, inspect logs, and see the upgrade/rollback section. Never run concurrent migrations. |
+| Permission error on `/var/lib/trex` | Recreate the named volume and confirm the image user is `65534:65534`. |
+
+## Upgrade
+
+1. Back up the database (below) and the encrypted evidence/archive data.
+2. Pin the new signed image digest in `.env` or pull the release image.
+3. Apply the new stack:
+
+```sh
+docker compose pull
+docker compose --profile ui up -d --no-build
+docker compose ps
+curl --fail http://127.0.0.1:8080/health
+```
+
+4. Review the release notes for migration warnings. Startup runs the advisory-locked
+   migration path.
+
+## Rollback
+
+- If the schema is backward compatible, set the previous image digest/tag and recreate:
+
+```sh
+docker compose --profile ui up -d --no-build
+```
+
+- If the migration is not backward compatible, stop the API/web, restore the database backup
+  from before the upgrade, then start the previous image.
+- Never run two migrators concurrently.
+
+## Backup and restore
+
+```sh
+# Backup
+docker compose exec -T db pg_dump -U trex -d trex -Fc > "trex-$(date -u +%Y%m%dT%H%M%SZ).dump"
+
+# Restore into a stopped application stack
+docker compose stop api web
+docker compose exec -T db dropdb -U trex --if-exists trex
+docker compose exec -T db createdb -U trex trex
+docker compose exec -T db pg_restore -U trex -d trex --clean --if-exists < backup.dump
+docker compose start api web
+```
+
+Also back up any file-backed archive/evidence object storage and retain the KMS wrapping keys
+for the same window. See [HA, backup, and restore](ha-and-backup.md).
+
+## Verification and CI
+
+```sh
+docker compose --profile ui config --quiet
+./deploy/docker/smoke.sh
+```
+
+The smoke script builds the stack, waits for readiness, creates synthetic governance data,
+restarts the stack while preserving volumes, verifies the data persisted, and removes the
+stack. It uses only local fixtures and never contacts a model or target. CI runs `docker
+compose config` and the same smoke test.
+
+## Limitations
+
+- Single-host only; no HA, planner leadership, or multi-replica API.
+- No independently deployable worker/egress-proxy service; assessment execution is
+  fail-closed in this deployment.
+- The optional web UI is a development-identity client; production UI access requires OIDC.
+- Docker Compose is not a substitute for an approved Rules of Engagement or target
+  authorization.
+- Signed image verification is documented in
+  [the release process](../release-engineering/release-process.md).
+
+## Decision record
+
+See [ADR 0044](../adr/0044-docker-compose-deployment.md).

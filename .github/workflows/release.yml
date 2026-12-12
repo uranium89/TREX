@@ -27,8 +27,10 @@ jobs:
       contents: read
       packages: write
     outputs:
-      digest: ${{ steps.push.outputs.digest }}
-      image: ${{ steps.meta.outputs.image }}
+      api-digest: ${{ steps.push-api.outputs.digest }}
+      web-digest: ${{ steps.push-web.outputs.digest }}
+      api-image: ${{ steps.meta.outputs.api_image }}
+      web-image: ${{ steps.meta.outputs.web_image }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,24 +40,31 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Resolve lowercase image name
+      - name: Resolve lowercase image names
         id: meta
         shell: bash
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "api_image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "web_image=ghcr.io/${GITHUB_REPOSITORY,,}-web" >> "$GITHUB_OUTPUT"
 
-      - name: Build candidate image
+      - name: Build candidate images
         shell: bash
         run: |
           docker build \
             --file Dockerfile \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --tag "${{ steps.meta.outputs.image }}:release-candidate" \
+            --tag "${{ steps.meta.outputs.api_image }}:release-candidate" \
+            .
+          docker build \
+            --file Dockerfile.web \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${{ steps.meta.outputs.web_image }}:release-candidate" \
             .
 
-      - name: Scan image for blocking vulnerabilities
+      - name: Scan API image for blocking vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ steps.meta.outputs.image }}:release-candidate
+          image-ref: ${{ steps.meta.outputs.api_image }}:release-candidate
           format: table
           exit-code: "1"
           ignore-unfixed: true
@@ -63,33 +72,54 @@ jobs:
           severity: CRITICAL,HIGH
           trivyignores: .trivyignore.yaml
 
-      - name: Generate SPDX SBOM
+      - name: Scan web image for blocking vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.web_image }}:release-candidate
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+
+      - name: Generate API SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ steps.meta.outputs.image }}:release-candidate
+          image: ${{ steps.meta.outputs.api_image }}:release-candidate
           format: spdx-json
           output-file: artifacts/trex-api.spdx.json
           artifact-name: trex-api-spdx
+          upload-artifact: false
+
+      - name: Generate web SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.meta.outputs.web_image }}:release-candidate
+          format: spdx-json
+          output-file: artifacts/trex-web.spdx.json
+          artifact-name: trex-web-spdx
           upload-artifact: false
 
       - name: Verify clean install, upgrade, and rollback
         shell: bash
         env:
           TREX_SKIP_BUILD: "1"
-          TREX_IMAGE: ${{ steps.meta.outputs.image }}:release-candidate
-        run: ./deploy/release-verify/verify-local.sh
+          TREX_API_IMAGE: ${{ steps.meta.outputs.api_image }}:release-candidate
+          TREX_WEB_IMAGE: ${{ steps.meta.outputs.web_image }}:release-candidate
+        run: ./deploy/docker/smoke.sh
 
-      - name: Push image with provenance and SBOM attestation
+      - name: Push API image with provenance and SBOM attestation
         if: startsWith(github.ref, 'refs/tags/v')
-        id: push
+        id: push-api
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
           push: true
           tags: |
-            ${{ steps.meta.outputs.image }}:${{ github.ref_name }}
-            ${{ steps.meta.outputs.image }}:sha-${{ github.sha }}
+            ${{ steps.meta.outputs.api_image }}:${{ github.ref_name }}
+            ${{ steps.meta.outputs.api_image }}:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -97,14 +127,36 @@ jobs:
           provenance: mode=max
           sbom: true
 
-      - name: Record image digest
+      - name: Push web image with provenance and SBOM attestation
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: push-web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile.web
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.web_image }}:${{ github.ref_name }}
+            ${{ steps.meta.outputs.web_image }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          provenance: mode=max
+          sbom: true
+
+      - name: Record image digests
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          echo "${{ steps.push.outputs.digest }}" > artifacts/image-digest.txt
-          printf 'Image: `%s`\nDigest: `%s`\n' \
-            "${{ steps.meta.outputs.image }}" \
-            "${{ steps.push.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "${{ steps.push-api.outputs.digest }}" > artifacts/api-digest.txt
+          printf '%s\n' "${{ steps.push-web.outputs.digest }}" > artifacts/web-digest.txt
+          {
+            printf 'API image: `%s`\n' "${{ steps.meta.outputs.api_image }}"
+            printf 'API digest: `%s`\n' "${{ steps.push-api.outputs.digest }}"
+            printf 'Web image: `%s`\n' "${{ steps.meta.outputs.web_image }}"
+            printf 'Web digest: `%s`\n' "${{ steps.push-web.outputs.digest }}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload release evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -136,10 +188,12 @@ jobs:
           name: release-evidence
           path: artifacts
 
-      - name: Resolve lowercase image name
+      - name: Resolve lowercase image names
         id: meta
         shell: bash
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "api_image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "web_image=ghcr.io/${GITHUB_REPOSITORY,,}-web" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -151,68 +205,89 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Sign image digest
+      - name: Sign and verify image digests
         shell: bash
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          DIGEST: ${{ needs.build-scan-verify.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
-
-      - name: Verify image signature
-        shell: bash
-        env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          DIGEST: ${{ needs.build-scan-verify.outputs.digest }}
+          API_IMAGE: ${{ steps.meta.outputs.api_image }}
+          API_DIGEST: ${{ needs.build-scan-verify.outputs.api-digest }}
+          WEB_IMAGE: ${{ steps.meta.outputs.web_image }}
+          WEB_DIGEST: ${{ needs.build-scan-verify.outputs.web-digest }}
         run: |
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${GITHUB_REF_NAME}"
+          cosign sign --yes "${API_IMAGE}@${API_DIGEST}"
+          cosign sign --yes "${WEB_IMAGE}@${WEB_DIGEST}"
           cosign verify \
-            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${GITHUB_REF_NAME}" \
+            --certificate-identity "$identity" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${IMAGE}@${DIGEST}"
+            "${API_IMAGE}@${API_DIGEST}"
+          cosign verify \
+            --certificate-identity "$identity" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${WEB_IMAGE}@${WEB_DIGEST}"
 
-      - name: Sign SBOM
+      - name: Sign SBOMs
         shell: bash
         run: |
-          cosign sign-blob --yes artifacts/trex-api.spdx.json \
-            --output-signature artifacts/trex-api.spdx.sig \
-            --output-certificate artifacts/trex-api.spdx.pem
+          for name in trex-api trex-web; do
+            cosign sign-blob --yes "artifacts/${name}.spdx.json" \
+              --output-signature "artifacts/${name}.spdx.sig" \
+              --output-certificate "artifacts/${name}.spdx.pem"
+          done
 
       - name: Create release manifest
         shell: bash
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          DIGEST: ${{ needs.build-scan-verify.outputs.digest }}
+          API_IMAGE: ${{ steps.meta.outputs.api_image }}
+          API_DIGEST: ${{ needs.build-scan-verify.outputs.api-digest }}
+          WEB_IMAGE: ${{ steps.meta.outputs.web_image }}
+          WEB_DIGEST: ${{ needs.build-scan-verify.outputs.web-digest }}
         run: |
-          sbom_sha="$(sha256sum artifacts/trex-api.spdx.json | cut -d' ' -f1)"
+          api_sbom_sha="$(sha256sum artifacts/trex-api.spdx.json | cut -d' ' -f1)"
+          web_sbom_sha="$(sha256sum artifacts/trex-web.spdx.json | cut -d' ' -f1)"
           jq -n \
             --arg version "${GITHUB_REF_NAME}" \
             --arg revision "${GITHUB_SHA}" \
             --arg workflow "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            --arg image "${IMAGE}" \
-            --arg digest "${DIGEST}" \
-            --arg sbom "trex-api.spdx.json" \
-            --arg sbomSha256 "${sbom_sha}" \
-            '{
+            --arg apiImage "${API_IMAGE}" \
+            --arg apiDigest "${API_DIGEST}" \
+            --arg webImage "${WEB_IMAGE}" \
+            --arg webDigest "${WEB_DIGEST}" \
+            --arg apiSbomSha "${api_sbom_sha}" \
+            --arg webSbomSha "${web_sbom_sha}" \
+            '($workflow | split("/actions/runs/")[0] + "/.github/workflows/release.yml@refs/tags/" + $version) as $identity
+            | {
               version: $version,
               sourceRevision: $revision,
               workflowRun: $workflow,
-              image: ($image + "@" + $digest),
-              sbom: {file: $sbom, sha256: $sbomSha256, signature: "trex-api.spdx.sig"},
+              images: {
+                api: ($apiImage + "@" + $apiDigest),
+                web: ($webImage + "@" + $webDigest)
+              },
+              sboms: {
+                api: {file: "trex-api.spdx.json", sha256: $apiSbomSha, signature: "trex-api.spdx.sig"},
+                web: {file: "trex-web.spdx.json", sha256: $webSbomSha, signature: "trex-web.spdx.sig"}
+              },
               verification: {
-                image: "cosign verify --certificate-identity-regexp " + $workflow + " --certificate-oidc-issuer https://token.actions.githubusercontent.com " + $image + "@" + $digest,
-                sbom: "cosign verify-blob --certificate trex-api.spdx.pem --signature trex-api.spdx.sig trex-api.spdx.json"
+                identity: $identity,
+                issuer: "https://token.actions.githubusercontent.com",
+                api: ("cosign verify --certificate-identity " + $identity + " --certificate-oidc-issuer https://token.actions.githubusercontent.com " + $apiImage + "@" + $apiDigest),
+                web: ("cosign verify --certificate-identity " + $identity + " --certificate-oidc-issuer https://token.actions.githubusercontent.com " + $webImage + "@" + $webDigest)
               }
             }' > artifacts/release-manifest.json
 
       - name: Render release notes
         shell: bash
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          DIGEST: ${{ needs.build-scan-verify.outputs.digest }}
+          API_IMAGE: ${{ steps.meta.outputs.api_image }}
+          API_DIGEST: ${{ needs.build-scan-verify.outputs.api-digest }}
+          WEB_IMAGE: ${{ steps.meta.outputs.web_image }}
+          WEB_DIGEST: ${{ needs.build-scan-verify.outputs.web-digest }}
         run: |
           sed \
             -e "s|__VERSION__|${GITHUB_REF_NAME}|g" \
             -e "s|__REVISION__|${GITHUB_SHA}|g" \
-            -e "s|__IMAGE__|${IMAGE}@${DIGEST}|g" \
+            -e "s|__API_IMAGE__|${API_IMAGE}@${API_DIGEST}|g" \
+            -e "s|__WEB_IMAGE__|${WEB_IMAGE}@${WEB_DIGEST}|g" \
             docs/release-engineering/release-notes-template.md > artifacts/release-notes.md
 
       - name: Publish GitHub release
@@ -227,4 +302,7 @@ jobs:
             artifacts/release-manifest.json \
             artifacts/trex-api.spdx.json \
             artifacts/trex-api.spdx.sig \
-            artifacts/trex-api.spdx.pem
+            artifacts/trex-api.spdx.pem \
+            artifacts/trex-web.spdx.json \
+            artifacts/trex-web.spdx.sig \
+            artifacts/trex-web.spdx.pem
