@@ -1,5 +1,6 @@
 @page "/engagements/{Id:guid}"
 @rendermode InteractiveServer
+@implements IDisposable
 @using Trex.Application.Governance.Contracts
 @using Trex.Application.Reporting
 @using Trex.Domain.Engagements
@@ -649,6 +650,86 @@ else
             }
         </section>
     }
+    else if (activeTab == "sessions")
+    {
+        <section class="panel" aria-labelledby="sessions-heading">
+            <div class="detail-header">
+                <h2 id="sessions-heading">Sessions</h2>
+                <div class="filter-pills" role="group" aria-label="Session stream">
+                    @foreach (var stream in SessionStreams)
+                    {
+                        <button type="button" class="@(sessionStream == stream.Slug ? "pill active" : "pill")"
+                                @onclick="() => SetSessionStream(stream.Slug)">@stream.Label</button>
+                    }
+                </div>
+                <button type="button" class="secondary small" @onclick="LoadSessionsAsync"
+                        disabled="@sessionsLoading">Refresh</button>
+            </div>
+            <p class="meta" aria-live="polite">
+                Auto-refreshes every 5 seconds while this tab is open.
+                @if (sessions is not null)
+                {
+                    <span>Last update @sessions.GeneratedAtUtc.ToString("u").</span>
+                }
+            </p>
+            @if (sessionsLoading && sessions is null)
+            {
+                <p role="status">Loading session streams…</p>
+            }
+            else if (sessionsError is not null)
+            {
+                <p class="alert error" role="alert">@sessionsError</p>
+            }
+            else if (sessions is not null)
+            {
+                @if (sessionStream == "worker")
+                {
+                    <div class="field">
+                        <label for="worker-select">Worker</label>
+                        <select id="worker-select" value="@selectedWorker" @onchange="OnWorkerChanged">
+                            @if (sessions.Workers.Count == 0)
+                            {
+                                <option value="">No workers</option>
+                            }
+                            @foreach (var worker in sessions.Workers)
+                            {
+                                <option value="@worker.WorkerId">
+                                    @worker.WorkerId (@worker.EventCount events)
+                                </option>
+                            }
+                        </select>
+                    </div>
+                }
+                @if (!CurrentSessionEvents().Any())
+                {
+                    <p class="muted">No events in this stream yet.</p>
+                }
+                else
+                {
+                    <ol class="timeline">
+                        @foreach (var item in CurrentSessionEvents())
+                        {
+                            <li @key="item.Id">
+                                <span class="timeline-kind @($"kind-{item.Kind}")">@item.Kind</span>
+                                <div>
+                                    <strong>@item.Title</strong>
+                                    <p>@item.Detail</p>
+                                    <p class="meta">
+                                        @item.OccurredAtUtc.ToString("u") ·
+                                        @(item.Actor ?? "system")
+                                        @if (item.WorkerId is not null)
+                                        {
+                                            <span> · @item.WorkerId</span>
+                                        }
+                                    </p>
+                                </div>
+                            </li>
+                        }
+                    </ol>
+                }
+            }
+        </section>
+    }
     else
     {
         <section class="panel" aria-labelledby="placeholder-heading">
@@ -692,6 +773,19 @@ else
     private bool broadcastLoading;
     private string? broadcastError;
     private ReportModel? report;
+    private SessionStreamView? sessions;
+    private bool sessionsLoading;
+    private string? sessionsError;
+    private string sessionStream = "main";
+    private string selectedWorker = string.Empty;
+    private Timer? sessionTimer;
+    private static readonly (string Slug, string Label)[] SessionStreams =
+    [
+        ("main", "Main Agent"),
+        ("planner", "Planner"),
+        ("system", "System events"),
+        ("worker", "Workers")
+    ];
     private bool reportLoading;
     private string? reportError;
     private IReadOnlyList<RoeSummary> roes = [];
@@ -763,7 +857,11 @@ else
         }
 
         await LoadAsync();
-        if (activeTab == "broadcast")
+        if (activeTab == "sessions")
+        {
+            await LoadSessionsAsync();
+        }
+        else if (activeTab == "broadcast")
         {
             await LoadBroadcastAsync();
         }
@@ -1017,10 +1115,81 @@ else
         _ => "badge"
     };
 
+    protected override void OnInitialized()
+    {
+        sessionTimer = new Timer(
+            _ => _ = InvokeAsync(async () =>
+            {
+                if (activeTab == "sessions")
+                {
+                    await LoadSessionsAsync();
+                    StateHasChanged();
+                }
+            }),
+            null,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5));
+    }
+
+    private string SelectedWorkerValue =>
+        string.IsNullOrWhiteSpace(selectedWorker)
+            ? sessions?.Workers.FirstOrDefault()?.WorkerId ?? string.Empty
+            : selectedWorker;
+
+    private IEnumerable<SessionEvent> CurrentSessionEvents() => sessionStream switch
+    {
+        "planner" => sessions?.Planner ?? [],
+        "system" => sessions?.SystemEvents ?? [],
+        "worker" => (sessions?.WorkerEvents ?? [])
+            .Where(item => item.WorkerId == SelectedWorkerValue),
+        _ => sessions?.MainAgent ?? []
+    };
+
+    private void SetSessionStream(string stream)
+    {
+        sessionStream = stream;
+        if (stream == "worker" && string.IsNullOrWhiteSpace(selectedWorker))
+        {
+            selectedWorker = sessions?.Workers.FirstOrDefault()?.WorkerId ?? string.Empty;
+        }
+    }
+
+    private void OnWorkerChanged(ChangeEventArgs args) =>
+        selectedWorker = args.Value?.ToString() ?? string.Empty;
+
+    private async Task LoadSessionsAsync()
+    {
+        sessionsLoading = true;
+        sessionsError = null;
+        try
+        {
+            sessions = await Api.GetSessionsAsync(Id);
+            if (string.IsNullOrWhiteSpace(selectedWorker))
+            {
+                selectedWorker = sessions.Workers.FirstOrDefault()?.WorkerId ?? string.Empty;
+            }
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            sessionsError = exception.Message;
+        }
+        finally
+        {
+            sessionsLoading = false;
+        }
+    }
+
+    public void Dispose() => sessionTimer?.Dispose();
+
     private async Task SetTabAsync(string slug)
     {
         activeTab = slug;
-        if (slug == "broadcast")
+        if (slug == "sessions")
+        {
+            await LoadSessionsAsync();
+        }
+        else if (slug == "broadcast")
         {
             await LoadBroadcastAsync();
         }
