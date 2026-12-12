@@ -16,6 +16,7 @@ using Trex.Infrastructure.Identity;
 using Trex.Infrastructure.Llm;
 using Trex.Infrastructure.Observability;
 using Trex.Infrastructure.Persistence;
+using Trex.Infrastructure.Reporting;
 using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Scope;
 using Trex.Infrastructure.Security;
@@ -37,6 +38,9 @@ builder.Services.AddScoped<Trex.Application.Findings.IFindingRepository,
     Trex.Infrastructure.Findings.EfFindingRepository>();
 builder.Services.AddScoped<Trex.Application.Export.FindingExportService>();
 builder.Services.AddTrexIdentity();
+builder.Services.AddScoped<Trex.Application.Reporting.IPdfRenderer,
+    Trex.Infrastructure.Reporting.SimplePdfRenderer>();
+builder.Services.AddScoped<Trex.Application.Reporting.ReportService>();
 
 var wrappingKey = builder.Configuration["Security:WrappingKeyBase64"];
 var wrappingKeyId = builder.Configuration["Security:WrappingKeyId"] ?? "local-v1";

@@ -121,6 +121,50 @@ app.MapPost(
         })
     .DisableAntiforgery();
 
+app.MapGet(
+    "/engagements/{id:guid}/report/{format}",
+    async (
+        Guid id,
+        string format,
+        GovernanceApiClient api,
+        CancellationToken cancellationToken) =>
+    {
+        try
+        {
+            var document = await api.DownloadReportAsync(id, format, cancellationToken);
+            return Results.File(document.Content, document.ContentType, document.FileName);
+        }
+        catch (GovernanceApiException exception)
+        {
+            return Results.Problem(
+                title: "The report could not be generated.",
+                detail: exception.Message,
+                statusCode: (int)exception.StatusCode);
+        }
+    });
+
+app.MapGet(
+    "/engagements/{id:guid}/findings-export/{format}",
+    async (
+        Guid id,
+        string format,
+        GovernanceApiClient api,
+        CancellationToken cancellationToken) =>
+    {
+        try
+        {
+            var document = await api.DownloadFindingsExportAsync(id, format, cancellationToken);
+            return Results.File(document.Content, document.ContentType, document.FileName);
+        }
+        catch (GovernanceApiException exception)
+        {
+            return Results.Problem(
+                title: "Findings export could not be generated.",
+                detail: exception.Message,
+                statusCode: (int)exception.StatusCode);
+        }
+    });
+
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
