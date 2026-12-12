@@ -10,6 +10,7 @@ using Trex.Application.Findings;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
+using Trex.Application.Llm;
 using Trex.Application.Reporting;
 
 namespace Trex.Web.Governance;
@@ -358,6 +359,34 @@ public sealed class GovernanceApiClient
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
+
+    public async Task<LlmRecordingPage> ListLlmCallsAsync(
+        LlmRecordingQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"/api/governance/llm/recording?page={query.Page}&pageSize={query.PageSize}";
+        if (query.EngagementId is { } engagementId)
+        {
+            path += $"&engagementId={engagementId:D}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.WorkerId))
+        {
+            path += $"&workerId={Uri.EscapeDataString(query.WorkerId)}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Q))
+        {
+            path += $"&q={Uri.EscapeDataString(query.Q)}";
+        }
+
+        return await GetAsync<LlmRecordingPage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<LlmRecordingSummary> GetLlmRecordingSummaryAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<LlmRecordingSummary>(
+            "/api/governance/llm/recording/summary", cancellationToken);
 
     public async Task<ApprovalRecordPage> ListApprovalRecordsAsync(
         ApprovalRecordQuery query,

@@ -1,0 +1,176 @@
+@page "/llm-recording"
+@rendermode InteractiveServer
+@using Trex.Application.Llm
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>LLM Recording · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>LLM Recording</h1>
+        <p class="lede">
+            Redacted model-call ledger. Prompts and responses are not retained raw here; token
+            totals come from budget accounting.
+        </p>
+    </div>
+    <div class="actions">
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+
+@if (summary is not null)
+{
+    <div class="kpi-grid">
+        <section class="card kpi"><h2>Model calls</h2><p class="kpi-value">@summary.ModelCalls</p></section>
+        <section class="card kpi"><h2>Failed calls</h2><p class="kpi-value">@summary.FailedCalls</p></section>
+        <section class="card kpi"><h2>Tokens consumed</h2><p class="kpi-value">@summary.TotalTokens.ToString("N0")</p></section>
+        <section class="card kpi"><h2>Active workers</h2><p class="kpi-value">@summary.ActiveWorkers</p></section>
+    </div>
+}
+
+<section class="panel" aria-label="Recording filters">
+    <div class="toolbar-grid">
+        <div class="field">
+            <label for="llm-q">Search</label>
+            <input id="llm-q" value="@searchText" @onchange="OnSearchChangedAsync" placeholder="worker, provenance, excerpt" />
+        </div>
+        <div class="field">
+            <label>Matches</label>
+            <p class="toolbar-count">@total calls</p>
+        </div>
+        <div class="field">
+            <label>Updated</label>
+            <p class="meta">@(summary is null ? "—" : summary.GeneratedAtUtc.ToString("u"))</p>
+        </div>
+    </div>
+</section>
+
+@if (loading)
+{
+    <p role="status">Loading LLM calls…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (calls.Count == 0)
+{
+    <p class="muted">No model calls recorded for this tenant.</p>
+}
+else
+{
+    <div class="table-wrap panel">
+        <table>
+            <caption>Tenant @Api.TenantId model calls</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Time (UTC)</th>
+                    <th scope="col">Engagement</th>
+                    <th scope="col">Worker</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Provenance</th>
+                    <th scope="col">Redacted excerpt</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var call in calls)
+                {
+                    <tr @key="call.Id">
+                        <td>@call.CreatedAtUtc.ToString("u")</td>
+                        <td><a href="@($"/engagements/{call.EngagementId}?tab=sessions")">@(string.IsNullOrEmpty(call.EngagementName) ? call.EngagementId.ToString("D")[..8] : call.EngagementName)</a></td>
+                        <td>@call.WorkerId</td>
+                        <td><span class="@OutcomeClass(call.Outcome)">@call.Outcome</span></td>
+                        <td>@call.Provenance</td>
+                        <td>
+                            @call.Excerpt
+                            @if (call.Truncated)
+                            {
+                                <span class="badge warn">truncated</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="pagination">
+            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
+            <div class="actions">
+                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)" @onclick="PreviousPageAsync">Previous</button>
+                <button type="button" class="secondary small" disabled="@(page * pageSize >= total || loading)" @onclick="NextPageAsync">Next</button>
+            </div>
+        </div>
+    </div>
+}
+
+<p class="meta">
+    Cache-hit and provider-failover counters are not yet persisted per call; this ledger reports
+    only what the redacted trace and budget stores can prove.
+</p>
+
+@code {
+    private IReadOnlyList<LlmCallRecordItem> calls = [];
+    private LlmRecordingSummary? summary;
+    private string searchText = string.Empty;
+    private int page = 1;
+    private int pageSize = 20;
+    private int total;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            summary = await Api.GetLlmRecordingSummaryAsync();
+            var result = await Api.ListLlmCallsAsync(new LlmRecordingQuery(
+                Q: searchText, Page: page, PageSize: pageSize));
+            calls = result.Items;
+            total = result.Total;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnSearchChangedAsync(ChangeEventArgs args)
+    {
+        searchText = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (page > 1)
+        {
+            page--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (page * pageSize < total)
+        {
+            page++;
+            await LoadAsync();
+        }
+    }
+
+    private static string OutcomeClass(string outcome) => outcome switch
+    {
+        "Failed" or "Denied" => "badge danger",
+        "Allowed" => "badge ok",
+        _ => "badge"
+    };
+}

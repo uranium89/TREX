@@ -52,6 +52,9 @@ builder.Services.AddScoped<Trex.Application.Governance.IGlobalApprovalQuery,
     Trex.Infrastructure.Governance.EfGlobalApprovalQuery>();
 builder.Services.AddScoped<Trex.Application.Governance.IInterceptionRuleStore,
     Trex.Infrastructure.Governance.EfInterceptionRuleStore>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<Trex.Application.Llm.ILlmRecordingCatalog,
+    Trex.Infrastructure.Llm.EfLlmRecordingCatalog>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();
