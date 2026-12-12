@@ -15,6 +15,10 @@ public interface IApprovalRepository
         Guid engagementId,
         CancellationToken cancellationToken = default);
 
+    Task<int> CountPendingAsync(
+        string tenantId,
+        CancellationToken cancellationToken = default);
+
     Task<ApprovalRequest?> FindApprovedForActionAsync(
         string tenantId,
         Guid engagementId,

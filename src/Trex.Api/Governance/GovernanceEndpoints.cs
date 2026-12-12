@@ -25,6 +25,8 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements", ListEngagementsAsync);
         group.MapGet("/engagements/{id:guid}", GetEngagementAsync);
         group.MapPost("/engagements", CreateEngagementAsync);
+        group.MapGet("/search", SearchAsync);
+        group.MapGet("/approvals/pending-count", PendingApprovalCountAsync);
 
         group.MapPost("/engagements/{id:guid}/submit", (
                 Guid id, TransitionRequest request, HttpContext http,
@@ -103,6 +105,100 @@ internal static class GovernanceEndpoints
         var caller = ApiCaller.From(http);
         var items = await engagements.ListAsync(caller.TenantId, cancellationToken);
         return Results.Ok(items.Select(GovernanceMapper.ToListItem).ToArray());
+    }
+
+    private static readonly (string Title, string Group, string Route)[] NavigationTargets =
+    [
+        ("Dashboard", "Functions", "/dashboard"),
+        ("Chat", "Functions", "/chat"),
+        ("Tasks", "Functions", "/engagements"),
+        ("Findings", "Functions", "/findings"),
+        ("Traffic", "Functions", "/traffic"),
+        ("Tool Execution", "Functions", "/tool-execution"),
+        ("LLM Recording", "Functions", "/llm-recording"),
+        ("Assets", "Functions", "/assets"),
+        ("Asset Sync", "Functions", "/asset-sync"),
+        ("Workspace", "Functions", "/workspace"),
+        ("LLM", "System", "/system/llm"),
+        ("Agent", "System", "/system/agents"),
+        ("MCP", "System", "/system/mcp"),
+        ("Skill", "System", "/system/skills"),
+        ("Tools", "System", "/system/tools"),
+        ("Notifications", "System", "/system/notifications"),
+        ("Interception Rules", "System", "/system/interception-rules"),
+        ("Asset Interception", "System", "/system/asset-interception"),
+        ("Approval Records", "System", "/system/approvals"),
+        ("Logs", "System", "/system/logs"),
+        ("System Settings", "System", "/system/settings"),
+        ("Templates", "System", "/templates")
+    ];
+
+    private const int SearchResultLimit = 20;
+
+    private static async Task<IResult> SearchAsync(
+        string? q,
+        HttpContext http,
+        EngagementService engagements,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var query = (q ?? string.Empty).Trim();
+        if (query.Length > 200)
+        {
+            query = query[..200];
+        }
+
+        var items = new List<GlobalSearchResultItem>();
+        if (query.Length > 0)
+        {
+            var matches = await engagements.ListAsync(caller.TenantId, cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (var engagement in matches
+                .Where(engagement => engagement.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || engagement.Id.ToString("D").Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(engagement => engagement.UpdatedAtUtc)
+                .Take(SearchResultLimit))
+            {
+                items.Add(new GlobalSearchResultItem(
+                    "engagement",
+                    engagement.Id.ToString("D"),
+                    engagement.Name,
+                    $"{engagement.State} · {engagement.Id.ToString("D")[..8]}",
+                    $"/engagements/{engagement.Id:D}"));
+            }
+
+            foreach (var target in NavigationTargets
+                .Where(target => target.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || target.Group.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(target => target.Title, StringComparer.Ordinal))
+            {
+                if (items.Count >= SearchResultLimit)
+                {
+                    break;
+                }
+
+                items.Add(new GlobalSearchResultItem(
+                    "page",
+                    target.Route,
+                    target.Title,
+                    target.Group,
+                    target.Route));
+            }
+        }
+
+        return Results.Ok(new GlobalSearchResponse(items));
+    }
+
+    private static async Task<IResult> PendingApprovalCountAsync(
+        HttpContext http,
+        IApprovalRepository approvals,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var count = await approvals.CountPendingAsync(caller.TenantId, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Ok(new { pendingCount = count });
     }
 
     private static async Task<IResult> GetEngagementAsync(

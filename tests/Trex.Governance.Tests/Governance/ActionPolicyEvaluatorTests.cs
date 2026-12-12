@@ -441,6 +441,11 @@ public sealed class ActionPolicyEvaluatorTests
                     .Select(Clone)
                     .ToArray());
 
+        public Task<int> CountPendingAsync(
+            string tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_items.Values.Count(item => item.TenantId == tenantId
+                && item.Status == ApprovalStatus.Pending));
+
         public Task<ApprovalRequest?> FindApprovedForActionAsync(
             string tenantId,
             Guid engagementId,

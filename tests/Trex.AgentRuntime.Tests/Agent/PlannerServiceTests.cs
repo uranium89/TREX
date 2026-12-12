@@ -576,6 +576,10 @@ public sealed class PlannerServiceTests
             string tenantId, Guid engagementId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ApprovalRequest>>([]);
 
+        public Task<int> CountPendingAsync(
+            string tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
+
         public Task<ApprovalRequest?> FindApprovedForActionAsync(
             string tenantId,
             Guid engagementId,

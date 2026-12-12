@@ -1,0 +1,77 @@
+@page "/login"
+@using Trex.Application.Identity
+@using Trex.Web.Services
+@inject IdentityApiClient Identity
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in · TREX</PageTitle>
+
+<div class="login-shell">
+    <section class="panel login-card" aria-labelledby="login-heading">
+        <p class="brand-mark">TREX</p>
+        <h1 id="login-heading">Operator sign in</h1>
+        <p class="lede">
+            TREX exchanges an OpenID Connect ID token for an HTTP-only server session. The token
+            is never written to browser storage or URL state.
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <div class="alert error" role="alert">
+                <strong>Sign-in failed.</strong> @Error
+            </div>
+        }
+
+        @if (session is not null)
+        {
+            <div class="alert success" role="status">
+                <p>
+                    Signed in as <strong>@session.Subject</strong> in tenant
+                    <strong>@session.TenantId</strong>.
+                </p>
+                <a href="/dashboard">Continue to the dashboard</a>
+            </div>
+            <form method="post" action="/logout">
+                <button type="submit" class="secondary">Sign out</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" action="/login/exchange" class="login-form">
+                <div class="field">
+                    <label for="id-token">OpenID Connect ID token</label>
+                    <textarea id="id-token" name="idToken" rows="5" required
+                              autocomplete="off" spellcheck="false"></textarea>
+                    <span class="help">
+                        Paste the token issued by your identity provider. Deployments that use
+                        the development header fallback can continue without signing in.
+                    </span>
+                </div>
+                <div class="actions">
+                    <button type="submit">Sign in</button>
+                    <a class="button-link secondary" href="/dashboard">Continue without signing in</a>
+                </div>
+            </form>
+        }
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    private CurrentSessionView? session;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            session = await Identity.GetMeAsync();
+        }
+        catch (Exception exception) when (
+            exception is IdentityApiException or HttpRequestException)
+        {
+            session = null;
+        }
+    }
+}

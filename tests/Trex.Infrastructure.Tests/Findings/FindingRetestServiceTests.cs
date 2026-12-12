@@ -375,6 +375,10 @@ public sealed class FindingRetestServiceTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ApprovalRequest>>([]);
 
+        public Task<int> CountPendingAsync(
+            string tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
+
         public Task<ApprovalRequest?> FindApprovedForActionAsync(
             string tenantId, Guid engagementId, string actionName, ActionClass actionClass,
             string targetHost, int targetPort, DateTimeOffset now,

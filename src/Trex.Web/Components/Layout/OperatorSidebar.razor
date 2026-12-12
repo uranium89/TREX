@@ -1,0 +1,131 @@
+@using Microsoft.AspNetCore.Components.Routing
+@implements IDisposable
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<aside class="operator-sidebar" id="operator-sidebar" aria-label="Operator navigation">
+    <div class="sidebar-brand">
+        <a href="/dashboard" class="brand">TREX</a>
+        <span class="brand-sub">Operator console</span>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Functions">
+        <h2 class="sidebar-heading">Functions</h2>
+        <NavLink class="sidebar-link" href="/dashboard" Match="NavLinkMatch.All">
+            <span class="sidebar-icon" aria-hidden="true">▦</span> Dashboard
+        </NavLink>
+        <NavLink class="sidebar-link" href="/chat">
+            <span class="sidebar-icon" aria-hidden="true">◍</span> Chat
+        </NavLink>
+        <NavLink class="sidebar-link" href="/engagements">
+            <span class="sidebar-icon" aria-hidden="true">☰</span> Tasks
+        </NavLink>
+        <NavLink class="sidebar-link" href="/findings">
+            <span class="sidebar-icon" aria-hidden="true">⚑</span> Findings
+        </NavLink>
+        <NavLink class="sidebar-link" href="/traffic">
+            <span class="sidebar-icon" aria-hidden="true">⇄</span> Traffic
+        </NavLink>
+        <NavLink class="sidebar-link" href="/tool-execution">
+            <span class="sidebar-icon" aria-hidden="true">⚙</span> Tool Execution
+        </NavLink>
+        <NavLink class="sidebar-link" href="/llm-recording">
+            <span class="sidebar-icon" aria-hidden="true">◈</span> LLM Recording
+        </NavLink>
+        <NavLink class="sidebar-link" href="/assets">
+            <span class="sidebar-icon" aria-hidden="true">◇</span> Assets
+        </NavLink>
+        <NavLink class="sidebar-link" href="/asset-sync">
+            <span class="sidebar-icon" aria-hidden="true">⇅</span> Asset Sync
+        </NavLink>
+        <NavLink class="sidebar-link" href="/workspace">
+            <span class="sidebar-icon" aria-hidden="true">▤</span> Workspace
+        </NavLink>
+    </nav>
+
+    <nav class="sidebar-nav" aria-label="System">
+        <h2 class="sidebar-heading">System</h2>
+        <NavLink class="sidebar-link" href="/system/llm">
+            <span class="sidebar-icon" aria-hidden="true">◈</span> LLM
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/agents">
+            <span class="sidebar-icon" aria-hidden="true">◍</span> Agent
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/mcp">
+            <span class="sidebar-icon" aria-hidden="true">⌘</span> MCP
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/skills">
+            <span class="sidebar-icon" aria-hidden="true">✶</span> Skill
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/tools">
+            <span class="sidebar-icon" aria-hidden="true">⚙</span> Tools
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/notifications">
+            <span class="sidebar-icon" aria-hidden="true">◔</span> Notifications
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/interception-rules">
+            <span class="sidebar-icon" aria-hidden="true">⊘</span> Interception Rules
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/asset-interception">
+            <span class="sidebar-icon" aria-hidden="true">⊘</span> Asset Interception
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/approvals">
+            <span class="sidebar-icon" aria-hidden="true">✓</span> Approval Records
+            @if (pendingApprovals > 0)
+            {
+                <span class="nav-badge" aria-label="@($"{pendingApprovals} pending approvals")">
+                    @pendingApprovals
+                </span>
+            }
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/logs">
+            <span class="sidebar-icon" aria-hidden="true">▤</span> Logs
+        </NavLink>
+        <NavLink class="sidebar-link" href="/system/settings">
+            <span class="sidebar-icon" aria-hidden="true">⚙</span> System Settings
+        </NavLink>
+    </nav>
+</aside>
+
+@code {
+    private int pendingApprovals;
+    private Timer? pollTimer;
+    private bool disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshPendingAsync();
+        pollTimer = new Timer(
+            _ => _ = InvokeAsync(async () =>
+            {
+                await RefreshPendingAsync();
+                StateHasChanged();
+            }),
+            null,
+            TimeSpan.FromSeconds(60),
+            TimeSpan.FromSeconds(60));
+    }
+
+    private async Task RefreshPendingAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            pendingApprovals = (await Api.GetPendingApprovalCountAsync()).PendingCount;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            // The badge is advisory; navigation must keep working when the API is unavailable.
+        }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        pollTimer?.Dispose();
+    }
+}

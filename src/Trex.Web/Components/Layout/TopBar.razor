@@ -1,0 +1,101 @@
+@using Trex.Application.Identity
+@using Trex.Web.Services
+@inject IJSRuntime JS
+@inject IdentityApiClient Identity
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+
+<header class="operator-topbar">
+    <button type="button" class="icon-button sidebar-toggle"
+            aria-controls="operator-sidebar" aria-expanded="true"
+            aria-label="Toggle navigation"
+            @onclick="ToggleSidebarAsync">
+        <span aria-hidden="true">☰</span>
+    </button>
+
+    <button type="button" class="search-trigger" @onclick="OpenSearchAsync"
+            aria-label="Open quick search">
+        <span aria-hidden="true">⌕</span>
+        <span class="search-trigger-text">Search</span>
+        <kbd>Ctrl K</kbd>
+    </button>
+
+    <a class="icon-button" href="/system/settings" aria-label="System settings">⚙</a>
+
+    <div class="topbar-spacer"></div>
+
+    @if (showDevelopmentIdentity)
+    {
+        <p class="dev-identity">
+            Development identity: <strong>@Api.ActorId</strong> · tenant <strong>@Api.TenantId</strong>
+        </p>
+    }
+
+    <button type="button" class="icon-button theme-toggle" @onclick="ToggleThemeAsync"
+            aria-label="Toggle light and dark theme">
+        <span aria-hidden="true">◐</span>
+    </button>
+
+    @if (loadingSession)
+    {
+        <span class="muted session-loading">Checking session…</span>
+    }
+    else if (session is null)
+    {
+        <a class="sign-in-link" href="/login">Sign in</a>
+    }
+    else
+    {
+        <details class="user-menu">
+            <summary>
+                <span class="avatar" aria-hidden="true">@Initial</span>
+                <span class="user-menu-name">@session.Subject</span>
+            </summary>
+            <div class="user-menu-panel">
+                <p class="meta">Tenant: <strong>@session.TenantId</strong></p>
+                <p class="meta">Roles: @string.Join(", ", session.Roles)</p>
+                <form method="post" action="/logout">
+                    <button type="submit" class="secondary">Sign out</button>
+                </form>
+            </div>
+        </details>
+    }
+</header>
+
+@code {
+    private CurrentSessionView? session;
+    private bool loadingSession = true;
+
+    private bool showDevelopmentIdentity =>
+        Configuration.GetValue("Trex:ShowDevelopmentIdentity", false);
+
+    private string Initial => string.IsNullOrWhiteSpace(session?.Subject)
+        ? "?"
+        : session.Subject[..1].ToUpperInvariant();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            session = await Identity.GetMeAsync();
+        }
+        catch (Exception exception) when (
+            exception is IdentityApiException or HttpRequestException)
+        {
+            session = null;
+        }
+        finally
+        {
+            loadingSession = false;
+        }
+    }
+
+    private async Task ToggleSidebarAsync() =>
+        await JS.InvokeVoidAsync("trexOperator.toggleSidebar");
+
+    private async Task ToggleThemeAsync() =>
+        await JS.InvokeVoidAsync("trexOperator.toggleTheme");
+
+    private async Task OpenSearchAsync() =>
+        await JS.InvokeVoidAsync("trexOperator.openSearch");
+}

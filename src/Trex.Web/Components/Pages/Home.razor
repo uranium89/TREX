@@ -1,15 +1,9 @@
 ﻿@page "/"
 @inject NavigationManager Navigation
 
-<PageTitle>TREX governance</PageTitle>
-
-<h1>TREX governance</h1>
-
-<p>Redirecting to the engagement workspace…</p>
-
 @code {
     protected override void OnInitialized()
     {
-        Navigation.NavigateTo("/engagements");
+        Navigation.NavigateTo("/dashboard", replace: true);
     }
 }

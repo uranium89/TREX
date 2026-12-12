@@ -1,0 +1,64 @@
+@page "/chat"
+@page "/findings"
+@page "/traffic"
+@page "/tool-execution"
+@page "/llm-recording"
+@page "/assets"
+@page "/asset-sync"
+@page "/workspace"
+@page "/system/llm"
+@page "/system/agents"
+@page "/system/mcp"
+@page "/system/skills"
+@page "/system/tools"
+@page "/system/notifications"
+@page "/system/interception-rules"
+@page "/system/asset-interception"
+@page "/system/approvals"
+@page "/system/logs"
+@page "/system/settings"
+@inject NavigationManager Navigation
+
+<PageTitle>@Title · TREX</PageTitle>
+
+<h1>@Title</h1>
+<p class="lede">
+    This console is part of the M8 operator-console parity work and is not available yet.
+</p>
+<div class="alert info">
+    <p>
+        The navigation shell is in place. This view will be delivered by its tracked milestone
+        issue without bypassing Rules of Engagement, scope, or approval controls.
+    </p>
+</div>
+<p><a href="/dashboard">Back to dashboard</a></p>
+
+@code {
+    private static readonly Dictionary<string, string> Titles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["/chat"] = "Chat",
+        ["/findings"] = "Findings",
+        ["/traffic"] = "Traffic",
+        ["/tool-execution"] = "Tool Execution",
+        ["/llm-recording"] = "LLM Recording",
+        ["/assets"] = "Assets",
+        ["/asset-sync"] = "Asset Sync",
+        ["/workspace"] = "Workspace",
+        ["/system/llm"] = "LLM Profiles",
+        ["/system/agents"] = "Agent Management",
+        ["/system/mcp"] = "MCP Servers",
+        ["/system/skills"] = "Skills",
+        ["/system/tools"] = "Tools",
+        ["/system/notifications"] = "Notifications",
+        ["/system/interception-rules"] = "Interception Rules",
+        ["/system/asset-interception"] = "Asset Interception",
+        ["/system/approvals"] = "Approval Records",
+        ["/system/logs"] = "System Logs",
+        ["/system/settings"] = "System Settings"
+    };
+
+    private string Title =>
+        Titles.TryGetValue(new Uri(Navigation.Uri).AbsolutePath, out var title)
+            ? title
+            : "Coming soon";
+}
