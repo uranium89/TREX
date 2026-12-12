@@ -273,6 +273,12 @@ public sealed class FindingService
         CancellationToken cancellationToken = default) =>
         _repository.ListTransitionsAsync(tenantId, findingId, cancellationToken);
 
+    public Task<IReadOnlyList<FindingRetest>> ListRetestsAsync(
+        string tenantId,
+        Guid findingId,
+        CancellationToken cancellationToken = default) =>
+        _repository.ListRetestsAsync(tenantId, findingId, cancellationToken);
+
     private async Task<Finding> LoadAsync(
         string tenantId,
         Guid findingId,

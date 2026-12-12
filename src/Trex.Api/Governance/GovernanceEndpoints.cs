@@ -6,6 +6,7 @@ using Trex.Application.Agent;
 using Trex.Application.Archive;
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
+using Trex.Application.Findings;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
@@ -14,6 +15,7 @@ using Trex.Application.Scope;
 using Trex.Application.Time;
 using Trex.Domain.Agent;
 using Trex.Domain.Engagements;
+using Trex.Domain.Findings;
 using Trex.Domain.Governance;
 using Trex.Domain.Scope;
 
@@ -45,6 +47,14 @@ internal static class GovernanceEndpoints
         group.MapPost("/archives/{archiveId:guid}/restore", RestoreArchiveAsync);
         group.MapGet("/search", SearchAsync);
         group.MapGet("/dashboard", GetDashboardAsync);
+        group.MapGet("/findings", ListFindingsAsync);
+        group.MapGet("/findings/{findingId:guid}", GetFindingAsync);
+        group.MapPost("/engagements/{id:guid}/findings", CreateFindingAsync);
+        group.MapPost("/findings/{findingId:guid}/severity", ReviewFindingSeverityAsync);
+        group.MapPost("/findings/{findingId:guid}/verify", VerifyFindingAsync);
+        group.MapGet("/findings/{findingId:guid}/transitions", ListFindingTransitionsAsync);
+        group.MapGet("/findings/{findingId:guid}/retests", ListFindingRetestsAsync);
+        group.MapPost("/findings/{findingId:guid}/retests", CreateFindingRetestAsync);
         group.MapGet("/approvals/pending-count", PendingApprovalCountAsync);
 
         group.MapPost("/engagements/{id:guid}/submit", (
@@ -1015,6 +1025,274 @@ internal static class GovernanceEndpoints
             Latest(system),
             Latest(workers),
             clock.UtcNow));
+    }
+
+    private static async Task<IResult> ListFindingsAsync(
+        string? q,
+        Guid? engagementId,
+        string? status,
+        string? severity,
+        int? page,
+        int? pageSize,
+        HttpContext http,
+        IFindingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        FindingStatus? parsedStatus = null;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!Enum.TryParse<FindingStatus>(status, true, out var value))
+            {
+                return Results.Problem(
+                    title: "Unknown finding status.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            parsedStatus = value;
+        }
+
+        var caller = ApiCaller.From(http);
+        var result = await catalog.SearchAsync(
+            caller.TenantId,
+            new FindingSearchQuery(
+                q,
+                engagementId,
+                parsedStatus,
+                severity,
+                page ?? 1,
+                pageSize ?? 20),
+            cancellationToken).ConfigureAwait(false);
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetFindingAsync(
+        Guid findingId,
+        HttpContext http,
+        FindingService findings,
+        IFindingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var finding = await findings.GetAsync(caller.TenantId, findingId, cancellationToken)
+            .ConfigureAwait(false);
+        if (finding is null)
+        {
+            return Results.NotFound();
+        }
+
+        var item = await catalog.FindListItemAsync(caller.TenantId, findingId, cancellationToken)
+            .ConfigureAwait(false);
+        if (item is null)
+        {
+            return Results.NotFound();
+        }
+
+        var transitions = await findings
+            .ListTransitionsAsync(caller.TenantId, findingId, cancellationToken)
+            .ConfigureAwait(false);
+        var retests = await findings
+            .ListRetestsAsync(caller.TenantId, findingId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Results.Ok(new FindingDetailView(
+            item,
+            finding.Summary,
+            finding.OriginalClaim,
+            finding.CvssV4Vector,
+            finding.SeveritySource.ToString(),
+            finding.SeverityReviewedBy,
+            finding.SourceKind.ToString(),
+            finding.SourceReference,
+            finding.CreatedBy,
+            finding.CreatedAtUtc,
+            finding.Evidence.Select(evidence => new FindingEvidenceView(
+                evidence.EvidenceId,
+                evidence.Direction.ToString(),
+                evidence.Sha256)).ToArray(),
+            transitions.Select(transition => new FindingTransitionView(
+                transition.Id,
+                transition.Kind.ToString(),
+                transition.FromStatus.ToString(),
+                transition.ToStatus.ToString(),
+                transition.ActorId,
+                transition.OccurredAtUtc,
+                transition.Reason,
+                transition.EvidenceReference,
+                transition.Detail)).ToArray(),
+            retests.Select(retest => new FindingRetestView(
+                retest.Id,
+                retest.Result.ToString(),
+                retest.RetestedAtUtc,
+                retest.RoeReference,
+                retest.Method,
+                retest.ToolVersion,
+                retest.ActorId,
+                retest.Notes,
+                retest.Evidence?.EvidenceId)).ToArray()));
+    }
+
+    private static async Task<IResult> CreateFindingAsync(
+        Guid id,
+        CreateFindingRequest request,
+        HttpContext http,
+        EngagementService engagements,
+        FindingService findings,
+        IFindingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        if (await engagements.FindAsync(caller.TenantId, id, cancellationToken)
+                .ConfigureAwait(false) is null)
+        {
+            return Results.NotFound();
+        }
+
+        var finding = await findings.CreateAsync(
+            new FindingDraft(
+                caller.TenantId,
+                id,
+                request.Title,
+                request.Summary,
+                request.CvssV4Vector,
+                request.CvssScore,
+                request.CweId,
+                request.AffectedHost,
+                request.AffectedPort,
+                request.SourceKind,
+                request.SourceReference),
+            caller.Actor,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken).ConfigureAwait(false);
+        var item = await catalog.FindListItemAsync(
+            caller.TenantId, finding.Id, cancellationToken).ConfigureAwait(false);
+        return Results.Created($"/api/governance/findings/{finding.Id}", item);
+    }
+
+    private static async Task<IResult> ReviewFindingSeverityAsync(
+        Guid findingId,
+        ReviewFindingSeverityRequest request,
+        HttpContext http,
+        FindingService findings,
+        IFindingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        await findings.ReviewSeverityAsync(
+            caller.TenantId,
+            findingId,
+            request.CvssV4Vector,
+            request.CvssScore,
+            caller.Actor,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken).ConfigureAwait(false);
+        var item = await catalog.FindListItemAsync(
+            caller.TenantId, findingId, cancellationToken).ConfigureAwait(false);
+        return item is null ? Results.NotFound() : Results.Ok(item);
+    }
+
+    private static async Task<IResult> VerifyFindingAsync(
+        Guid findingId,
+        VerifyFindingRequest request,
+        HttpContext http,
+        FindingService findings,
+        IFindingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        await findings.VerifyAsync(
+            caller.TenantId,
+            findingId,
+            request.EvidenceId,
+            request.Direction,
+            request.Quote,
+            caller.Actor,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken).ConfigureAwait(false);
+        var item = await catalog.FindListItemAsync(
+            caller.TenantId, findingId, cancellationToken).ConfigureAwait(false);
+        return item is null ? Results.NotFound() : Results.Ok(item);
+    }
+
+    private static async Task<IResult> ListFindingTransitionsAsync(
+        Guid findingId,
+        HttpContext http,
+        FindingService findings,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var transitions = await findings
+            .ListTransitionsAsync(caller.TenantId, findingId, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Ok(transitions.Select(transition => new FindingTransitionView(
+            transition.Id,
+            transition.Kind.ToString(),
+            transition.FromStatus.ToString(),
+            transition.ToStatus.ToString(),
+            transition.ActorId,
+            transition.OccurredAtUtc,
+            transition.Reason,
+            transition.EvidenceReference,
+            transition.Detail)).ToArray());
+    }
+
+    private static async Task<IResult> ListFindingRetestsAsync(
+        Guid findingId,
+        HttpContext http,
+        FindingService findings,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var retests = await findings
+            .ListRetestsAsync(caller.TenantId, findingId, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Ok(retests.Select(retest => new FindingRetestView(
+            retest.Id,
+            retest.Result.ToString(),
+            retest.RetestedAtUtc,
+            retest.RoeReference,
+            retest.Method,
+            retest.ToolVersion,
+            retest.ActorId,
+            retest.Notes,
+            retest.Evidence?.EvidenceId)).ToArray());
+    }
+
+    private static async Task<IResult> CreateFindingRetestAsync(
+        Guid findingId,
+        CreateFindingRetestRequest request,
+        HttpContext http,
+        FindingRetestService retests,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var retest = await retests.RetestAsync(
+            caller.TenantId,
+            findingId,
+            new FindingRetestRequest(
+                request.Result,
+                request.Method,
+                request.ToolVersion,
+                request.ActionClass,
+                request.EvidenceId,
+                request.EvidenceDirection,
+                request.Quote,
+                request.Notes,
+                request.ApprovalId),
+            caller.Actor,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken).ConfigureAwait(false);
+        return Results.Created(
+            $"/api/governance/findings/{findingId}/retests/{retest.Id}",
+            new FindingRetestView(
+                retest.Id,
+                retest.Result.ToString(),
+                retest.RetestedAtUtc,
+                retest.RoeReference,
+                retest.Method,
+                retest.ToolVersion,
+                retest.ActorId,
+                retest.Notes,
+                retest.Evidence?.EvidenceId));
     }
 
     private static async Task<IResult> BroadcastAsync(
