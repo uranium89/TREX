@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.DependencyInjection;
 
 using Trex.Application.Agent;
@@ -7,6 +9,7 @@ using Trex.Application.Engagements;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
+using Trex.Application.Reporting;
 using Trex.Application.Scope;
 using Trex.Application.Time;
 using Trex.Domain.Agent;
@@ -109,6 +112,9 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}/graph", GetGraphAsync);
         group.MapGet("/engagements/{id:guid}/coverage", GetCoverageAsync);
         group.MapGet("/engagements/{id:guid}/intents", ListIntentsAsync);
+        group.MapGet("/engagements/{id:guid}/broadcast", BroadcastAsync);
+        group.MapGet("/engagements/{id:guid}/reports/preview", ReportPreviewAsync);
+        group.MapGet("/engagements/{id:guid}/reports/download", ReportDownloadAsync);
 
         return endpoints;
     }
@@ -890,6 +896,115 @@ internal static class GovernanceEndpoints
         var caller = ApiCaller.From(http);
         var intents = await plans.ListIntentsAsync(caller.TenantId, id, cancellationToken);
         return Results.Ok(intents.Select(GovernanceMapper.ToView).ToArray());
+    }
+
+    private static async Task<IResult> BroadcastAsync(
+        Guid id,
+        string? after,
+        int? limit,
+        HttpContext http,
+        AuditService audit,
+        IPlanRepository plans,
+        ITraceRepository traces,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var pageSize = Math.Clamp(limit ?? 100, 1, 200);
+        var cursor = DateTimeOffset.UtcNow.UtcTicks;
+        if (!string.IsNullOrWhiteSpace(after)
+            && long.TryParse(after, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            cursor = parsed;
+        }
+
+        var items = new List<BroadcastItem>();
+        var auditEntries = await audit
+            .ReadAsync(caller.TenantId, id.ToString("D"), cancellationToken)
+            .ConfigureAwait(false);
+        items.AddRange(auditEntries.Select(entry => new BroadcastItem(
+            $"audit:{entry.Sequence}",
+            "audit",
+            entry.Action,
+            entry.Reason ?? entry.Outcome.ToString(),
+            entry.ActorId,
+            entry.OccurredAtUtc)));
+
+        var intents = await plans.ListIntentsAsync(caller.TenantId, id, cancellationToken)
+            .ConfigureAwait(false);
+        items.AddRange(intents.Select(intent => new BroadcastItem(
+            $"intent:{intent.Id:D}",
+            "intent",
+            $"{intent.Kind} {intent.ActionName ?? intent.Goal}",
+            $"{intent.Status} · {intent.TargetHost ?? "no target"}"
+                + (intent.TargetPort is null ? string.Empty : $":{intent.TargetPort}"),
+            intent.ClaimedBy,
+            intent.UpdatedAtUtc)));
+
+        var tracePage = await traces.SearchAsync(
+            caller.TenantId,
+            id,
+            new TraceSearchQuery(Limit: pageSize),
+            pageSize,
+            cancellationToken).ConfigureAwait(false);
+        items.AddRange(tracePage.Items.Select(trace => new BroadcastItem(
+            $"trace:{trace.Id:D}",
+            "trace",
+            $"{trace.Source} {trace.ToolName ?? trace.WorkerId}",
+            Excerpt(trace.Content, 220),
+            trace.WorkerId,
+            trace.CreatedAtUtc)));
+
+        var page = items
+            .Where(item => item.OccurredAtUtc.UtcTicks < cursor)
+            .OrderByDescending(item => item.OccurredAtUtc)
+            .Take(pageSize)
+            .ToArray();
+        var nextCursor = page.Length == pageSize
+            ? page[^1].OccurredAtUtc.UtcTicks.ToString(CultureInfo.InvariantCulture)
+            : null;
+        return Results.Ok(new BroadcastPage(page, nextCursor));
+    }
+
+    private static string Excerpt(string content, int maxLength)
+    {
+        if (content.Length <= maxLength)
+        {
+            return content;
+        }
+
+        return content[..maxLength] + "…";
+    }
+
+    private static async Task<IResult> ReportPreviewAsync(
+        Guid id,
+        HttpContext http,
+        ReportService reports,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        var model = await reports.BuildModelAsync(
+            OperatorUser(caller), caller.TenantId, id, cancellationToken).ConfigureAwait(false);
+        return Results.Ok(model);
+    }
+
+    private static async Task<IResult> ReportDownloadAsync(
+        Guid id,
+        string? format,
+        HttpContext http,
+        ReportService reports,
+        CancellationToken cancellationToken)
+    {
+        var parsed = format?.ToLowerInvariant() switch
+        {
+            "html" => ReportFormat.Html,
+            "pdf" => ReportFormat.Pdf,
+            _ => ReportFormat.Markdown
+        };
+        var caller = ApiCaller.From(http);
+        var document = await reports.GenerateAsync(
+            OperatorUser(caller), caller.TenantId, id, parsed, cancellationToken)
+            .ConfigureAwait(false);
+        return Results.File(document.Content, document.ContentType, document.FileName);
     }
 
     private static async Task<EngagementDetailView?> BuildDetailAsync(

@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Trex.Application.Agent;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
+using Trex.Application.Reporting;
 
 namespace Trex.Web.Governance;
 
@@ -339,6 +340,77 @@ public sealed class GovernanceApiClient
         await GetAsync<List<TemplateListItem>>(
             "/api/governance/templates", cancellationToken).ConfigureAwait(false);
 
+    public Task<BroadcastPage> GetBroadcastAsync(
+        Guid id,
+        string? cursor = null,
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"/api/governance/engagements/{id}/broadcast?limit={limit}";
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            path += $"&after={Uri.EscapeDataString(cursor)}";
+        }
+
+        return GetAsync<BroadcastPage>(path, cancellationToken);
+    }
+
+    public Task<ReportModel> GetReportPreviewAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<ReportModel>(
+            $"/api/governance/engagements/{id}/reports/preview", cancellationToken);
+
+    public async Task<ReportDownload> DownloadReportAsync(
+        Guid id,
+        string format,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.GetAsync(
+            $"/api/governance/engagements/{id}/reports/download?format={Uri.EscapeDataString(format)}",
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        var content = await response.Content.ReadAsByteArrayAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? $"trex-report-{id:D}.{format}";
+        return new ReportDownload(
+            content,
+            response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
+            fileName);
+    }
+
+    public async Task<ReportDownload> DownloadFindingsExportAsync(
+        Guid id,
+        string format,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.GetAsync(
+            $"/api/export/findings/{id}?format={Uri.EscapeDataString(format)}",
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        var content = await response.Content.ReadAsByteArrayAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? $"trex-findings-{id:D}.{format}";
+        return new ReportDownload(
+            content,
+            response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
+            fileName);
+    }
+
     private async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
     {
         using var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false);
@@ -405,6 +477,8 @@ public sealed class GovernanceApiClient
 
     private sealed record ProblemDetail(string? Title, string? Detail);
 }
+
+public sealed record ReportDownload(byte[] Content, string ContentType, string FileName);
 
 /// <summary>Raised for a non-success governance API response.</summary>
 public sealed class GovernanceApiException(HttpStatusCode statusCode, string detail) : Exception(detail)

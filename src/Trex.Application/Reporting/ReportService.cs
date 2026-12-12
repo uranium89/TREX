@@ -79,11 +79,10 @@ public sealed class ReportService
         _tenant = tenant;
     }
 
-    public async Task<ReportDocument> GenerateAsync(
+    public async Task<ReportModel> BuildModelAsync(
         AuthenticatedUser user,
         string tenantId,
         Guid engagementId,
-        ReportFormat format,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
@@ -93,7 +92,7 @@ public sealed class ReportService
 
         var engagement = await _engagements.FindAsync(tenantId, engagementId, cancellationToken)
             .ConfigureAwait(false)
-            ?? throw new InvalidOperationException("Engagement does not exist.");
+            ?? throw new EngagementNotFoundException(tenantId, engagementId);
         var roe = await _roeRepository
             .FindCurrentApprovedAsync(tenantId, engagementId, cancellationToken)
             .ConfigureAwait(false);
@@ -121,7 +120,7 @@ public sealed class ReportService
                 retests.Count == 0 ? null : retests[^1].Result.ToString()));
         }
 
-        var model = new ReportModel(
+        return new ReportModel(
             engagement.Id,
             engagement.Name,
             engagement.State,
@@ -134,8 +133,19 @@ public sealed class ReportService
                 ? []
                 : roe.AllowRules.Select(rule => $"allow {rule.Pattern}").ToArray(),
             reportFindings);
+    }
 
-        var stem = $"trex-{engagement.Id:D}-{model.GeneratedAtUtc:yyyyMMddHHmmss}";
+    public async Task<ReportDocument> GenerateAsync(
+        AuthenticatedUser user,
+        string tenantId,
+        Guid engagementId,
+        ReportFormat format,
+        CancellationToken cancellationToken = default)
+    {
+        var model = await BuildModelAsync(user, tenantId, engagementId, cancellationToken)
+            .ConfigureAwait(false);
+
+        var stem = $"trex-{model.EngagementId:D}-{model.GeneratedAtUtc:yyyyMMddHHmmss}";
         return format switch
         {
             ReportFormat.Markdown => new ReportDocument(
