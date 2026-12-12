@@ -52,6 +52,8 @@ internal static class GovernanceEndpoints
         group.MapGet("/dashboard", GetDashboardAsync);
         group.MapGet("/findings", ListFindingsAsync);
         group.MapGet("/assets", SearchAssetsAsync);
+        group.MapGet("/llm/recording", ListLlmCallsAsync);
+        group.MapGet("/llm/recording/summary", GetLlmRecordingSummaryAsync);
         group.MapGet("/findings/{findingId:guid}", GetFindingAsync);
         group.MapPost("/engagements/{id:guid}/findings", CreateFindingAsync);
         group.MapPost("/findings/{findingId:guid}/severity", ReviewFindingSeverityAsync);
@@ -1188,6 +1190,33 @@ internal static class GovernanceEndpoints
         var deleted = await rules.DeleteAssetRuleAsync(caller.TenantId, ruleId, cancellationToken)
             .ConfigureAwait(false);
         return deleted ? Results.NoContent() : Results.NotFound();
+    }
+
+    private static async Task<IResult> ListLlmCallsAsync(
+        Guid? engagementId,
+        string? workerId,
+        string? q,
+        int? page,
+        int? pageSize,
+        HttpContext http,
+        Trex.Application.Llm.ILlmRecordingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await catalog.SearchAsync(
+            caller.TenantId,
+            new Trex.Application.Llm.LlmRecordingQuery(
+                engagementId, workerId, q, page ?? 1, pageSize ?? 20),
+            cancellationToken));
+    }
+
+    private static async Task<IResult> GetLlmRecordingSummaryAsync(
+        HttpContext http,
+        Trex.Application.Llm.ILlmRecordingCatalog catalog,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(await catalog.GetSummaryAsync(caller.TenantId, cancellationToken));
     }
 
     private static async Task<IResult> ListFindingsAsync(
