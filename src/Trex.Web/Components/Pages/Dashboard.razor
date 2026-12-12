@@ -1,0 +1,34 @@
+@page "/dashboard"
+@rendermode InteractiveServer
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Dashboard · TREX</PageTitle>
+
+<h1>Dashboard</h1>
+<p class="lede">
+    Tenant <strong>@Api.TenantId</strong>. Cross-engagement KPIs, active runs, findings, and
+    budget telemetry arrive with the dashboard milestone work.
+</p>
+
+<div class="kpi-grid">
+    <section class="card kpi">
+        <h2>Tasks</h2>
+        <p class="kpi-value">—</p>
+        <a href="/engagements">Open tasks</a>
+    </section>
+    <section class="card kpi">
+        <h2>Pending approvals</h2>
+        <p class="kpi-value">—</p>
+        <a href="/system/approvals">Review approvals</a>
+    </section>
+    <section class="card kpi">
+        <h2>Findings</h2>
+        <p class="kpi-value">—</p>
+        <a href="/findings">Open findings</a>
+    </section>
+    <section class="card kpi">
+        <h2>LLM budget</h2>
+        <p class="kpi-value">—</p>
+        <a href="/llm-recording">LLM recording</a>
+    </section>
+</div>

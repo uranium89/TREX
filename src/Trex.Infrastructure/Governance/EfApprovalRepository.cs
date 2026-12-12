@@ -41,6 +41,17 @@ public sealed class EfApprovalRepository(TrexDbContext dbContext) : IApprovalRep
         return records.Select(record => record.ToDomain()).ToArray();
     }
 
+    public async Task<int> CountPendingAsync(
+        string tenantId,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.ApprovalRequests
+            .AsNoTracking()
+            .CountAsync(
+                approval => approval.TenantId == tenantId
+                    && approval.Status == ApprovalStatus.Pending,
+                cancellationToken)
+            .ConfigureAwait(false);
+
     public async Task<ApprovalRequest?> FindApprovedForActionAsync(
         string tenantId,
         Guid engagementId,

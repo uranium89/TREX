@@ -42,6 +42,21 @@ public sealed class GovernanceApiClient
         await GetAsync<List<EngagementListItem>>("/api/governance/engagements", cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<GlobalSearchResultItem>> SearchAsync(
+        string query,
+        CancellationToken cancellationToken = default)
+    {
+        var encoded = Uri.EscapeDataString(query ?? string.Empty);
+        var response = await GetAsync<GlobalSearchResponse>(
+            $"/api/governance/search?q={encoded}", cancellationToken).ConfigureAwait(false);
+        return response.Items;
+    }
+
+    public Task<PendingApprovalCount> GetPendingApprovalCountAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<PendingApprovalCount>(
+            "/api/governance/approvals/pending-count", cancellationToken);
+
     public Task<EngagementDetailView?> GetEngagementAsync(
         Guid id,
         CancellationToken cancellationToken = default) =>
