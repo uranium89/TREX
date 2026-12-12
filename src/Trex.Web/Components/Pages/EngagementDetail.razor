@@ -3,6 +3,7 @@
 @implements IDisposable
 @using Trex.Application.Governance.Contracts
 @using Trex.Application.Reporting
+@using Trex.Web.Components.Engagements.Tabs
 @using Trex.Domain.Engagements
 @using Trex.Domain.Governance
 @inject Trex.Web.Governance.GovernanceApiClient Api
@@ -649,6 +650,14 @@ else
                 }
             }
         </section>
+    }
+    else if (activeTab == "exploration-graph")
+    {
+        <ExplorationGraphTab EngagementId="Id" />
+    }
+    else if (activeTab == "asset-coverage")
+    {
+        <AssetCoverageTab EngagementId="Id" />
     }
     else if (activeTab == "sessions")
     {

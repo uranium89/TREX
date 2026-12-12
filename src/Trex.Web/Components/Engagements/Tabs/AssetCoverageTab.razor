@@ -1,0 +1,280 @@
+@using Trex.Application.Graph
+@using Trex.Domain.Graph
+@inject Trex.Web.Governance.GovernanceApiClient Api
+@inject IJSRuntime JS
+
+<div class="graph-toolbar" role="group" aria-label="Asset coverage controls">
+    <div class="graph-legend card">
+        <strong>Asset coverage</strong>
+        @if (summary is not null)
+        {
+            <span>In scope @summary.Total</span>
+            <span>Tested @summary.Tested</span>
+            <span>Untested @summary.Untested</span>
+            <span>Denied @summary.Denied</span>
+            <span>Unknown @summary.Unknown</span>
+        }
+        <span class="meta">States: tested · untested · denied · unknown</span>
+    </div>
+    <div class="actions">
+        <button type="button" class="@(viewMode == "graph" ? "active" : "secondary")"
+                @onclick='() => viewMode = "graph"'>Graph view</button>
+        <button type="button" class="@(viewMode == "table" ? "active" : "secondary")"
+                @onclick='() => viewMode = "table"'>Accessible table view</button>
+        <button type="button" class="secondary" @onclick="ReloadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(coverage?.Notes))
+{
+    <p class="alert info" role="status">Partial/evidence-bound: @coverage.Notes</p>
+}
+
+@if (loading)
+{
+    <p role="status">Loading asset coverage…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (graph is null || graph.Assets.Count == 0)
+{
+    <p class="muted">No assets recorded yet.</p>
+}
+else if (viewMode == "table")
+{
+    <div class="table-wrap">
+        <table>
+            <caption>Assets and coverage (accessible view)</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Coverage</th>
+                    <th scope="col">Provenance</th>
+                    <th scope="col">Relationships</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var asset in graph.Assets)
+                {
+                    <tr @key="asset.Id">
+                        <td>@asset.Type</td>
+                        <td>@asset.Value</td>
+                        <td><span class="@CoverageClass(CoverageFor(asset.Id))">@CoverageFor(asset.Id)</span></td>
+                        <td>@(asset.Provenance ?? "—")</td>
+                        <td>
+                            @foreach (var edge in graph.AssetEdges.Where(item => item.FromAssetId == asset.Id))
+                            {
+                                <span class="badge">@edge.Relationship → @AssetLabel(edge.ToAssetId)</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    @if (graph.Assets.Count > visibleAssets.Count)
+    {
+        <p class="meta" role="status">
+            Showing @visibleAssets.Count of @graph.Assets.Count assets. Narrow the snapshot or use
+            the accessible table for the rest.
+        </p>
+    }
+    <div class="graph-shell" @ref="container">
+        <svg class="graph-canvas" viewBox="@ViewBox" data-graph-canvas
+             role="img" aria-label="Asset coverage graph with @graph.Assets.Count assets"
+             data-base-width="@Width" data-base-height="@Height">
+            <g data-graph-transform>
+                @foreach (var edge in visibleEdges)
+                {
+                    if (Positions.TryGetValue(edge.FromAssetId, out var from)
+                        && Positions.TryGetValue(edge.ToAssetId, out var to))
+                    {
+                        <path class="graph-edge" d="@($"M {from.X + 84} {from.Y + 22} L {to.X} {to.Y + 22}")" />
+                    }
+                }
+                @foreach (var asset in visibleAssets)
+                {
+                    var position = Positions[asset.Id];
+                    var selected = selectedAsset?.Id == asset.Id;
+                    <g class="@($"graph-node {(selected ? "selected" : null)}")"
+                       transform="@($"translate({position.X},{position.Y})")"
+                       tabindex="0" role="button"
+                       aria-label="@($"{asset.Type}: {asset.Value}, {CoverageFor(asset.Id)}")"
+                       @onclick="() => SelectAsset(asset)"
+                       @onkeydown="args => OnAssetKeyDownAsync(args, asset)">
+                        <circle cx="42" cy="27" r="27" class="@CoverageNodeClass(CoverageFor(asset.Id))" />
+                        <text x="42" y="31" text-anchor="middle" class="graph-node-label">@asset.Type.ToString()[..1]</text>
+                        <text x="78" y="24" class="graph-node-label">@Truncate(asset.Value, 22)</text>
+                        <text x="78" y="40" class="graph-node-type">@CoverageFor(asset.Id)</text>
+                    </g>
+                }
+            </g>
+        </svg>
+        <div class="graph-controls">
+            <button type="button" class="secondary small" aria-label="Zoom in" @onclick="ZoomInAsync">+</button>
+            <button type="button" class="secondary small" aria-label="Zoom out" @onclick="ZoomOutAsync">−</button>
+            <button type="button" class="secondary small" @onclick="FitAsync">Fit</button>
+        </div>
+        <svg class="graph-minimap" viewBox="@ViewBox" aria-hidden="true">
+            @foreach (var asset in visibleAssets)
+            {
+                var position = Positions[asset.Id];
+                <circle cx="@(position.X + 42)" cy="@(position.Y + 27)" r="6" class="minimap-dot" />
+            }
+            <rect class="graph-viewport" x="0" y="0" width="@Width" height="@Height" />
+        </svg>
+    </div>
+}
+
+@if (selectedAsset is not null)
+{
+    <aside class="graph-inspector card" aria-labelledby="asset-inspector-heading">
+        <div class="detail-header">
+            <h3 id="asset-inspector-heading">@selectedAsset.Value</h3>
+            <button type="button" class="ghost" @onclick="() => selectedAsset = null">Close</button>
+        </div>
+        <p class="meta">@selectedAsset.Type · @CoverageFor(selectedAsset.Id) · discovered @selectedAsset.DiscoveredAtUtc.ToString("u")</p>
+        <p>@(selectedAsset.Provenance ?? "No provenance recorded.")</p>
+        <h4>Linked exploration nodes</h4>
+        @if (LinkedNodes(selectedAsset.Id).Count == 0)
+        {
+            <p class="muted">No linked nodes.</p>
+        }
+        else
+        {
+            <ul class="list-plain">
+                @foreach (var node in LinkedNodes(selectedAsset.Id))
+                {
+                    <li><span class="badge">@node.Type</span> @node.Label</li>
+                }
+            </ul>
+        }
+    </aside>
+}
+
+@code {
+    [Parameter]
+    public Guid EngagementId { get; set; }
+
+    private GraphView? graph;
+    private IReadOnlyList<GraphAssetView> visibleAssets = [];
+    private IReadOnlyList<GraphAssetEdgeView> visibleEdges = [];
+    private CoverageReport? coverage;
+    private CoverageSummary? summary;
+    private IReadOnlyDictionary<Guid, GraphLayout.Position> Positions = new Dictionary<Guid, GraphLayout.Position>();
+    private bool loading = true;
+    private string? error;
+    private string viewMode = "graph";
+    private GraphAssetView? selectedAsset;
+    private ElementReference container;
+
+    private double Width { get; set; } = 600;
+    private double Height { get; set; } = 500;
+    private string ViewBox => $"-120 -120 {Width} {Height}";
+
+    protected override async Task OnParametersSetAsync() => await ReloadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (graph is not null && viewMode == "graph")
+        {
+            await JS.InvokeVoidAsync("trexGraph.enhance", container);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            graph = await Api.GetGraphAsync(EngagementId);
+            coverage = await Api.GetCoverageAsync(EngagementId);
+            summary = CoverageSummary.From(coverage);
+            visibleAssets = graph.Assets.Take(300).ToArray();
+            var ids = visibleAssets.Select(asset => asset.Id).ToHashSet();
+            visibleEdges = graph.AssetEdges
+                .Where(edge => ids.Contains(edge.FromAssetId) && ids.Contains(edge.ToAssetId))
+                .Take(600)
+                .ToArray();
+            var positions = GraphLayout.ComputeForce(
+                visibleAssets.Select(asset => asset.Id).ToArray(),
+                visibleEdges.Select(edge => (edge.FromAssetId, edge.ToAssetId)).ToArray());
+            Positions = positions;
+            Width = Math.Max(620, positions.Values.Select(item => item.X).DefaultIfEmpty(0).Max() + 220);
+            Height = Math.Max(520, positions.Values.Select(item => item.Y).DefaultIfEmpty(0).Max() + 180);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnAssetKeyDownAsync(KeyboardEventArgs args, GraphAssetView asset)
+    {
+        if (args.Key is "Enter" or " ")
+        {
+            SelectAsset(asset);
+            await Task.CompletedTask;
+        }
+    }
+
+    private void SelectAsset(GraphAssetView asset) => selectedAsset = asset;
+
+    private async Task ZoomInAsync() => await JS.InvokeVoidAsync("trexGraph.zoom", container, 1.25);
+
+    private async Task ZoomOutAsync() => await JS.InvokeVoidAsync("trexGraph.zoom", container, 0.8);
+
+    private async Task FitAsync() => await JS.InvokeVoidAsync("trexGraph.fit", container);
+
+    private ExplorationCoverage CoverageFor(Guid assetId) =>
+        coverage?.Assets.FirstOrDefault(item => item.Id == assetId)?.Status
+            ?? ExplorationCoverage.Unknown;
+
+    private IReadOnlyList<GraphNodeView> LinkedNodes(Guid assetId)
+    {
+        if (graph is null)
+        {
+            return [];
+        }
+
+        var nodeIds = graph.Anchors
+            .Where(anchor => anchor.AssetId == assetId)
+            .Select(anchor => anchor.NodeId)
+            .ToHashSet();
+        return graph.Nodes.Where(node => nodeIds.Contains(node.Id)).ToArray();
+    }
+
+    private string AssetLabel(Guid id) =>
+        graph?.Assets.FirstOrDefault(asset => asset.Id == id)?.Value ?? id.ToString("D");
+
+    private static string Truncate(string value, int length) =>
+        value.Length <= length ? value : value[..length] + "…";
+
+    private static string CoverageClass(ExplorationCoverage coverage) => coverage switch
+    {
+        ExplorationCoverage.Explored => "badge ok",
+        ExplorationCoverage.Denied => "badge danger",
+        ExplorationCoverage.Unknown => "badge warn",
+        _ => "badge"
+    };
+
+    private static string CoverageNodeClass(ExplorationCoverage coverage) => coverage switch
+    {
+        ExplorationCoverage.Explored => "asset-tested",
+        ExplorationCoverage.Denied => "asset-denied",
+        ExplorationCoverage.Unknown => "asset-unknown",
+        _ => "asset-untested"
+    };
+}
