@@ -69,8 +69,9 @@ dotnet run --project src/Trex.Api
 dotnet run --project src/Trex.Web
 ```
 
-The UI/API currently use a development `X-Actor-Id` header instead of authentication. Do not
-expose them to an untrusted network until OIDC/RBAC (#37) lands. See
+The local UI/API can use an explicitly enabled development `X-Actor-Id` header instead of
+authentication. The fallback is disabled by default; production uses OIDC/RBAC sessions. Do
+not expose the development fallback to an untrusted network. See
 [docs/ui.md](docs/ui.md) and [docs/adr/0010-governance-operations-ui.md](docs/adr/0010-governance-operations-ui.md).
 
 ## Safety invariants
