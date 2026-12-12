@@ -45,7 +45,11 @@ Validate locally with `deploy/helm/trex/verify.sh` (requires Helm).
 
 ## Upgrade/rollback
 
+- Deploy the signed image by digest from the release manifest. Verify the signature and
+  provenance first; see [docs/release-engineering/release-process.md](../release-engineering/release-process.md).
 - Apply migrations through the normal startup migrator (advisory-locked) or a job with the
   same lock; never run concurrent migrations.
 - Roll back the image and, if the schema change is not backward compatible, restore the
   database snapshot per the runbook. Test both paths in a staging deployment.
+- The release workflow verifies clean install, image upgrade, and rollback against a
+  disposable PostgreSQL database before publishing.

@@ -19,6 +19,8 @@ public sealed class HelmChartTests
         Assert.Contains("resources:", deployment, StringComparison.Ordinal);
         Assert.Contains("runAsNonRoot: true", values, StringComparison.Ordinal);
         Assert.Contains("readOnlyRootFilesystem: true", values, StringComparison.Ordinal);
+        Assert.Contains("digest: \"\"", values, StringComparison.Ordinal);
+        Assert.Contains(".Values.image.digest", deployment, StringComparison.Ordinal);
         Assert.Contains("HorizontalPodAutoscaler", hpa, StringComparison.Ordinal);
         Assert.Contains("PodDisruptionBudget", pdb, StringComparison.Ordinal);
         Assert.Contains("NetworkPolicy", networkPolicy, StringComparison.Ordinal);

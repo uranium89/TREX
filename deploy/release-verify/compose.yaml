@@ -1,0 +1,39 @@
+# Release-verification stack only. Do not use these fixed credentials or the header-auth
+# fallback in a production deployment. Production uses the Helm chart and a secret store.
+name: trex-release-verify
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_DB: trex
+      POSTGRES_USER: trex
+      POSTGRES_PASSWORD: release-verify-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trex -d trex"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  api:
+    image: ${TREX_IMAGE:?set TREX_IMAGE to the image under verification}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Trex: Host=db;Database=trex;Username=trex;Password=release-verify-only
+      Database__AutoMigrate: "true"
+      Auth__AllowHeaderFallback: "true"
+      Observability__UseConsoleLogging: "false"
+    ports:
+      - "127.0.0.1:${TREX_VERIFY_PORT:-18080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
