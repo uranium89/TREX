@@ -15,7 +15,7 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      {{- include "trex.labels" . | nindent 6 }}
+      {{- include "trex.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: worker
   template:
     metadata:

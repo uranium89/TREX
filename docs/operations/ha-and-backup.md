@@ -13,7 +13,10 @@
   pre-created Secret (`existingSecret`). Never put secrets in `values.yaml`.
 - NetworkPolicy defaulting to PostgreSQL, HTTPS, and Vault egress plus namespace ingress.
 
-Validate locally with `deploy/helm/trex/verify.sh` (requires Helm).
+Validate locally with `deploy/helm/trex/verify.sh` (requires Helm). A kind-based
+install/upgrade/rollback validation and the defects it found are recorded in
+[kubernetes-validation-results.md](kubernetes-validation-results.md). Managed PostgreSQL
+remains tracked in #145.
 
 ## Statelessness and leadership
 
