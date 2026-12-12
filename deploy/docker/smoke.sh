@@ -34,7 +34,7 @@ web_port="$("${compose[@]}" port web 8080 | awk -F: '{print $NF}')"
 }
 
 db_port="$("${compose[@]}" port db 5432 2>/dev/null || true)"
-if [[ -n "$db_port" && "$db_port" != ":0" ]]; then
+if [[ "$db_port" =~ ^(127\.0\.0\.1|0\.0\.0\.0|\[::\]):[0-9]+$ ]]; then
   echo "PostgreSQL must not be published to the host (got ${db_port})." >&2
   exit 1
 fi
