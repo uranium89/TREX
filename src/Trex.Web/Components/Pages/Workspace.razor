@@ -1,0 +1,178 @@
+@page "/workspace"
+@rendermode InteractiveServer
+@using Trex.Application.Governance.Contracts
+@using Trex.Application.Workspace
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Workspace · TREX</PageTitle>
+
+<h1>Workspace</h1>
+<p class="lede">
+    Read-only, redacted artifact browser. Paths are confined to the selected engagement and
+    binary files are never rendered.
+</p>
+
+<section class="panel" aria-label="Workspace filter">
+    <div class="toolbar-grid">
+        <div class="field">
+            <label for="workspace-engagement">Engagement</label>
+            <select id="workspace-engagement" value="@selectedEngagement" @onchange="OnEngagementChangedAsync">
+                <option value="">Select an engagement</option>
+                @foreach (var engagement in engagements)
+                {
+                    <option value="@engagement.Id">@engagement.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="workspace-path">Path</label>
+            <input id="workspace-path" value="@currentPath" @onchange="OnPathChangedAsync" placeholder="(root)" />
+        </div>
+        <div class="field">
+            <label>Preview</label>
+            <p class="meta">@previewText</p>
+        </div>
+    </div>
+</section>
+
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="grid two">
+    <section class="panel" aria-labelledby="workspace-files-heading">
+        <h2 id="workspace-files-heading">Files</h2>
+        @if (entries.Count == 0)
+        {
+            <p class="muted">No files in this directory.</p>
+        }
+        else
+        {
+            <ul class="list-plain">
+                @foreach (var entry in entries)
+                {
+                    <li>
+                        @if (entry.IsDirectory)
+                        {
+                            <button type="button" class="link-button" @onclick="() => BrowseAsync(entry.RelativePath)">
+                                📁 @entry.Name
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="link-button" @onclick="() => PreviewAsync(entry.RelativePath)">
+                                📄 @entry.Name <span class="meta">(@entry.SizeBytes B)</span>
+                            </button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="workspace-preview-heading">
+        <h2 id="workspace-preview-heading">Preview</h2>
+        @if (preview is null)
+        {
+            <p class="muted">Select a text file to preview it.</p>
+        }
+        else
+        {
+            <p class="meta">
+                @preview.RelativePath · @preview.SizeBytes B
+                @if (preview.Truncated)
+                {
+                    <span class="badge warn">truncated</span>
+                }
+                @if (preview.Redacted)
+                {
+                    <span class="badge">redacted</span>
+                }
+            </p>
+            <pre class="workspace-preview">@preview.Content</pre>
+        }
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<EngagementListItem> engagements = [];
+    private IReadOnlyList<WorkspaceEntry> entries = [];
+    private WorkspacePreview? preview;
+    private string selectedEngagement = string.Empty;
+    private string? currentPath;
+    private string? error;
+
+    private string previewText => preview is null ? "none" : preview.RelativePath;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            engagements = await Api.ListEngagementsAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task OnEngagementChangedAsync(ChangeEventArgs args)
+    {
+        selectedEngagement = args.Value?.ToString() ?? string.Empty;
+        currentPath = null;
+        preview = null;
+        await BrowseAsync(null);
+    }
+
+    private async Task OnPathChangedAsync(ChangeEventArgs args)
+    {
+        currentPath = args.Value?.ToString();
+        preview = null;
+        await BrowseAsync(currentPath);
+    }
+
+    private async Task BrowseAsync(string? path)
+    {
+        error = null;
+        preview = null;
+        if (!Guid.TryParse(selectedEngagement, out var engagementId))
+        {
+            entries = [];
+            return;
+        }
+
+        try
+        {
+            currentPath = path;
+            entries = await Api.ListWorkspaceAsync(engagementId, path);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            entries = [];
+            error = exception.Message;
+        }
+    }
+
+    private async Task PreviewAsync(string path)
+    {
+        if (!Guid.TryParse(selectedEngagement, out var engagementId))
+        {
+            return;
+        }
+
+        error = null;
+        try
+        {
+            preview = await Api.PreviewWorkspaceAsync(engagementId, path);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            preview = null;
+            error = exception.Message;
+        }
+    }
+}

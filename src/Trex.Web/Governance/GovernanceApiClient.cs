@@ -13,6 +13,8 @@ using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
 using Trex.Application.Llm;
 using Trex.Application.Reporting;
+using Trex.Application.Tools;
+using Trex.Application.Workspace;
 
 namespace Trex.Web.Governance;
 
@@ -359,6 +361,89 @@ public sealed class GovernanceApiClient
         }
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
+    }
+
+    public async Task<ToolExecutionPage> ListToolExecutionsAsync(
+        ToolExecutionQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"/api/tools/executions?page={query.Page}&pageSize={query.PageSize}";
+        if (query.EngagementId is { } engagementId)
+        {
+            path += $"&engagementId={engagementId:D}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Tool))
+        {
+            path += $"&tool={Uri.EscapeDataString(query.Tool)}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            path += $"&status={Uri.EscapeDataString(query.Status)}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Q))
+        {
+            path += $"&q={Uri.EscapeDataString(query.Q)}";
+        }
+
+        return await GetAsync<ToolExecutionPage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<WorkspaceEntry>> ListWorkspaceAsync(
+        Guid engagementId,
+        string? path = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = string.IsNullOrWhiteSpace(path)
+            ? string.Empty
+            : $"?path={Uri.EscapeDataString(path)}";
+        return await GetAsync<List<WorkspaceEntry>>(
+            $"/api/engagements/{engagementId:D}/workspace/files{query}", cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public Task<WorkspacePreview> PreviewWorkspaceAsync(
+        Guid engagementId,
+        string path,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<WorkspacePreview>(
+            $"/api/engagements/{engagementId:D}/workspace/preview?path={Uri.EscapeDataString(path)}",
+            cancellationToken);
+
+    public async Task<IReadOnlyList<SharedBrowserSessionView>> ListBrowserSessionsAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<SharedBrowserSessionView>>(
+            "/api/browser/sessions", cancellationToken).ConfigureAwait(false);
+
+    public Task<SharedBrowserStatusView> GetBrowserStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<SharedBrowserStatusView>("/api/browser/status", cancellationToken);
+
+    public Task<SharedBrowserLock> TakeoverBrowserAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SharedBrowserLock>(
+            HttpMethod.Post,
+            $"/api/browser/sessions/{sessionId}/takeover",
+            new { },
+            cancellationToken);
+
+    public async Task HandbackBrowserAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.PostAsJsonAsync(
+            $"/api/browser/sessions/{sessionId}/handback",
+            new { },
+            JsonOptions,
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
     }
 
     public async Task<IReadOnlyList<ChatConversationSummary>> ListChatConversationsAsync(

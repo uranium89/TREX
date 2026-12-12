@@ -7,6 +7,7 @@ using Trex.Api.Evidence;
 using Trex.Api.Export;
 using Trex.Api.Governance;
 using Trex.Api.Identity;
+using Trex.Api.Ops;
 using Trex.Application.Security;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Archive;
@@ -25,6 +26,7 @@ using Trex.Infrastructure.Retention;
 using Trex.Infrastructure.Scope;
 using Trex.Infrastructure.Security;
 using Trex.Infrastructure.Tools;
+using Trex.Infrastructure.Workspace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -61,11 +63,23 @@ builder.Services.AddScoped<Trex.Application.Chat.IChatRepository,
 builder.Services.AddScoped<Trex.Application.Chat.IChatReferenceResolver,
     Trex.Infrastructure.Chat.EfChatReferenceResolver>();
 builder.Services.AddScoped<Trex.Application.Chat.ChatService>();
+builder.Services.AddScoped<Trex.Application.Tools.IToolExecutionCatalog,
+    Trex.Infrastructure.Tools.EfToolExecutionCatalog>();
+builder.Services.AddSingleton(new Trex.Application.Workspace.WorkspaceBrowseOptions
+{
+    RootDirectory = builder.Configuration["Workspace:RootDirectory"] ?? string.Empty
+});
+builder.Services.AddScoped<Trex.Application.Workspace.IWorkspaceBrowserService,
+    Trex.Infrastructure.Workspace.LocalWorkspaceBrowserService>();
+builder.Services.AddSingleton<Trex.Application.Evidence.ISharedBrowserLockStore,
+    Trex.Infrastructure.Evidence.InMemorySharedBrowserLockStore>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<Trex.Application.Credentials.ICredentialStore,
     Trex.Infrastructure.Governance.EfCredentialStore>();
+builder.Services.AddScoped<Trex.Application.Evidence.IBrowserCaptureSessionStore,
+    Trex.Infrastructure.Evidence.EfBrowserCaptureSessionStore>();
 builder.Services.AddTrexIdentity();
 builder.Services.AddScoped<Trex.Application.Reporting.IPdfRenderer,
     Trex.Infrastructure.Reporting.SimplePdfRenderer>();
@@ -161,6 +175,7 @@ app.MapIdentityEndpoints();
 app.MapExportEndpoints();
 app.MapTrafficEndpoints();
 app.MapChatEndpoints();
+app.MapOpsEndpoints();
 
 app.Run();
 

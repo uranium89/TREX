@@ -65,6 +65,11 @@ public interface IBrowserCaptureSessionStore
         Guid engagementId,
         CancellationToken cancellationToken = default);
 
+    async Task<IReadOnlyList<BrowserCaptureSession>> ListAsync(
+        string tenantId,
+        CancellationToken cancellationToken = default) =>
+        await Task.FromResult<IReadOnlyList<BrowserCaptureSession>>([]).ConfigureAwait(false);
+
     Task SaveAsync(
         BrowserCaptureSession session,
         long expectedRevision,
