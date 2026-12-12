@@ -1,0 +1,166 @@
+@page "/system/asset-interception"
+@rendermode InteractiveServer
+@using Trex.Application.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Asset interception · TREX</PageTitle>
+
+<h1>Asset interception</h1>
+<p class="lede">
+    Target gates decide whether a discovered asset can be scanned. Assets outside approved
+    RoE scope remain PendingTargetApproval and are never scanned automatically.
+</p>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="grid two">
+    <section class="panel" aria-labelledby="asset-rules-heading">
+        <h2 id="asset-rules-heading">Gate rules</h2>
+        @if (rules.Count == 0)
+        {
+            <p class="muted">No asset interception rules.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Pattern</th>
+                            <th scope="col">Kind</th>
+                            <th scope="col">Gate</th>
+                            <th scope="col">Notes</th>
+                            <th scope="col">Delete</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var rule in rules)
+                        {
+                            <tr @key="rule.Id">
+                                <td>@rule.Pattern</td>
+                                <td>@rule.PatternKind</td>
+                                <td><span class="badge">@rule.GateMode</span></td>
+                                <td>@rule.Notes</td>
+                                <td><button type="button" class="danger small" @onclick="() => DeleteAsync(rule.Id)">Delete</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel" aria-labelledby="create-asset-rule-heading">
+        <h2 id="create-asset-rule-heading">Create gate rule</h2>
+        <div class="field">
+            <label for="asset-pattern">Pattern</label>
+            <input id="asset-pattern" @bind="pattern" maxlength="500" />
+        </div>
+        <div class="field">
+            <label for="asset-kind">Pattern kind</label>
+            <select id="asset-kind" @bind="patternKind">
+                <option value="Host">Host</option>
+                <option value="Cidr">Cidr</option>
+                <option value="DomainSuffix">DomainSuffix</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="asset-gate">Gate mode</label>
+            <select id="asset-gate" @bind="gateMode">
+                <option value="RequireApproval">RequireApproval</option>
+                <option value="Deny">Deny</option>
+                <option value="AllowInRoe">AllowInRoe</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="asset-notes">Notes</label>
+            <input id="asset-notes" @bind="notes" maxlength="1000" />
+        </div>
+        <div class="actions">
+            <button type="button" @onclick="CreateAsync" disabled="@busy">Create rule</button>
+        </div>
+    </section>
+</div>
+
+<section class="panel" aria-labelledby="posture-heading">
+    <h2 id="posture-heading">Target-gate posture</h2>
+    <ul class="list-plain">
+        <li><strong>AllowInRoe</strong> — the asset follows the approved RoE scope.</li>
+        <li><strong>RequireApproval</strong> — the asset is visible but cannot be scanned until an individual approval exists.</li>
+        <li><strong>Deny</strong> — the asset is blocked regardless of RoE.</li>
+        <li><strong>PendingTargetApproval</strong> — outside known scope; never scanned automatically.</li>
+    </ul>
+</section>
+
+@code {
+    private IReadOnlyList<AssetInterceptionRuleView> rules = [];
+    private string pattern = string.Empty;
+    private string patternKind = "Host";
+    private string gateMode = "RequireApproval";
+    private string notes = string.Empty;
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            rules = await Api.ListAssetInterceptionAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.CreateAssetInterceptionAsync(new CreateAssetInterceptionRuleRequest(
+                pattern, patternKind, gateMode, notes));
+            pattern = string.Empty;
+            notes = string.Empty;
+            statusMessage = "Asset gate rule created.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        busy = true;
+        try
+        {
+            await Api.DeleteAssetInterceptionAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

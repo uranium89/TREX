@@ -105,6 +105,10 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<EngagementCredentialRecord> EngagementCredentials => Set<EngagementCredentialRecord>();
 
+    public DbSet<InterceptionRuleRecord> InterceptionRules => Set<InterceptionRuleRecord>();
+
+    public DbSet<AssetInterceptionRuleRecord> AssetInterceptionRules => Set<AssetInterceptionRuleRecord>();
+
     public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
@@ -160,6 +164,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureEngagementWorkspace(modelBuilder);
         ConfigureRecordedHttpFlows(modelBuilder);
         ConfigureEngagementCredentials(modelBuilder);
+        ConfigureInterceptionRules(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -291,6 +296,34 @@ public sealed class TrexDbContext : DbContext
         credential.Property(item => item.DiscoveredAtUtc).HasColumnName("discovered_at_utc");
         credential.HasIndex(item => new { item.TenantId, item.EngagementId })
             .HasDatabaseName("ix_engagement_credentials_tenant_engagement");
+    }
+
+    private static void ConfigureInterceptionRules(ModelBuilder modelBuilder)
+    {
+        var rule = modelBuilder.Entity<InterceptionRuleRecord>();
+        rule.ToTable("interception_rules");
+        rule.HasKey(item => new { item.TenantId, item.Id });
+        rule.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        rule.Property(item => item.Id).HasColumnName("id");
+        rule.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        rule.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        rule.Property(item => item.MatcherKind).HasColumnName("matcher_kind").HasMaxLength(30);
+        rule.Property(item => item.Pattern).HasColumnName("pattern").HasMaxLength(2000);
+        rule.Property(item => item.Action).HasColumnName("action").HasMaxLength(20);
+        rule.Property(item => item.Reason).HasColumnName("reason").HasMaxLength(1000);
+        rule.Property(item => item.Priority).HasColumnName("priority");
+        rule.Property(item => item.Enabled).HasColumnName("enabled");
+
+        var assetRule = modelBuilder.Entity<AssetInterceptionRuleRecord>();
+        assetRule.ToTable("asset_interception_rules");
+        assetRule.HasKey(item => new { item.TenantId, item.Id });
+        assetRule.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        assetRule.Property(item => item.Id).HasColumnName("id");
+        assetRule.Property(item => item.Pattern).HasColumnName("pattern").HasMaxLength(500);
+        assetRule.Property(item => item.PatternKind).HasColumnName("pattern_kind").HasMaxLength(30);
+        assetRule.Property(item => item.GateMode).HasColumnName("gate_mode").HasMaxLength(30);
+        assetRule.Property(item => item.Notes).HasColumnName("notes").HasMaxLength(1000);
+        assetRule.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)
