@@ -1,0 +1,173 @@
+@using Trex.Application.Findings
+@using Trex.Domain.Findings
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<div class="actions">
+    <button type="button" class="secondary small" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    <button type="button" class="small" @onclick="OpenModal">Run retest</button>
+</div>
+
+@if (loading)
+{
+    <p role="status">Loading retests…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (retests.Count == 0)
+{
+    <p class="muted">No retests recorded.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <caption>Engagement retest history</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Finding</th>
+                    <th scope="col">Method</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Triggered by</th>
+                    <th scope="col">Time (UTC)</th>
+                    <th scope="col">Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var retest in retests)
+                {
+                    <tr @key="retest.RetestId">
+                        <td>@retest.FindingTitle</td>
+                        <td>@retest.Method v@retest.ToolVersion</td>
+                        <td><span class="badge">@retest.Result</span></td>
+                        <td>@retest.ActorId</td>
+                        <td>@retest.RetestedAtUtc.ToString("u")</td>
+                        <td>@(retest.Notes ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (modalOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseModal">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="retest-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="retest-heading">Run retest</h2>
+            <p class="lede">
+                Only verified findings can be retested. The retest is checked against the current
+                approved RoE and action policy.
+            </p>
+            <div class="field">
+                <label for="retest-finding">Finding ID</label>
+                <input id="retest-finding" @bind="findingId" placeholder="00000000-0000-0000-0000-000000000000" />
+            </div>
+            <div class="field">
+                <label for="retest-method">Method</label>
+                <input id="retest-method" @bind="method" maxlength="200" />
+            </div>
+            <div class="field">
+                <label for="retest-result">Result</label>
+                <select id="retest-result" @bind="result">
+                    <option value="CannotConfirm">CannotConfirm</option>
+                    <option value="StillReproducible">StillReproducible</option>
+                    <option value="Fixed">Fixed</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="retest-notes">Notes</label>
+                <textarea id="retest-notes" @bind="notes" maxlength="2000"></textarea>
+            </div>
+            @if (modalError is not null)
+            {
+                <p class="alert error" role="alert">@modalError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="SubmitAsync" disabled="@busy">Run retest</button>
+                <button type="button" class="ghost" @onclick="CloseModal">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid EngagementId { get; set; }
+
+    private IReadOnlyList<EngagementRetestItem> retests = [];
+    private bool loading = true;
+    private bool busy;
+    private bool modalOpen;
+    private string? error;
+    private string? modalError;
+    private string findingId = string.Empty;
+    private string method = "manual";
+    private string result = "CannotConfirm";
+    private string notes = string.Empty;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            retests = await Api.GetEngagementRetestsAsync(EngagementId);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void OpenModal()
+    {
+        modalError = null;
+        modalOpen = true;
+    }
+
+    private void CloseModal() => modalOpen = false;
+
+    private async Task SubmitAsync()
+    {
+        modalError = null;
+        if (!Guid.TryParse(findingId, out var parsedFinding))
+        {
+            modalError = "Enter a valid finding ID.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await Api.CreateFindingRetestAsync(
+                parsedFinding,
+                new CreateFindingRetestRequest(
+                    Enum.Parse<FindingRetestResult>(result),
+                    method,
+                    1,
+                    Trex.Domain.Governance.ActionClass.ActiveRead,
+                    Notes: string.IsNullOrWhiteSpace(notes) ? null : notes));
+            modalOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

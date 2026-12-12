@@ -25,6 +25,12 @@ public sealed class ApprovalService
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
+    public Task<IReadOnlyList<ApprovalRequest>> ListForEngagementAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        _repository.ListForEngagementAsync(tenantId, engagementId, cancellationToken);
+
     public async Task<ApprovalRequest> CreateAsync(
         string tenantId,
         Guid engagementId,

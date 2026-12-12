@@ -1,0 +1,84 @@
+@using Trex.Application.Governance.Contracts
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+@if (loading)
+{
+    <p role="status">Loading test assets…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (assets.Count == 0)
+{
+    <p class="muted">No assets discovered for this engagement yet.</p>
+}
+else
+{
+    <p class="alert info" role="status">
+        Assets outside approved scope remain PendingTargetApproval and are never scanned until authorized.
+    </p>
+    <div class="table-wrap">
+        <table>
+            <caption>Engagement test assets</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Asset</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Target gate</th>
+                    <th scope="col">Coverage</th>
+                    <th scope="col">Discovered (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var asset in assets)
+                {
+                    <tr @key="asset.Id">
+                        <td>@asset.Label</td>
+                        <td>@asset.AssetType</td>
+                        <td><span class="@GateClass(asset.TargetGateStatus)">@asset.TargetGateStatus</span></td>
+                        <td><span class="badge">@asset.Coverage</span></td>
+                        <td>@asset.DiscoveredAtUtc.ToString("u")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid EngagementId { get; set; }
+
+    private IReadOnlyList<TestAssetView> assets = [];
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            assets = await Api.GetTestAssetsAsync(EngagementId);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string GateClass(string gate) => gate switch
+    {
+        "Authorized" => "status-pill status-running",
+        "Denied" => "status-pill status-aborted",
+        _ => "status-pill status-paused"
+    };
+}

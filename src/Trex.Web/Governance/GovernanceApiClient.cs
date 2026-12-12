@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Trex.Application.Agent;
+using Trex.Application.Credentials;
 using Trex.Application.Evidence;
 using Trex.Application.Findings;
 using Trex.Application.Governance.Contracts;
@@ -357,6 +358,56 @@ public sealed class GovernanceApiClient
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<TestAssetView>> GetTestAssetsAsync(
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<TestAssetView>>(
+            $"/api/governance/engagements/{engagementId}/test-assets", cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<EngagementRetestItem>> GetEngagementRetestsAsync(
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<EngagementRetestItem>>(
+            $"/api/governance/engagements/{engagementId}/retests", cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CredentialListItem>> ListCredentialsAsync(
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<CredentialListItem>>(
+            $"/api/governance/engagements/{engagementId}/credentials", cancellationToken)
+            .ConfigureAwait(false);
+
+    public Task<CredentialListItem> StoreCredentialAsync(
+        Guid engagementId,
+        StoreCredentialRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<CredentialListItem>(
+            HttpMethod.Post,
+            $"/api/governance/engagements/{engagementId}/credentials",
+            request with { EngagementId = engagementId },
+            cancellationToken);
+
+    public async Task<string> RevealCredentialAsync(
+        Guid credentialId,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync<RevealResponse>(
+            HttpMethod.Post,
+            $"/api/governance/credentials/{credentialId}/reveal",
+            new { },
+            cancellationToken).ConfigureAwait(false);
+        return response.Secret;
+    }
+
+    public async Task<IReadOnlyList<ApprovalSummary>> GetApprovalHistoryAsync(
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<ApprovalSummary>>(
+            $"/api/governance/engagements/{engagementId}/approvals/history", cancellationToken)
+            .ConfigureAwait(false);
+
     public async Task<TrafficFlowPage> ListTrafficAsync(
         TrafficFlowQuery query,
         CancellationToken cancellationToken = default)
@@ -676,6 +727,8 @@ public sealed class GovernanceApiClient
 
     private sealed record ProblemDetail(string? Title, string? Detail);
 }
+
+public sealed record RevealResponse(string Secret);
 
 public sealed record IngestResponse(int Accepted);
 

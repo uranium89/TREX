@@ -1,0 +1,187 @@
+@using Trex.Application.Governance.Contracts
+@using Trex.Domain.Governance
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<div class="actions">
+    <button type="button" class="secondary small" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+</div>
+
+@if (loading)
+{
+    <p role="status">Loading approvals…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else
+{
+    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+    @if (actionError is not null)
+    {
+        <p class="alert error" role="alert">@actionError</p>
+    }
+
+    <h3>Pending</h3>
+    @if (pending.Count == 0)
+    {
+        <p class="muted">No pending interception approvals.</p>
+    }
+    else
+    {
+        <div class="field">
+            <label for="approval-note">Decision note (optional)</label>
+            <input id="approval-note" @bind="decisionReason" maxlength="1000" />
+        </div>
+        <div class="table-wrap">
+            <table>
+                <caption>Pending action approvals</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Requested by</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Target</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Expires (UTC)</th>
+                        <th scope="col">Decision</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var approval in pending)
+                    {
+                        <tr @key="approval.Id">
+                            <td>@approval.RequestedBy</td>
+                            <td>@approval.ActionClass / @approval.ActionName</td>
+                            <td>@approval.TargetHost:@approval.TargetPort</td>
+                            <td>@approval.RequestReason</td>
+                            <td>@approval.ExpiresAtUtc.ToString("u")</td>
+                            <td>
+                                @if (approval.RequestedBy == Api.ActorId)
+                                {
+                                    <span class="muted">Self-approval blocked</span>
+                                }
+                                else
+                                {
+                                    <button type="button" class="secondary small" disabled="@busy"
+                                            @onclick="() => DecideAsync(approval.Id, true)">Allow</button>
+                                    <button type="button" class="danger small" disabled="@busy"
+                                            @onclick="() => DecideAsync(approval.Id, false)">Deny</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h3>History</h3>
+    @if (history.Count == 0)
+    {
+        <p class="muted">No decisions recorded.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <caption>Approval history</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Action</th>
+                        <th scope="col">Target</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Decided by</th>
+                        <th scope="col">Decided (UTC)</th>
+                        <th scope="col">Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var approval in history)
+                    {
+                        <tr @key="approval.Id">
+                            <td>@approval.ActionClass / @approval.ActionName</td>
+                            <td>@approval.TargetHost:@approval.TargetPort</td>
+                            <td><span class="badge">@approval.Status</span></td>
+                            <td>@(approval.DecidedBy ?? "—")</td>
+                            <td>@(approval.DecidedAtUtc?.ToString("u") ?? "—")</td>
+                            <td>@(approval.DecisionReason ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid EngagementId { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private IReadOnlyList<ApprovalSummary> pending = [];
+    private IReadOnlyList<ApprovalSummary> history = [];
+    private bool loading = true;
+    private bool busy;
+    private string? error;
+    private string? actionError;
+    private string? statusMessage;
+    private string decisionReason = string.Empty;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var detail = await Api.GetEngagementAsync(EngagementId);
+            pending = detail?.PendingApprovals ?? [];
+            history = await Api.GetApprovalHistoryAsync(EngagementId);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task DecideAsync(Guid approvalId, bool approve)
+    {
+        busy = true;
+        actionError = null;
+        try
+        {
+            if (approve)
+            {
+                await Api.ApproveApprovalAsync(approvalId, new DecisionRequest(decisionReason));
+            }
+            else
+            {
+                await Api.DenyApprovalAsync(approvalId, new DecisionRequest(decisionReason));
+            }
+
+            statusMessage = approve ? "Approval recorded." : "Approval denied.";
+            await LoadAsync();
+            if (OnChanged.HasDelegate)
+            {
+                await OnChanged.InvokeAsync();
+            }
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

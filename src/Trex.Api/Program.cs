@@ -48,6 +48,9 @@ builder.Services.AddScoped<Trex.Application.Evidence.ITrafficFlowRepository,
     Trex.Infrastructure.Evidence.EfTrafficFlowRepository>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<Trex.Application.Credentials.ICredentialStore,
+    Trex.Infrastructure.Governance.EfCredentialStore>();
 builder.Services.AddTrexIdentity();
 builder.Services.AddScoped<Trex.Application.Reporting.IPdfRenderer,
     Trex.Infrastructure.Reporting.SimplePdfRenderer>();

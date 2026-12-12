@@ -119,6 +119,18 @@ public sealed record CreateFindingRetestRequest(
     string? Notes = null,
     Guid? ApprovalId = null);
 
+public sealed record EngagementRetestItem(
+    Guid RetestId,
+    Guid FindingId,
+    string FindingTitle,
+    string Result,
+    DateTimeOffset RetestedAtUtc,
+    string RoeReference,
+    string Method,
+    int ToolVersion,
+    string ActorId,
+    string? Notes);
+
 public interface IFindingCatalog
 {
     Task<FindingPage> SearchAsync(
@@ -129,5 +141,10 @@ public interface IFindingCatalog
     Task<FindingListItem?> FindListItemAsync(
         string tenantId,
         Guid findingId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<EngagementRetestItem>> ListRetestsForEngagementAsync(
+        string tenantId,
+        Guid engagementId,
         CancellationToken cancellationToken = default);
 }

@@ -1,0 +1,92 @@
+@using Trex.Application.Findings
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<div class="actions">
+    <a class="button-link small" href="/findings">Open cross-engagement workspace</a>
+    <button type="button" class="secondary small" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+</div>
+
+@if (loading)
+{
+    <p role="status">Loading findings…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (findings.Count == 0)
+{
+    <p class="muted">No findings recorded for this engagement.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <caption>Engagement findings</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Title</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Target</th>
+                    <th scope="col">Evidence</th>
+                    <th scope="col">Retests</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var finding in findings)
+                {
+                    <tr @key="finding.Id">
+                        <td><span class="@SeverityClass(finding.Severity)">@finding.Severity</span></td>
+                        <td>@finding.Title</td>
+                        <td><span class="badge">@finding.Status</span></td>
+                        <td>@finding.AffectedHost:@finding.AffectedPort</td>
+                        <td>@finding.EvidenceCount</td>
+                        <td>@finding.RetestCount (@(finding.LatestRetest ?? "—"))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid EngagementId { get; set; }
+
+    private IReadOnlyList<FindingListItem> findings = [];
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            findings = (await Api.ListFindingsAsync(new FindingSearchQuery(
+                EngagementId: EngagementId,
+                PageSize: 100))).Items;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string SeverityClass(string severity) => severity switch
+    {
+        "Critical" => "severity severity-critical",
+        "High" => "severity severity-high",
+        "Medium" => "severity severity-medium",
+        "Low" => "severity severity-low",
+        _ => "severity severity-info"
+    };
+}

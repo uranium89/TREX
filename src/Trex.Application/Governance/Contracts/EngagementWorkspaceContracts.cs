@@ -2,6 +2,14 @@ using Trex.Domain.Engagements;
 
 namespace Trex.Application.Governance.Contracts;
 
+public sealed record TestAssetView(
+    Guid Id,
+    string Label,
+    string AssetType,
+    string TargetGateStatus,
+    string Coverage,
+    DateTimeOffset DiscoveredAtUtc);
+
 public sealed record EngagementCategoryView(Guid Id, string Name, string ColorHex);
 
 public sealed record EngagementWorkspaceRow(
