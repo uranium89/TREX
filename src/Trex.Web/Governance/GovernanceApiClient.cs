@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Trex.Application.Agent;
+using Trex.Application.Evidence;
 using Trex.Application.Findings;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
@@ -356,6 +357,108 @@ public sealed class GovernanceApiClient
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
 
+    public async Task<TrafficFlowPage> ListTrafficAsync(
+        TrafficFlowQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var path = $"/api/traffic?page={query.Page}&pageSize={query.PageSize}";
+        if (query.EngagementId is { } engagementId)
+        {
+            path += $"&engagementId={engagementId:D}";
+        }
+
+        foreach (var (name, value) in new[]
+        {
+            ("host", query.Host),
+            ("method", query.Method),
+            ("path", query.Path),
+            ("bodyKeyword", query.BodyKeyword),
+            ("statusClass", query.StatusClass)
+        })
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                path += $"&{name}={Uri.EscapeDataString(value)}";
+            }
+        }
+
+        if (query.Status is { } status)
+        {
+            path += $"&status={status}";
+        }
+
+        if (query.MinBytes is { } min)
+        {
+            path += $"&minBytes={min}";
+        }
+
+        if (query.MaxBytes is { } max)
+        {
+            path += $"&maxBytes={max}";
+        }
+
+        return await GetAsync<TrafficFlowPage>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<TrafficStatusView> GetTrafficStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<TrafficStatusView>("/api/traffic/status", cancellationToken);
+
+    public Task<TrafficDetailView> GetTrafficDetailAsync(
+        Guid flowId,
+        bool raw = false,
+        CancellationToken cancellationToken = default) =>
+        GetAsync<TrafficDetailView>(
+            $"/api/traffic/{flowId}?raw={(raw ? "true" : "false")}", cancellationToken);
+
+    public async Task<int> IngestTrafficAsync(
+        TrafficIngestRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync<IngestResponse>(
+            HttpMethod.Post, "/api/traffic/ingest", request, cancellationToken)
+            .ConfigureAwait(false);
+        return response.Accepted;
+    }
+
+    public Task LinkTrafficToFindingAsync(
+        LinkTrafficToFindingRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<LinkResponse>(
+            HttpMethod.Post, "/api/traffic/link-finding", request, cancellationToken);
+
+    public async Task<int> DeleteTrafficHostAsync(
+        string host,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _http.DeleteAsync(
+            $"/api/traffic?host={Uri.EscapeDataString(host)}", cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        return (await response.Content.ReadFromJsonAsync<DeleteResponse>(
+            JsonOptions, cancellationToken).ConfigureAwait(false))?.Deleted ?? 0;
+    }
+
+    public async Task<int> PurgeTrafficAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await _http.DeleteAsync("/api/traffic/purge", cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+
+        return (await response.Content.ReadFromJsonAsync<DeleteResponse>(
+            JsonOptions, cancellationToken).ConfigureAwait(false))?.Deleted ?? 0;
+    }
+
     public async Task<FindingPage> ListFindingsAsync(
         FindingSearchQuery query,
         CancellationToken cancellationToken = default)
@@ -573,6 +676,12 @@ public sealed class GovernanceApiClient
 
     private sealed record ProblemDetail(string? Title, string? Detail);
 }
+
+public sealed record IngestResponse(int Accepted);
+
+public sealed record LinkResponse(Guid EvidenceId, Guid FindingId, int LinkedFlows);
+
+public sealed record DeleteResponse(int Deleted);
 
 public sealed record ReportDownload(byte[] Content, string ContentType, string FileName);
 

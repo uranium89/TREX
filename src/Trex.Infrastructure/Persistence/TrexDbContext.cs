@@ -101,6 +101,8 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<FindingRecord> Findings => Set<FindingRecord>();
 
+    public DbSet<RecordedHttpFlowRecord> RecordedHttpFlows => Set<RecordedHttpFlowRecord>();
+
     public DbSet<FindingEvidenceRecord> FindingEvidence => Set<FindingEvidenceRecord>();
 
     public DbSet<FindingTransitionRecord> FindingTransitions => Set<FindingTransitionRecord>();
@@ -154,6 +156,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureAuditEntries(modelBuilder);
         ConfigureEngagements(modelBuilder);
         ConfigureEngagementWorkspace(modelBuilder);
+        ConfigureRecordedHttpFlows(modelBuilder);
         ConfigureRulesOfEngagement(modelBuilder);
         ConfigureActionPolicies(modelBuilder);
         ConfigureApprovalRequests(modelBuilder);
@@ -237,6 +240,35 @@ public sealed class TrexDbContext : DbContext
         category.HasIndex(item => new { item.TenantId, item.Name })
             .HasDatabaseName("ix_engagement_categories_tenant_name")
             .IsUnique();
+    }
+
+    private static void ConfigureRecordedHttpFlows(ModelBuilder modelBuilder)
+    {
+        var flow = modelBuilder.Entity<RecordedHttpFlowRecord>();
+        flow.ToTable("recorded_http_flows");
+        flow.HasKey(item => new { item.TenantId, item.Id });
+        flow.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        flow.Property(item => item.Id).HasColumnName("id");
+        flow.Property(item => item.EngagementId).HasColumnName("engagement_id");
+        flow.Property(item => item.Source).HasColumnName("source").HasMaxLength(40);
+        flow.Property(item => item.TimestampUtc).HasColumnName("timestamp_utc");
+        flow.Property(item => item.Host).HasColumnName("host").HasMaxLength(255);
+        flow.Property(item => item.Method).HasColumnName("method").HasMaxLength(16);
+        flow.Property(item => item.Url).HasColumnName("url").HasMaxLength(2000);
+        flow.Property(item => item.Path).HasColumnName("path").HasMaxLength(1000);
+        flow.Property(item => item.StatusCode).HasColumnName("status_code");
+        flow.Property(item => item.ContentType).HasColumnName("content_type").HasMaxLength(200);
+        flow.Property(item => item.ResponseSizeBytes).HasColumnName("response_size_bytes");
+        flow.Property(item => item.RedactedRequestHeaders).HasColumnName("redacted_request_headers").HasMaxLength(8000);
+        flow.Property(item => item.RedactedRequestBodyPreview).HasColumnName("redacted_request_body_preview").HasMaxLength(4096);
+        flow.Property(item => item.RedactedResponseHeaders).HasColumnName("redacted_response_headers").HasMaxLength(8000);
+        flow.Property(item => item.RedactedResponseBodyPreview).HasColumnName("redacted_response_body_preview").HasMaxLength(4096);
+        flow.Property(item => item.EvidenceId).HasColumnName("evidence_id");
+        flow.Property(item => item.Sha256Hash).HasColumnName("sha256_hash").HasMaxLength(64);
+        flow.HasIndex(item => new { item.TenantId, item.EngagementId, item.TimestampUtc })
+            .HasDatabaseName("ix_http_flows_tenant_engagement_time");
+        flow.HasIndex(item => new { item.TenantId, item.Host })
+            .HasDatabaseName("ix_http_flows_tenant_host");
     }
 
     private static void ConfigureRulesOfEngagement(ModelBuilder modelBuilder)

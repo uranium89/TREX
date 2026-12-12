@@ -1,0 +1,551 @@
+@page "/traffic"
+@rendermode InteractiveServer
+@using Trex.Application.Evidence
+@using Trex.Application.Findings
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Traffic · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Traffic</h1>
+        <p class="lede">
+            Recorded HTTP flows. Headers and bodies are redacted by default; secrets and
+            cookies never appear in list responses.
+        </p>
+    </div>
+    <div class="actions">
+        @if (status is not null)
+        {
+            <span class="status-pill @(status.Recording ? "status-running" : "status-draft")">
+                @(status.Recording ? "Recording" : "Not recording")
+            </span>
+            <span class="meta">@status.TotalRecords records · port @status.Port</span>
+        }
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (actionError is not null)
+{
+    <div class="alert error" role="alert">@actionError</div>
+}
+
+<section class="panel" aria-label="Traffic filters">
+    <div class="toolbar-grid">
+        <div class="field">
+            <label for="traffic-host">Host</label>
+            <input id="traffic-host" value="@hostFilter" @onchange="OnHostChangedAsync" placeholder="app.lab.example" />
+        </div>
+        <div class="field">
+            <label for="traffic-method">Method</label>
+            <select id="traffic-method" value="@methodFilter" @onchange="OnMethodChangedAsync">
+                <option value="">All</option>
+                <option>GET</option><option>POST</option><option>PUT</option>
+                <option>DELETE</option><option>PATCH</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="traffic-path">Path</label>
+            <input id="traffic-path" value="@pathFilter" @onchange="OnPathChangedAsync" placeholder="/api/" />
+        </div>
+        <div class="field">
+            <label for="traffic-status">Status</label>
+            <select id="traffic-status" value="@statusClassFilter" @onchange="OnStatusChangedAsync">
+                <option value="">All</option>
+                <option>2xx</option><option>3xx</option><option>4xx</option><option>5xx</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="traffic-body">Response content</label>
+            <input id="traffic-body" value="@bodyKeyword" @onchange="OnBodyChangedAsync" placeholder="keyword" />
+        </div>
+        <div class="field">
+            <label for="traffic-min">Size min (B)</label>
+            <input id="traffic-min" type="number" min="0" @bind="minBytes" @bind:after="LoadAsync" />
+        </div>
+        <div class="field">
+            <label for="traffic-max">Size max (B)</label>
+            <input id="traffic-max" type="number" min="0" @bind="maxBytes" @bind:after="LoadAsync" />
+        </div>
+    </div>
+    <div class="actions">
+        <button type="button" class="danger small" @onclick="DeleteHostAsync">
+            @(confirmingAction == "delete-host" ? "Confirm delete target" : "Delete this target")
+        </button>
+        <button type="button" class="danger small" @onclick="PurgeAsync">
+            @(confirmingAction == "purge" ? "Confirm purge all" : "Purge all")
+        </button>
+        <span class="meta">Purge and delete fail when an active legal hold covers a flow.</span>
+    </div>
+</section>
+
+@if (selected.Count > 0)
+{
+    <div class="bulk-bar" role="status">
+        <strong>@selected.Count flows selected</strong>
+        <button type="button" class="small" @onclick="OpenLinkModal">Link to finding</button>
+        <button type="button" class="ghost small" @onclick="ClearSelection">Clear</button>
+    </div>
+}
+
+@if (loading)
+{
+    <p role="status" aria-live="polite">Loading traffic…</p>
+}
+else if (error is not null)
+{
+    <div class="alert error" role="alert">
+        <p>@error</p>
+        <button type="button" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+else if (flows.Count == 0)
+{
+    <div class="alert info">No traffic flows match these filters.</div>
+}
+else
+{
+    <div class="table-wrap panel">
+        <table>
+            <caption>Tenant @Api.TenantId HTTP flows</caption>
+            <thead>
+                <tr>
+                    <th scope="col"><span class="sr-only">Select</span></th>
+                    <th scope="col">Time (UTC)</th>
+                    <th scope="col">Host</th>
+                    <th scope="col">Method</th>
+                    <th scope="col">URL</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Content-Type</th>
+                    <th scope="col">Size (B)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var flow in flows)
+                {
+                    <tr @key="flow.Id">
+                        <td>
+                            <input type="checkbox" checked="@selected.Contains(flow.Id)"
+                                   aria-label="@($"Select {flow.Method} {flow.Url}")"
+                                   @onchange="args => ToggleSelection(flow.Id, args)" />
+                        </td>
+                        <td>@flow.TimestampUtc.ToString("u")</td>
+                        <td>@flow.Host</td>
+                        <td><span class="badge">@flow.Method</span></td>
+                        <td>
+                            <button type="button" class="link-button"
+                                    @onclick="() => ToggleDetailAsync(flow.Id)">
+                                @flow.Path
+                            </button>
+                        </td>
+                        <td><span class="@StatusClass(flow.StatusCode)">@flow.StatusCode</span></td>
+                        <td>@(string.IsNullOrWhiteSpace(flow.ContentType) ? "—" : flow.ContentType)</td>
+                        <td>@flow.ResponseSizeBytes</td>
+                    </tr>
+                    @if (expandedFlow?.Flow.Id == flow.Id)
+                    {
+                        <tr>
+                            <td colspan="8">
+                                <div class="traffic-detail">
+                                    <div class="detail-header">
+                                        <h3>@expandedFlow.Flow.Method @expandedFlow.Flow.Url</h3>
+                                        <button type="button" class="ghost small" @onclick="() => expandedFlow = null">Close</button>
+                                    </div>
+                                    <p class="meta">
+                                        @expandedFlow.Flow.Source · SHA-256 @expandedFlow.Flow.Sha256Hash[..12]…
+                                        @if (expandedFlow.Flow.EvidenceId is not null)
+                                        {
+                                            <span> · evidence @expandedFlow.Flow.EvidenceId.Value.ToString("D")[..8]</span>
+                                        }
+                                    </p>
+                                    @if (rawError is not null)
+                                    {
+                                        <p class="alert error" role="alert">@rawError</p>
+                                    }
+                                    <div class="field">
+                                        <button type="button" class="secondary small" @onclick="RevealRawAsync" disabled="@rawLoading">
+                                            @(rawLoading ? "Checking…" : "Reveal raw (audited)")
+                                        </button>
+                                        <span class="help">Requires ReadRawEvidence; raw payloads are not retained.</span>
+                                    </div>
+                                    <div class="grid two">
+                                        <div>
+                                            <h4>Request headers</h4>
+                                            <pre>@expandedFlow.RequestHeaders</pre>
+                                            <h4>Request body preview</h4>
+                                            <pre>@expandedFlow.RequestBody</pre>
+                                        </div>
+                                        <div>
+                                            <h4>Response headers</h4>
+                                            <pre>@expandedFlow.ResponseHeaders</pre>
+                                            <h4>Response body preview</h4>
+                                            <pre>@expandedFlow.ResponseBody</pre>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+        <div class="pagination">
+            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
+            <div class="actions">
+                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)"
+                        @onclick="PreviousPageAsync">Previous</button>
+                <button type="button" class="secondary small"
+                        disabled="@(page * pageSize >= total || loading)"
+                        @onclick="NextPageAsync">Next</button>
+                <select aria-label="Page size" value="@pageSize" @onchange="OnPageSizeChangedAsync">
+                    <option value="50">50 per page</option>
+                    <option value="100">100 per page</option>
+                </select>
+            </div>
+        </div>
+    </div>
+}
+
+@if (linkModalOpen)
+{
+    <div class="modal-backdrop" @onclick="CloseLinkModal">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="link-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="link-heading">Link @selected.Count flows to a finding</h2>
+            <p class="lede">The selected flow preview becomes verifiable evidence for the finding.</p>
+            <div class="field">
+                <label for="link-finding">Finding</label>
+                <select id="link-finding" @bind="linkFindingId">
+                    <option value="">Select a finding</option>
+                    @foreach (var finding in linkFindings)
+                    {
+                        <option value="@finding.Id">@finding.Title (@finding.Severity)</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="link-quote">Quote (optional; defaults to the response preview)</label>
+                <textarea id="link-quote" @bind="linkQuote" maxlength="2000"></textarea>
+            </div>
+            @if (linkError is not null)
+            {
+                <p class="alert error" role="alert">@linkError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="LinkToFindingAsync" disabled="@busy">Link</button>
+                <button type="button" class="ghost" @onclick="CloseLinkModal">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<RecordedHttpFlow> flows = [];
+    private TrafficStatusView? status;
+    private TrafficDetailView? expandedFlow;
+    private readonly HashSet<Guid> selected = [];
+    private IReadOnlyList<FindingListItem> linkFindings = [];
+    private string hostFilter = string.Empty;
+    private string methodFilter = string.Empty;
+    private string pathFilter = string.Empty;
+    private string statusClassFilter = string.Empty;
+    private string bodyKeyword = string.Empty;
+    private long? minBytes;
+    private long? maxBytes;
+    private int page = 1;
+    private int pageSize = 50;
+    private int total;
+    private bool loading = true;
+    private bool busy;
+    private bool rawLoading;
+    private bool linkModalOpen;
+    private string? error;
+    private string? actionError;
+    private string? rawError;
+    private string? linkError;
+    private string? statusMessage;
+    private string? confirmingAction;
+    private string linkFindingId = string.Empty;
+    private string linkQuote = string.Empty;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            status = await Api.GetTrafficStatusAsync();
+            var result = await Api.ListTrafficAsync(new TrafficFlowQuery(
+                Host: hostFilter,
+                Method: methodFilter,
+                Path: pathFilter,
+                BodyKeyword: bodyKeyword,
+                StatusClass: statusClassFilter,
+                MinBytes: minBytes,
+                MaxBytes: maxBytes,
+                Page: page,
+                PageSize: pageSize));
+            flows = result.Items;
+            total = result.Total;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnHostChangedAsync(ChangeEventArgs args)
+    {
+        hostFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnMethodChangedAsync(ChangeEventArgs args)
+    {
+        methodFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnPathChangedAsync(ChangeEventArgs args)
+    {
+        pathFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    {
+        statusClassFilter = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnBodyChangedAsync(ChangeEventArgs args)
+    {
+        bodyKeyword = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnPageSizeChangedAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var size) && size is 50 or 100)
+        {
+            pageSize = size;
+            page = 1;
+            await LoadAsync();
+        }
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (page > 1)
+        {
+            page--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (page * pageSize < total)
+        {
+            page++;
+            await LoadAsync();
+        }
+    }
+
+    private void ToggleSelection(Guid id, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            selected.Add(id);
+        }
+        else
+        {
+            selected.Remove(id);
+        }
+    }
+
+    private void ClearSelection() => selected.Clear();
+
+    private async Task ToggleDetailAsync(Guid id)
+    {
+        if (expandedFlow?.Flow.Id == id)
+        {
+            expandedFlow = null;
+            return;
+        }
+
+        rawError = null;
+        try
+        {
+            expandedFlow = await Api.GetTrafficDetailAsync(id);
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+    }
+
+    private async Task RevealRawAsync()
+    {
+        if (expandedFlow is null)
+        {
+            return;
+        }
+
+        rawLoading = true;
+        rawError = null;
+        try
+        {
+            expandedFlow = await Api.GetTrafficDetailAsync(expandedFlow.Flow.Id, raw: true);
+            statusMessage = "Raw reveal requested; access is audited.";
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            rawError = exception.Message;
+        }
+        finally
+        {
+            rawLoading = false;
+        }
+    }
+
+    private async Task OpenLinkModal()
+    {
+        linkError = null;
+        linkQuote = string.Empty;
+        linkFindingId = string.Empty;
+        linkModalOpen = true;
+        try
+        {
+            var first = flows.FirstOrDefault(flow => selected.Contains(flow.Id));
+            if (first is not null)
+            {
+                var page = await Api.ListFindingsAsync(new FindingSearchQuery(
+                    EngagementId: first.EngagementId, PageSize: 100));
+                linkFindings = page.Items;
+            }
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            linkError = exception.Message;
+        }
+    }
+
+    private void CloseLinkModal() => linkModalOpen = false;
+
+    private async Task LinkToFindingAsync()
+    {
+        if (!Guid.TryParse(linkFindingId, out var findingId))
+        {
+            linkError = "Select a finding.";
+            return;
+        }
+
+        busy = true;
+        linkError = null;
+        try
+        {
+            await Api.LinkTrafficToFindingAsync(new LinkTrafficToFindingRequest(
+                selected.ToArray(),
+                findingId,
+                string.IsNullOrWhiteSpace(linkQuote) ? null : linkQuote.Trim()));
+            statusMessage = "Traffic linked to the finding.";
+            linkModalOpen = false;
+            selected.Clear();
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            linkError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteHostAsync()
+    {
+        if (confirmingAction != "delete-host")
+        {
+            confirmingAction = "delete-host";
+            statusMessage = "Press delete again to remove all flows for this host.";
+            return;
+        }
+
+        confirmingAction = null;
+        busy = true;
+        try
+        {
+            var deleted = await Api.DeleteTrafficHostAsync(hostFilter);
+            statusMessage = $"{deleted} flows deleted.";
+            selected.Clear();
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task PurgeAsync()
+    {
+        if (confirmingAction != "purge")
+        {
+            confirmingAction = "purge";
+            statusMessage = "Press purge again to delete every traffic flow for this tenant.";
+            return;
+        }
+
+        confirmingAction = null;
+        busy = true;
+        try
+        {
+            var deleted = await Api.PurgeTrafficAsync();
+            statusMessage = $"{deleted} flows purged.";
+            selected.Clear();
+            await LoadAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            actionError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string StatusClass(int status) => status switch
+    {
+        >= 200 and < 300 => "badge ok",
+        >= 300 and < 400 => "badge",
+        >= 400 and < 500 => "badge warn",
+        >= 500 => "badge danger",
+        _ => "badge"
+    };
+}
