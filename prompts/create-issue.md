@@ -1,18 +1,59 @@
-Act as a senior engineer mentoring a junior developer. Break down [topic] into a project plan with this structure:
+Create a Milestone, Epic, and Issues about [TOPIC] for the [PROJECT / TECH STACK] repository.
+Each issue must be detailed enough that a junior developer (or a coding agent) can implement it
+without asking questions.
 
-Milestones: 3 to 5 phases, each with a title and a short summary of what will be delivered.
+## 1. Milestone
+- Name: "M[N] - [Title]"
+- 2-3 sentence summary of what ships when it's done
 
-Goals: for each milestone, 1 to 3 measurable goals that define "done."
+## 2. Epic
+- Goal and scope of the whole epic
+- List of child issues in dependency order
 
-Issues: for each goal, a list of GitHub-style issues, each containing:
+## 3. Issues
+For each issue, use this exact template:
 
-Title
-Description: what and why
-Technical details: relevant files, tools, libraries, or concepts
-Suggested solution: step-by-step approach, with code snippets or pseudocode where helpful
-Acceptance criteria: a checklist to verify completion
-Estimate and difficulty (easy, medium, or hard)
-Dependencies: any issues that must be done first
-Helpful resources: docs or tutorials to read
+**Title:** [Action verb] + [what], concise
 
-Assume the developer has basic programming knowledge but limited experience with [topic]. Order issues so earlier ones build the foundation for later ones.
+**Epic:** #[epic number]
+
+## Goal
+One short paragraph: what is replaced or added, and the expected end result.
+
+## Read These Existing Files First
+- Bullet list of real file paths the developer must read before coding
+- Add a short note for any file with a constraint (e.g., "important: X can only reference Y")
+
+## Architecture & Safety Rules (Must-Follow)
+Numbered rules covering:
+1. Project/layer boundaries (what must not reference what)
+2. Security rules (e.g., no tokens or secrets in browser storage or URLs)
+3. Auth/data-handling rules
+4. Build gates (warnings as errors, formatting, lint)
+
+## Step-by-Step Implementation Plan
+### Step 1: [Name] (`ProjectName`)
+- Exact file path to create or edit
+- Class/method/endpoint signatures, e.g. `GET /api/x?q={query}`
+- Behavior notes (limits, tenant scoping, what must never be returned)
+
+### Step 2, 3, ... (same format, ordered so each step builds on the previous)
+
+### Final Step: Tests
+- Exact test file path
+- Specific cases to verify (happy path, permissions, tenant isolation, edge cases)
+
+## Acceptance Criteria
+- [ ] Checkbox list, each item observable and testable
+- [ ] Last item: build, test, and format commands pass with 0 warnings
+
+## Metadata
+- Labels: area, type, priority (p1-must / p2-should), size (s/m/l), "copilot-ready"
+- Milestone: [name]
+- Dependencies: issues that must be done first
+
+## Rules for the output
+- Use real file paths and names from the repo; if unknown, mark them as [CONFIRM PATH]
+- Keep each issue to a size one developer can finish in 1-3 days; split anything larger
+- Use plain language and explain any project-specific term the first time it appears
+- Output in GitHub-flavored Markdown, ready to paste into a GitHub issue
