@@ -14,6 +14,7 @@ using Trex.Application.Graph;
 using Trex.Application.Llm;
 using Trex.Application.Registry;
 using Trex.Application.Reporting;
+using Trex.Application.SystemSettings;
 using Trex.Application.Tools;
 using Trex.Application.Workspace;
 
@@ -363,6 +364,61 @@ public sealed class GovernanceApiClient
 
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
+
+    public async Task<IReadOnlyList<SystemLogEntry>> GetSystemLogsAsync(
+        long afterSeq = 0,
+        string? level = null,
+        string? query = null,
+        int limit = 200,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"/api/system/logs?afterSeq={afterSeq}&limit={limit}";
+        if (!string.IsNullOrWhiteSpace(level))
+        {
+            path += $"&level={Uri.EscapeDataString(level)}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += $"&q={Uri.EscapeDataString(query)}";
+        }
+
+        return await GetAsync<List<SystemLogEntry>>(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<SystemSettingsView> GetSystemSettingsAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<SystemSettingsView>("/api/system/settings", cancellationToken);
+
+    public Task<SystemSettingsView> SetSystemSettingsAsync(
+        UpdateSystemSettingsRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SystemSettingsView>(
+            HttpMethod.Put, "/api/system/settings", request, cancellationToken);
+
+    public Task<SsrfCheckResult> CheckSsrfAsync(
+        string url,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SsrfCheckResult>(
+            HttpMethod.Post,
+            "/api/system/settings/ssrf-check",
+            new SsrfCheckRequest(url),
+            cancellationToken);
+
+    public async Task<IReadOnlyList<NotificationChannelView>> ListNotificationChannelsAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<NotificationChannelView>>(
+            "/api/system/notifications/channels", cancellationToken).ConfigureAwait(false);
+
+    public Task<NotificationTestResult> TestNotificationChannelAsync(
+        string kind,
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<NotificationTestResult>(
+            HttpMethod.Post,
+            $"/api/system/notifications/{Uri.EscapeDataString(kind)}/{id:D}/test",
+            new { },
+            cancellationToken);
 
     public async Task<IReadOnlyList<AgentDefinitionView>> ListAgentsAsync(
         CancellationToken cancellationToken = default) =>

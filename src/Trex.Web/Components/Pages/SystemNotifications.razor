@@ -1,0 +1,111 @@
+@page "/system/notifications"
+@rendermode InteractiveServer
+@using Trex.Application.SystemSettings
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Notifications · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Notifications</h1>
+        <p class="lede">Configured Webhook, SIEM, and ticket channels. Validation checks URL safety without sending traffic.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="kpi-grid">
+    <section class="card kpi"><h2>Total channels</h2><p class="kpi-value">@channels.Count</p></section>
+    <section class="card kpi"><h2>Active</h2><p class="kpi-value">@channels.Count(channel => channel.Enabled)</p></section>
+    <section class="card kpi"><h2>Recent failures</h2><p class="kpi-value">—</p></section>
+</div>
+
+<section class="panel" aria-labelledby="channels-heading">
+    <h2 id="channels-heading">Channels</h2>
+    @if (loading)
+    {
+        <p role="status">Loading channels…</p>
+    }
+    else if (channels.Count == 0)
+    {
+        <p class="muted">No notification channels configured.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Target</th><th scope="col">Enabled</th><th scope="col">Secret ref</th><th scope="col">Validate</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var channel in channels)
+                    {
+                        <tr @key="@($"{channel.Kind}:{channel.Id}:{channel.Target}")">
+                            <td><span class="badge">@channel.Kind</span></td>
+                            <td>@channel.Name</td>
+                            <td class="mono">@channel.Target</td>
+                            <td>@(channel.Enabled ? "Yes" : "No")</td>
+                            <td>@(channel.SecretReference ?? "—")</td>
+                            <td>
+                                <button type="button" class="secondary small" @onclick="() => ValidateAsync(channel)">Validate</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="panel" aria-labelledby="deliveries-heading">
+    <h2 id="deliveries-heading">Delivery history</h2>
+    <p class="muted">Delivery persistence is not enabled in this deployment; no delivery rows are claimed.</p>
+</section>
+
+@code {
+    private IReadOnlyList<NotificationChannelView> channels = [];
+    private bool loading = true;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            channels = await Api.ListNotificationChannelsAsync();
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ValidateAsync(NotificationChannelView channel)
+    {
+        try
+        {
+            var result = await Api.TestNotificationChannelAsync(channel.Kind, channel.Id);
+            statusMessage = $"{channel.Kind}: {result.Status} — {result.Detail}";
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+}
