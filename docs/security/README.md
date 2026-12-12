@@ -20,3 +20,5 @@ Related material:
 - [Compliance control mapping (draft)](../compliance/control-mapping.md) - SOC 2, ISO 27001, and OWASP ASVS evidence mapping for issue #48. Not a certification; human review required.
 
 - [Internal security assessment (December 2026)](internal-assessment-2026-12.md) - internal pre-assessment; not a substitute for the independent #47 assessment.
+
+- [M7 GA risk acceptance (time-bound)](risk-acceptance-2026-12.md) - human-owner exception for the missing independent assessment and compliance review; expires 2027-03-12.

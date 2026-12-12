@@ -2,7 +2,9 @@
 
 Status: drafted for GA readiness. The contact roster, legal disclosure timelines, and
 tabletop exercise require human ownership; do not commit personal contact data to this
-repository.
+repository. They are accepted as residual risk under the time-bound
+[GA risk acceptance](../security/risk-acceptance-2026-12.md) until 2027-03-12 and tracked in
+#113.
 
 ## Scope
 

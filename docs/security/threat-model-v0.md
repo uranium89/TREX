@@ -504,8 +504,9 @@ related capability is enabled. Unresolved decisions are tracked in #62.
 | Reviewer | Role | Date | Decision (approve / approve with conditions / reject) | Conditions or notes |
 | --- | --- | --- | --- | --- |
 | uranium89 | Human owner (v0) | 2026-12-11 | Approve | Approved via chat; follow-ups tracked in #62 |
-| TBD | Security reviewer (implementation gate) | | | Required before real target/model/sandbox/multi-tenant capabilities |
-| TBD | Engineering/governance reviewer (implementation gate) | | | Required before real target/model/sandbox/multi-tenant capabilities |
+| TBD | Security reviewer (implementation gate) | | | Required before real target/model/sandbox/multi-tenant capabilities; currently accepted as residual risk via the time-bound [GA risk acceptance](risk-acceptance-2026-12.md) |
+| TBD | Engineering/governance reviewer (implementation gate) | | | Required before real target/model/sandbox/multi-tenant capabilities; currently accepted as residual risk via the time-bound [GA risk acceptance](risk-acceptance-2026-12.md) |
+| uranium89 | Human owner (GA exception) | 2026-12-12 | Accept with conditions | Time-bound acceptance of missing independent assessment/compliance review; see [risk acceptance](risk-acceptance-2026-12.md). Not a certification. |
 
 ## Appendix A: STRIDE prompts
 

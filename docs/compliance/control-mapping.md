@@ -133,8 +133,10 @@ use ASVS 4.0.3.
 
 | Review | Reviewer | Date | Decision | Notes |
 | --- | --- | --- | --- | --- |
-| Security/engineering review | TBD | | | Must validate control claims and evidence |
-| Compliance/legal review | TBD | | | Must validate scope, applicability, privacy, and customer responsibilities |
-| Maintenance owner appointment | TBD | | | Named owner and cadence |
+| Security/engineering review | Not obtained | 2026-12-12 | Accepted as residual risk | Time-bound [GA risk acceptance](../security/risk-acceptance-2026-12.md); review still required by 2027-03-12 (#113) |
+| Compliance/legal review | Not obtained | 2026-12-12 | Accepted as residual risk | No certification claim; review still required by 2027-03-12 (#113) |
+| Maintenance owner appointment | `uranium89` (interim) | 2026-12-12 | Interim owner | Quarterly cadence; named compliance owner still required (#113) |
 
-Until this table is completed, this document is an internal draft and issue #48 remains open.
+This remains an internal draft, not a certification. The human owner accepted the residual
+risk of proceeding without review until 2027-03-12; see
+[`risk-acceptance-2026-12.md`](../security/risk-acceptance-2026-12.md).
