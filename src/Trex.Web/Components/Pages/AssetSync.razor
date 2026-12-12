@@ -1,0 +1,206 @@
+@page "/asset-sync"
+@rendermode InteractiveServer
+@using Trex.Application.Graph
+@using Trex.Application.Governance.Contracts
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Asset Sync · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Asset Sync</h1>
+        <p class="lede">
+            Import external ASM inventory. Importing never authorizes scanning; staging creates a
+            Draft RoE only and still needs separate human approval.
+        </p>
+    </div>
+</div>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+<div class="tabs" role="tablist">
+    <button type="button" class="@(source == "file" ? "tab active" : "tab")" @onclick='() => source = "file"'>JSON / CSV import</button>
+    <button type="button" class="@(source == "connector" ? "tab active" : "tab")" @onclick='() => source = "connector"'>ScopeSentry API</button>
+</div>
+
+<section class="panel">
+    @if (source == "connector")
+    {
+        <div class="field">
+            <label for="sync-url">Connector URL (JSON asset export)</label>
+            <input id="sync-url" @bind="connectorUrl" placeholder="https://asm.example.com/export" />
+        </div>
+        <p class="help">Loopback, private, and metadata addresses are rejected before any request.</p>
+    }
+    else
+    {
+        <div class="field">
+            <label for="sync-payload">Payload (JSON array or CSV <code>type,value</code>)</label>
+            <textarea id="sync-payload" rows="8" @bind="payload"></textarea>
+        </div>
+    }
+    <div class="actions">
+        <button type="button" @onclick="PreviewAsync" disabled="@busy">Preview import</button>
+    </div>
+</section>
+
+@if (preview is not null)
+{
+    <section class="panel" aria-labelledby="preview-heading">
+        <h2 id="preview-heading">Preview</h2>
+        <p class="meta">@preview.NewAssetsCount new · @preview.DuplicateSkippedCount already exist</p>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Kind</th><th scope="col">Value</th><th scope="col">State</th></tr></thead>
+                <tbody>
+                    @foreach (var item in preview.Items)
+                    {
+                        <tr>
+                            <td><span class="badge">@item.Kind</span></td>
+                            <td>@item.Value</td>
+                            <td><span class="@(item.IsNew ? "badge ok" : "badge")">@(item.IsNew ? "New" : "Already exists")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="actions">
+            <button type="button" @onclick="ImportAsync" disabled="@busy">Import to Asset Graph</button>
+        </div>
+    </section>
+}
+
+@if (preview is not null && preview.NewAssetsCount > 0)
+{
+    <section class="panel" aria-labelledby="stage-heading">
+        <h2 id="stage-heading">Stage selected assets into a Draft RoE</h2>
+        <div class="toolbar-grid">
+            <div class="field">
+                <label for="stage-engagement">Engagement</label>
+                <select id="stage-engagement" value="@engagementId" @onchange="OnEngagementChanged">
+                    <option value="">Select engagement</option>
+                    @foreach (var engagement in engagements)
+                    {
+                        <option value="@engagement.Id">@engagement.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="stage-party">Authorizing party</label>
+                <input id="stage-party" @bind="authorizingParty" maxlength="300" />
+            </div>
+        </div>
+        <div class="actions">
+            <button type="button" class="secondary" @onclick="StageAsync" disabled="@busy">Create Draft RoE</button>
+        </div>
+    </section>
+}
+
+@code {
+    private string source = "file";
+    private string payload = "[\n  {\"type\":\"host\",\"value\":\"app.lab.example\"},\n  {\"type\":\"ip\",\"value\":\"203.0.113.10\"}\n]";
+    private string connectorUrl = string.Empty;
+    private string engagementId = string.Empty;
+    private string authorizingParty = "Asset sync staging";
+    private AssetSyncPreviewResult? preview;
+    private IReadOnlyList<EngagementListItem> engagements = [];
+    private bool busy;
+    private string? error;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            engagements = await Api.ListEngagementsAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private void OnEngagementChanged(ChangeEventArgs args) =>
+        engagementId = args.Value?.ToString() ?? string.Empty;
+
+    private async Task PreviewAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            preview = await Api.PreviewAssetSyncAsync(new AssetSyncPreviewRequest(
+                source == "file" ? payload : null,
+                source == "file" ? "auto" : null,
+                source == "connector" ? connectorUrl : null));
+            statusMessage = "Preview ready.";
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (preview is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var imported = await Api.ImportAssetSyncAsync(
+                preview.Items.Where(item => item.IsNew).ToArray());
+            statusMessage = $"Imported {imported.NewAssetsCount} assets; {imported.DuplicateSkippedCount} skipped.";
+            preview = await Api.PreviewAssetSyncAsync(new AssetSyncPreviewRequest(
+                source == "file" ? payload : null,
+                source == "file" ? "auto" : null,
+                source == "connector" ? connectorUrl : null));
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task StageAsync()
+    {
+        if (preview is null || !Guid.TryParse(engagementId, out var parsedEngagement))
+        {
+            error = "Select an engagement.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Api.StageAssetSyncAsync(new AssetSyncStageRequest(
+                parsedEngagement,
+                preview.Items.Where(item => item.IsNew).ToArray(),
+                authorizingParty));
+            statusMessage = $"Draft RoE v{result.RoeVersion} created with {result.RuleCount} rules. "
+                + "It still requires independent approval.";
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

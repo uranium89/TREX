@@ -6,6 +6,7 @@ using Trex.Api.Chat;
 using Trex.Api.Evidence;
 using Trex.Api.Export;
 using Trex.Api.Governance;
+using Trex.Api.Graph;
 using Trex.Api.Identity;
 using Trex.Api.Llm;
 using Trex.Api.Ops;
@@ -80,6 +81,8 @@ builder.Services.AddSingleton<Trex.Application.Evidence.ISharedBrowserLockStore,
     Trex.Infrastructure.Evidence.InMemorySharedBrowserLockStore>();
 builder.Services.AddScoped<Trex.Application.Registry.ISystemRegistryStore,
     Trex.Infrastructure.Registry.EfSystemRegistryStore>();
+builder.Services.AddScoped<Trex.Application.Graph.IAssetSyncService,
+    Trex.Infrastructure.Graph.EfAssetSyncService>();
 builder.Services.AddScoped<Trex.Application.Llm.ILlmAdminService,
     Trex.Infrastructure.Llm.EfLlmAdminService>();
 builder.Services.AddScoped<Trex.Application.SystemSettings.ISystemSettingsService,
@@ -196,6 +199,7 @@ app.MapOpsEndpoints();
 app.MapSystemRegistryEndpoints();
 app.MapSystemConsoleEndpoints();
 app.MapLlmAdminEndpoints();
+app.MapAssetSyncEndpoints();
 
 app.Run();
 

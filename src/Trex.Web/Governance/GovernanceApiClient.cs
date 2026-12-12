@@ -851,6 +851,32 @@ public sealed class GovernanceApiClient
         }
     }
 
+    public Task<AssetSyncPreviewResult> PreviewAssetSyncAsync(
+        AssetSyncPreviewRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AssetSyncPreviewResult>(
+            HttpMethod.Post, "/api/assets/sync/preview", request, cancellationToken);
+
+    public Task<AssetSyncPreviewResult> ImportAssetSyncAsync(
+        IReadOnlyList<AssetSyncItem> items,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AssetSyncPreviewResult>(
+            HttpMethod.Post,
+            "/api/assets/sync/import",
+            new AssetSyncImportRequest(items),
+            cancellationToken);
+
+    public Task<AssetSyncStageResult> StageAssetSyncAsync(
+        AssetSyncStageRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AssetSyncStageResult>(
+            HttpMethod.Post, "/api/assets/sync/stage-roe", request, cancellationToken);
+
+    public async Task<IReadOnlyList<AssetSyncHistoryItem>> GetAssetSyncHistoryAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<AssetSyncHistoryItem>>(
+            "/api/assets/sync/history", cancellationToken).ConfigureAwait(false);
+
     public async Task<AssetSearchPage> SearchAssetsAsync(
         string? dsl,
         int page = 1,
