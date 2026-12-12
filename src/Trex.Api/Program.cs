@@ -46,6 +46,8 @@ builder.Services.AddScoped<Trex.Application.Findings.IFindingCatalog,
     Trex.Infrastructure.Findings.EfFindingCatalog>();
 builder.Services.AddScoped<Trex.Application.Evidence.ITrafficFlowRepository,
     Trex.Infrastructure.Evidence.EfTrafficFlowRepository>();
+builder.Services.AddScoped<Trex.Application.Graph.IGlobalAssetCatalog,
+    Trex.Infrastructure.Graph.EfGlobalAssetCatalog>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
 builder.Services.AddDataProtection();

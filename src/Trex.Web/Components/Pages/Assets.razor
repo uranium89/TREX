@@ -1,0 +1,183 @@
+@page "/assets"
+@rendermode InteractiveServer
+@using Trex.Application.Graph
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Assets · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Assets</h1>
+        <p class="lede">
+            Global tenant inventory. Structured filters: <code>type:host</code>,
+            <code>value:*.example.com</code>, <code>engagement:name</code>,
+            <code>source:proxy</code>, or free text.
+        </p>
+    </div>
+    <div class="actions">
+        <button type="button" class="@(viewMode == "hierarchy" ? "active" : "secondary")"
+                @onclick='() => viewMode = "hierarchy"'>Hierarchy</button>
+        <button type="button" class="@(viewMode == "table" ? "active" : "secondary")"
+                @onclick='() => viewMode = "table"'>Table</button>
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+
+<section class="panel" aria-label="Asset filters">
+    <div class="toolbar-grid">
+        <div class="field">
+            <label for="asset-search">Structured search</label>
+            <input id="asset-search" value="@searchText" @onchange="OnSearchChangedAsync"
+                   placeholder="type:host value:*.lab.example" />
+        </div>
+        <div class="field">
+            <label>Matches</label>
+            <p class="toolbar-count">@total assets</p>
+        </div>
+        <div class="field">
+            <label>Parsed filter</label>
+            <p class="meta">@(result?.ParsedFilter ?? "none")</p>
+        </div>
+    </div>
+</section>
+
+@if (loading)
+{
+    <p role="status">Loading assets…</p>
+}
+else if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+else if (items.Count == 0)
+{
+    <p class="muted">No assets match this tenant and filter.</p>
+}
+else if (viewMode == "table")
+{
+    <div class="table-wrap panel">
+        <table>
+            <caption>Tenant @Api.TenantId assets</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Engagement</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Edges</th>
+                    <th scope="col">Discovered (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var asset in items)
+                {
+                    <tr @key="asset.Id">
+                        <td><span class="badge">@asset.Type</span></td>
+                        <td>@asset.Value</td>
+                        <td><a href="@($"/engagements/{asset.EngagementId}?tab=test-assets")">@(string.IsNullOrEmpty(asset.EngagementName) ? asset.EngagementId.ToString("D")[..8] : asset.EngagementName)</a></td>
+                        <td>@asset.Source</td>
+                        <td>@asset.EdgeCount</td>
+                        <td>@asset.DiscoveredAtUtc.ToString("u")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="pagination">
+            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
+            <div class="actions">
+                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)" @onclick="PreviousPageAsync">Previous</button>
+                <button type="button" class="secondary small" disabled="@(page * pageSize >= total || loading)" @onclick="NextPageAsync">Next</button>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="panel">
+        <p class="meta">Companies / roots appear first when a Contains relationship exists; otherwise assets render flat.</p>
+        <ul class="asset-tree">
+            @foreach (var root in Roots())
+            {
+                @RenderNode(root, 0)
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<GlobalAssetItem> items = [];
+    private AssetSearchPage? result;
+    private string searchText = string.Empty;
+    private string viewMode = "hierarchy";
+    private int page = 1;
+    private int pageSize = 50;
+    private int total;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            result = await Api.SearchAssetsAsync(searchText, page, pageSize);
+            items = result.Items;
+            total = result.Total;
+        }
+        catch (Exception exception) when (
+            exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnSearchChangedAsync(ChangeEventArgs args)
+    {
+        searchText = args.Value?.ToString() ?? string.Empty;
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (page > 1)
+        {
+            page--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (page * pageSize < total)
+        {
+            page++;
+            await LoadAsync();
+        }
+    }
+
+    private IEnumerable<GlobalAssetItem> Roots()
+    {
+        var ids = items.Select(item => item.Id).ToHashSet();
+        return items.Where(item => item.ParentAssetId is null || !ids.Contains(item.ParentAssetId.Value))
+            .OrderBy(item => item.Type)
+            .ThenBy(item => item.Value);
+    }
+
+    private RenderFragment RenderNode(GlobalAssetItem asset, int depth) => @<li style="@($"padding-left:{depth * 1.1}rem")">
+        <span class="badge">@asset.Type</span>
+        <strong>@asset.Value</strong>
+        <span class="meta"> · @(string.IsNullOrEmpty(asset.EngagementName) ? asset.EngagementId.ToString("D")[..8] : asset.EngagementName)</span>
+        @foreach (var child in items.Where(item => item.ParentAssetId == asset.Id).OrderBy(item => item.Value))
+        {
+            @RenderNode(child, depth + 1)
+        }
+    </li>;
+}
