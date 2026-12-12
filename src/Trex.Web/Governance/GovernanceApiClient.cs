@@ -365,6 +365,46 @@ public sealed class GovernanceApiClient
         return GetAsync<BroadcastPage>(path, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<LlmProfileView>> ListLlmProfilesAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<LlmProfileView>>(
+            "/api/system/llm/profiles", cancellationToken).ConfigureAwait(false);
+
+    public Task<LlmProfileView> CreateLlmProfileAsync(
+        CreateLlmProfileRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<LlmProfileView>(
+            HttpMethod.Post, "/api/system/llm/profiles", request, cancellationToken);
+
+    public Task<LlmProfileView> ActivateLlmProfileAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<LlmProfileView>(
+            HttpMethod.Post,
+            $"/api/system/llm/profiles/{id}/activate",
+            new { },
+            cancellationToken);
+
+    public async Task DeleteLlmProfileAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.DeleteAsync(
+            $"/api/system/llm/profiles/{id}", cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GovernanceApiException(response.StatusCode, "The profile could not be deleted.");
+        }
+    }
+
+    public Task<LlmRetryPolicyView> GetLlmRetryPolicyAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<LlmRetryPolicyView>("/api/system/llm/retry-policy", cancellationToken);
+
+    public Task<LlmRetryPolicyView> SetLlmRetryPolicyAsync(
+        LlmRetryPolicyView policy,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<LlmRetryPolicyView>(
+            HttpMethod.Put, "/api/system/llm/retry-policy", policy, cancellationToken);
+
     public async Task<IReadOnlyList<SystemLogEntry>> GetSystemLogsAsync(
         long afterSeq = 0,
         string? level = null,
