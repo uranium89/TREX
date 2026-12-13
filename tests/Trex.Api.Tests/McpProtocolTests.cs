@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using Trex.Application.Engagements;
 using Trex.Application.Identity;
@@ -133,7 +136,7 @@ public sealed class McpProtocolTests
     private static McpServerService Service() => new(new EmptyMcpToolSet(), new EmptyMcpResourceSet());
 }
 
-/// <summary>HTTP-level checks for the <c>/mcp</c> endpoint skeleton (unauthenticated until a later issue).</summary>
+/// <summary>HTTP-level checks for the <c>/mcp</c> endpoint.</summary>
 [Collection(ApiTestGroup.Name)]
 public sealed class McpEndpointTests(ApiFactory factory)
 {
@@ -154,8 +157,9 @@ public sealed class McpEndpointTests(ApiFactory factory)
     public async Task Endpoint_rejects_malformed_json_with_32700()
     {
         var client = factory.CreateClient();
+        var key = await CreateKeyAsync();
 
-        var response = await PostRpcAsync(client, "{ not json");
+        var response = await PostRpcAsync(client, "{ not json", key);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(-32700, ErrorCode(await response.Content.ReadAsStringAsync()));
@@ -165,17 +169,45 @@ public sealed class McpEndpointTests(ApiFactory factory)
     public async Task Endpoint_rejects_oversized_body_with_32600()
     {
         var client = factory.CreateClient();
+        var key = await CreateKeyAsync();
 
-        var response = await PostRpcAsync(client, new string('x', 1_200_000));
+        var response = await PostRpcAsync(client, new string('x', 1_200_000), key);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(-32600, ErrorCode(await response.Content.ReadAsStringAsync()));
     }
 
-    private static async Task<HttpResponseMessage> PostRpcAsync(HttpClient client, string json)
+    private async Task<string> CreateKeyAsync()
     {
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        return await client.PostAsync("/mcp", content);
+        var tenant = $"tenant-{Guid.NewGuid():N}";
+        using var scope = factory.Services.CreateScope();
+        var created = await scope.ServiceProvider
+            .GetRequiredService<ApiKeyService>()
+            .CreateAsync(
+                tenant,
+                "mcp-endpoint-test",
+                new HashSet<Capability> { Capability.ReadEvidence },
+                null,
+                new ActorContext("admin", AuditActorCategory.Human),
+                Guid.NewGuid().ToString("N"));
+        return created.PlaintextKey;
+    }
+
+    private static async Task<HttpResponseMessage> PostRpcAsync(
+        HttpClient client,
+        string json,
+        string? key = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        if (key is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        }
+
+        return await client.SendAsync(request);
     }
 
     private static int ErrorCode(string body)
