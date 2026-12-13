@@ -386,6 +386,266 @@ export interface ReportModel {
   findings: ReportFinding[];
 }
 
+export type ExplorationNodeType = 'Goal' | 'Intent' | 'Fact' | 'Finding';
+
+export type ExplorationCoverage =
+  | 'Unexplored'
+  | 'InProgress'
+  | 'Explored'
+  | 'Denied'
+  | 'Unknown';
+
+export interface GraphAsset {
+  id: string;
+  type: string;
+  value: string;
+  source: string;
+  provenance: string | null;
+  discoveredAtUtc: string;
+}
+
+export interface GraphAssetEdge {
+  id: string;
+  fromAssetId: string;
+  toAssetId: string;
+  relationship: string;
+  provenance: string | null;
+}
+
+export interface GraphNode {
+  id: string;
+  type: ExplorationNodeType;
+  key: string;
+  label: string;
+  coverage: ExplorationCoverage;
+  provenance: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface GraphNodeEdge {
+  id: string;
+  fromNodeId: string;
+  toNodeId: string;
+  edgeType: string;
+  provenance: string | null;
+}
+
+export interface GraphAnchor {
+  id: string;
+  nodeId: string;
+  assetId: string;
+  evidenceReference: string | null;
+  provenance: string;
+}
+
+export interface GraphView {
+  assets: GraphAsset[];
+  assetEdges: GraphAssetEdge[];
+  nodes: GraphNode[];
+  nodeEdges: GraphNodeEdge[];
+  anchors: GraphAnchor[];
+}
+
+export interface CoverageItem {
+  id: string;
+  label: string;
+  status: ExplorationCoverage;
+  provenance: string | null;
+}
+
+export interface CoverageReport {
+  goals: CoverageItem[];
+  assets: CoverageItem[];
+  isComplete: boolean;
+  notes: string;
+}
+
+export interface TestAsset {
+  id: string;
+  label: string;
+  assetType: string;
+  targetGateStatus: string;
+  coverage: string;
+  discoveredAtUtc: string;
+}
+
+export interface FindingListItem {
+  id: string;
+  engagementId: string;
+  engagementName: string;
+  title: string;
+  status: string;
+  cvssScore: number;
+  severity: string;
+  cweId: string | null;
+  affectedHost: string;
+  affectedPort: number;
+  updatedAtUtc: string;
+  evidenceCount: number;
+  retestCount: number;
+  latestRetest: string | null;
+}
+
+export interface FindingPage {
+  items: FindingListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface FindingSearchQuery {
+  q?: string;
+  engagementId?: string;
+  status?: string;
+  severity?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export type FindingSourceKind = 'AgentProposal' | 'ToolObservation' | 'Human';
+
+export interface CreateFindingRequest {
+  title: string;
+  summary: string;
+  cvssV4Vector: string;
+  cvssScore: number;
+  cweId: string | null;
+  affectedHost: string;
+  affectedPort: number;
+  sourceKind: FindingSourceKind;
+  sourceReference: string;
+}
+
+export type FindingRetestResult =
+  | 'StillReproducible'
+  | 'Fixed'
+  | 'CannotConfirm';
+
+export interface CreateFindingRetestRequest {
+  result: FindingRetestResult;
+  method: string;
+  toolVersion: number;
+  actionClass: ActionClass;
+  evidenceId?: string | null;
+  evidenceDirection?: string;
+  quote?: string | null;
+  notes?: string | null;
+  approvalId?: string | null;
+}
+
+export interface EngagementRetestItem {
+  retestId: string;
+  findingId: string;
+  findingTitle: string;
+  result: string;
+  retestedAtUtc: string;
+  roeReference: string;
+  method: string;
+  toolVersion: number;
+  actorId: string;
+  notes: string | null;
+}
+
+export interface CredentialListItem {
+  id: string;
+  engagementId: string;
+  principal: string;
+  targetService: string;
+  credentialKind: string;
+  sourceReference: string;
+  maskedPreview: string;
+  discoveredAtUtc: string;
+}
+
+export interface StoreCredentialRequest {
+  engagementId: string;
+  principal: string;
+  targetService: string;
+  credentialKind: string;
+  sourceReference: string;
+  secret: string;
+}
+
+export interface IntentView {
+  id: string;
+  planId: string;
+  kind: string;
+  goal: string;
+  targetHost: string | null;
+  targetPort: number | null;
+  actionName: string | null;
+  actionClass: ActionClass | null;
+  status: string;
+  policyOutcome: string;
+  attempts: number;
+  claimedBy: string | null;
+  claimedAtUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface TraceItem {
+  id: string;
+  intentId: string | null;
+  workerId: string;
+  toolName: string | null;
+  source: string;
+  outcome: string;
+  excerpt: string;
+  truncated: boolean;
+  provenance: string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+}
+
+export interface TraceSummaryPage {
+  items: TraceItem[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  note: string;
+}
+
+export interface TraceDetail {
+  id: string;
+  intentId: string | null;
+  workerId: string;
+  toolName: string | null;
+  source: string;
+  outcome: string;
+  content: string;
+  truncated: boolean;
+  provenance: string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+}
+
+export interface SessionWorker {
+  workerId: string;
+  eventCount: number;
+  lastSeenUtc: string | null;
+}
+
+export interface SessionEvent {
+  id: string;
+  stream: string;
+  kind: string;
+  title: string;
+  detail: string;
+  actor: string | null;
+  workerId: string | null;
+  occurredAtUtc: string;
+}
+
+export interface SessionStreamView {
+  engagementId: string;
+  workers: SessionWorker[];
+  mainAgent: SessionEvent[];
+  planner: SessionEvent[];
+  systemEvents: SessionEvent[];
+  workerEvents: SessionEvent[];
+  generatedAtUtc: string;
+}
+
 export interface TemplateListItem {
   id: string;
   name: string;
