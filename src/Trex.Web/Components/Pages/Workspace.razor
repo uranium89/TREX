@@ -12,96 +12,120 @@
     binary files are never rendered.
 </p>
 
-<section class="panel" aria-label="Workspace filter">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="workspace-engagement">Engagement</label>
-            <select id="workspace-engagement" value="@selectedEngagement" @onchange="OnEngagementChangedAsync">
-                <option value="">Select an engagement</option>
-                @foreach (var engagement in engagements)
-                {
-                    <option value="@engagement.Id">@engagement.Name</option>
-                }
-            </select>
+<BbCard>
+    <BbCardHeader>
+        <BbCardTitle>Workspace filter</BbCardTitle>
+    </BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-3">
+            <div class="field">
+                <label for="workspace-engagement">Engagement</label>
+                <BbSelect TValue="string" Value="@selectedEngagementValue" ValueChanged="OnEngagementChangedAsync" AriaLabel="Engagement">
+                    <BbSelectItem Value="@AllFilterValue" Text="Select an engagement" />
+                    @foreach (var engagement in engagements)
+                    {
+                        <BbSelectItem Value="@engagement.Id.ToString()" Text="@engagement.Name" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="workspace-path">Path</label>
+                <BbInput Id="workspace-path" Value="@(currentPath ?? string.Empty)" ValueChanged="OnPathChangedAsync" Placeholder="(root)" />
+            </div>
+            <div class="field">
+                <label>Preview</label>
+                <p class="meta">@previewText</p>
+            </div>
         </div>
-        <div class="field">
-            <label for="workspace-path">Path</label>
-            <input id="workspace-path" value="@currentPath" @onchange="OnPathChangedAsync" placeholder="(root)" />
-        </div>
-        <div class="field">
-            <label>Preview</label>
-            <p class="meta">@previewText</p>
-        </div>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
 
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="grid two">
-    <section class="panel" aria-labelledby="workspace-files-heading">
-        <h2 id="workspace-files-heading">Files</h2>
-        @if (entries.Count == 0)
-        {
-            <p class="muted">No files in this directory.</p>
-        }
-        else
-        {
-            <ul class="list-plain">
-                @foreach (var entry in entries)
-                {
-                    <li>
-                        @if (entry.IsDirectory)
-                        {
-                            <button type="button" class="link-button" @onclick="() => BrowseAsync(entry.RelativePath)">
-                                📁 @entry.Name
-                            </button>
-                        }
-                        else
-                        {
-                            <button type="button" class="link-button" @onclick="() => PreviewAsync(entry.RelativePath)">
-                                📄 @entry.Name <span class="meta">(@entry.SizeBytes B)</span>
-                            </button>
-                        }
-                    </li>
-                }
-            </ul>
-        }
-    </section>
+<div class="grid gap-4 lg:grid-cols-2">
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>Files</BbCardTitle>
+        </BbCardHeader>
+        <BbCardContent>
+            @if (entries.Count == 0)
+            {
+                <p class="muted">No files in this directory.</p>
+            }
+            else
+            {
+                <BbDataTable TData="WorkspaceEntry" Data="@entries" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Workspace files">
+                    <Columns>
+                        <BbDataTableColumn TData="WorkspaceEntry" TValue="string" Property="@(e => e.Name)" Header="Name">
+                            <CellTemplate Context="entry">
+                                @if (entry.IsDirectory)
+                                {
+                                    <BbButton Variant="ButtonVariant.Link" Size="ButtonSize.Small" OnClick="() => BrowseAsync(entry.RelativePath)">
+                                        <LucideIcon Name="folder" Size="14" /> @entry.Name
+                                    </BbButton>
+                                }
+                                else
+                                {
+                                    <BbButton Variant="ButtonVariant.Link" Size="ButtonSize.Small" OnClick="() => PreviewAsync(entry.RelativePath)">
+                                        <LucideIcon Name="file-text" Size="14" /> @entry.Name <span class="meta">(@entry.SizeBytes B)</span>
+                                    </BbButton>
+                                }
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="WorkspaceEntry" TValue="long" Property="@(e => e.SizeBytes)" Header="Size (B)" />
+                    </Columns>
+                </BbDataTable>
+            }
+        </BbCardContent>
+    </BbCard>
 
-    <section class="panel" aria-labelledby="workspace-preview-heading">
-        <h2 id="workspace-preview-heading">Preview</h2>
-        @if (preview is null)
-        {
-            <p class="muted">Select a text file to preview it.</p>
-        }
-        else
-        {
-            <p class="meta">
-                @preview.RelativePath · @preview.SizeBytes B
-                @if (preview.Truncated)
-                {
-                    <span class="badge warn">truncated</span>
-                }
-                @if (preview.Redacted)
-                {
-                    <span class="badge">redacted</span>
-                }
-            </p>
-            <pre class="workspace-preview">@preview.Content</pre>
-        }
-    </section>
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>Preview</BbCardTitle>
+            @if (preview is not null)
+            {
+                <BbCardDescription>
+                    @preview.RelativePath · @preview.SizeBytes B
+                    @if (preview.Truncated)
+                    {
+                        <BbBadge Variant="BadgeVariant.Warning">truncated</BbBadge>
+                    }
+                    @if (preview.Redacted)
+                    {
+                        <BbBadge Variant="BadgeVariant.Secondary">redacted</BbBadge>
+                    }
+                </BbCardDescription>
+            }
+        </BbCardHeader>
+        <BbCardContent>
+            @if (preview is null)
+            {
+                <p class="muted">Select a text file to preview it.</p>
+            }
+            else
+            {
+                <pre class="workspace-preview">@preview.Content</pre>
+            }
+        </BbCardContent>
+    </BbCard>
 </div>
 
 @code {
+    private const string AllFilterValue = "__all__";
     private IReadOnlyList<EngagementListItem> engagements = [];
     private IReadOnlyList<WorkspaceEntry> entries = [];
     private WorkspacePreview? preview;
-    private string selectedEngagement = string.Empty;
+    private string selectedEngagement = AllFilterValue;
     private string? currentPath;
     private string? error;
+
+    private string selectedEngagementValue => selectedEngagement;
 
     private string previewText => preview is null ? "none" : preview.RelativePath;
 
@@ -118,17 +142,17 @@
         }
     }
 
-    private async Task OnEngagementChangedAsync(ChangeEventArgs args)
+    private async Task OnEngagementChangedAsync(string value)
     {
-        selectedEngagement = args.Value?.ToString() ?? string.Empty;
+        selectedEngagement = value;
         currentPath = null;
         preview = null;
         await BrowseAsync(null);
     }
 
-    private async Task OnPathChangedAsync(ChangeEventArgs args)
+    private async Task OnPathChangedAsync(string value)
     {
-        currentPath = args.Value?.ToString();
+        currentPath = string.IsNullOrWhiteSpace(value) ? null : value;
         preview = null;
         await BrowseAsync(currentPath);
     }

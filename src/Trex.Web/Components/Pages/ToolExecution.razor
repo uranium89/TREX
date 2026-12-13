@@ -11,115 +11,132 @@
         <p class="lede">Read-only telemetry over sandboxed tool runs. This view cannot execute commands.</p>
     </div>
     <div class="actions">
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 
-<section class="panel" aria-label="Tool filters">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="tool-name">Tool</label>
-            <input id="tool-name" value="@toolFilter" @onchange="OnToolChangedAsync" placeholder="nmap" />
+<BbCard>
+    <BbCardHeader>
+        <BbCardTitle>Tool filters</BbCardTitle>
+    </BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-4">
+            <div class="field">
+                <label for="tool-name">Tool</label>
+                <BbInput Id="tool-name" Value="@toolFilter" ValueChanged="OnToolChangedAsync" Placeholder="nmap" />
+            </div>
+            <div class="field">
+                <label for="tool-status">Status</label>
+                <BbSelect TValue="string" Value="@StatusFilterValue" ValueChanged="OnStatusChangedAsync" AriaLabel="Tool run status">
+                    <BbSelectItem Value="@AllFilterValue" Text="All" />
+                    @foreach (var value in StatusValues)
+                    {
+                        <BbSelectItem Value="@value" Text="@value" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="tool-search">Search</label>
+                <BbInput Id="tool-search" Value="@searchText" ValueChanged="OnSearchChangedAsync" />
+            </div>
+            <div class="field">
+                <label>Matches</label>
+                <p class="toolbar-count">@total runs</p>
+            </div>
         </div>
-        <div class="field">
-            <label for="tool-status">Status</label>
-            <select id="tool-status" value="@statusFilter" @onchange="OnStatusChangedAsync">
-                <option value="">All</option>
-                <option>Allowed</option><option>Denied</option><option>Failed</option><option>Info</option>
-            </select>
-        </div>
-        <div class="field">
-            <label for="tool-search">Search</label>
-            <input id="tool-search" value="@searchText" @onchange="OnSearchChangedAsync" />
-        </div>
-        <div class="field">
-            <label>Matches</label>
-            <p class="toolbar-count">@total runs</p>
-        </div>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
 
 @if (loading)
 {
-    <p role="status">Loading tool runs…</p>
+    <PageSkeleton Rows="6" Label="Loading tool runs…" />
 }
 else if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 else if (runs.Count == 0)
 {
-    <p class="muted">No tool runs match.</p>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No tool runs match.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="table-wrap panel">
-        <table>
-            <caption>Tool runs</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Time (UTC)</th>
-                    <th scope="col">Engagement</th>
-                    <th scope="col">Tool</th>
-                    <th scope="col">Target</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Exit</th>
-                    <th scope="col">Duration</th>
-                    <th scope="col">Open</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var run in runs)
-                {
-                    <tr @key="run.Id">
-                        <td>@run.StartedAtUtc.ToString("u")</td>
-                        <td>@(string.IsNullOrEmpty(run.EngagementName) ? run.EngagementId.ToString("D")[..8] : run.EngagementName)</td>
-                        <td><span class="badge">@run.ToolName</span></td>
-                        <td>@run.Target</td>
-                        <td><span class="@StatusClass(run.Status)">@run.Status</span></td>
-                        <td>@(run.ExitCode?.ToString() ?? "—")</td>
-                        <td>@(run.DurationMs is { } ms ? $"{ms} ms" : "—")</td>
-                        <td><button type="button" class="secondary small" @onclick="() => Select(run)">View</button></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <div class="pagination">
-            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
-            <div class="actions">
-                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)" @onclick="PreviousPageAsync">Previous</button>
-                <button type="button" class="secondary small" disabled="@(page * pageSize >= total || loading)" @onclick="NextPageAsync">Next</button>
-            </div>
-        </div>
-    </div>
+    <BbCard>
+        <BbCardContent>
+            <BbDataTable TData="ToolExecutionItem" Data="@runs" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Tool runs">
+                <Columns>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="DateTimeOffset" Property="@(r => r.StartedAtUtc)" Header="Time (UTC)">
+                        <CellTemplate Context="run">@run.StartedAtUtc.ToString("u")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="string" Property="@(r => r.EngagementName)" Header="Engagement">
+                        <CellTemplate Context="run">@(string.IsNullOrEmpty(run.EngagementName) ? run.EngagementId.ToString("D")[..8] : run.EngagementName)</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="string" Property="@(r => r.ToolName)" Header="Tool">
+                        <CellTemplate Context="run"><BbBadge Variant="BadgeVariant.Secondary">@run.ToolName</BbBadge></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="string" Property="@(r => r.Target)" Header="Target" />
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="string" Property="@(r => r.Status)" Header="Status">
+                        <CellTemplate Context="run"><StatusBadge Status="@run.Status" /></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="int" Property="@(r => r.ExitCode ?? 0)" Header="Exit">
+                        <CellTemplate Context="run">@(run.ExitCode?.ToString() ?? "—")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="long" Property="@(r => r.DurationMs ?? 0)" Header="Duration">
+                        <CellTemplate Context="run">@(run.DurationMs is { } ms ? $"{ms} ms" : "—")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ToolExecutionItem" TValue="Guid" Property="@(r => r.Id)" Header="Open">
+                        <CellTemplate Context="run">
+                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => Select(run)">View</BbButton>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+            <PaginationBar Page="@currentPage" PageSize="@pageSize" TotalCount="@total" Disabled="@loading"
+                           OnPageChanged="OnPageChangedAsync" OnPageSizeChanged="OnPageSizeChangedAsync" />
+        </BbCardContent>
+    </BbCard>
 }
 
 @if (selected is not null)
 {
-    <aside class="graph-inspector card" aria-labelledby="tool-detail-heading">
-        <div class="detail-header">
-            <h3 id="tool-detail-heading">@selected.ToolName</h3>
-            <button type="button" class="ghost" @onclick="() => selected = null">Close</button>
-        </div>
-        <p class="meta">@selected.Status · @selected.StartedAtUtc.ToString("u") · @selected.Target</p>
-        <h4>Redacted arguments</h4>
-        <pre>@selected.RedactedArgs</pre>
-        <h4>Redacted output excerpt</h4>
-        <pre>@selected.RedactedOutputExcerpt</pre>
-    </aside>
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>@selected.ToolName</BbCardTitle>
+            <BbCardDescription>@selected.Status · @selected.StartedAtUtc.ToString("u") · @selected.Target</BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent>
+            <StatusBadge Status="@selected.Status" />
+            <h4>Redacted arguments</h4>
+            <pre>@selected.RedactedArgs</pre>
+            <h4>Redacted output excerpt</h4>
+            <pre>@selected.RedactedOutputExcerpt</pre>
+            <BbButton Variant="ButtonVariant.Ghost" OnClick="CloseDetail">Close</BbButton>
+        </BbCardContent>
+    </BbCard>
 }
 
 @code {
+    private const string AllFilterValue = "__all__";
+    private static readonly string[] StatusValues = ["Allowed", "Denied", "Failed", "Info"];
     private IReadOnlyList<ToolExecutionItem> runs = [];
     private ToolExecutionItem? selected;
     private string toolFilter = string.Empty;
-    private string statusFilter = string.Empty;
+    private string statusFilter = AllFilterValue;
     private string searchText = string.Empty;
-    private int page = 1;
+    private int currentPage = 1;
     private int pageSize = 25;
     private int total;
     private bool loading = true;
     private string? error;
+
+    private string StatusFilterValue => statusFilter;
+
+    private string EffectiveStatusFilter => statusFilter == AllFilterValue ? string.Empty : statusFilter;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -130,7 +147,7 @@ else
         try
         {
             var result = await Api.ListToolExecutionsAsync(new ToolExecutionQuery(
-                Tool: toolFilter, Status: statusFilter, Q: searchText, Page: page, PageSize: pageSize));
+                Tool: toolFilter, Status: EffectiveStatusFilter, Q: searchText, Page: currentPage, PageSize: pageSize));
             runs = result.Items;
             total = result.Total;
         }
@@ -147,49 +164,39 @@ else
 
     private void Select(ToolExecutionItem run) => selected = run;
 
-    private async Task OnToolChangedAsync(ChangeEventArgs args)
+    private void CloseDetail() => selected = null;
+
+    private Task OnToolChangedAsync(string value)
     {
-        toolFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        toolFilter = value;
+        currentPage = 1;
+        return LoadAsync();
+    }
+
+    private Task OnStatusChangedAsync(string value)
+    {
+        statusFilter = value;
+        currentPage = 1;
+        return LoadAsync();
+    }
+
+    private Task OnSearchChangedAsync(string value)
+    {
+        searchText = value;
+        currentPage = 1;
+        return LoadAsync();
+    }
+
+    private async Task OnPageChangedAsync(int nextPage)
+    {
+        currentPage = nextPage;
         await LoadAsync();
     }
 
-    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    private async Task OnPageSizeChangedAsync(int nextSize)
     {
-        statusFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        pageSize = nextSize;
+        currentPage = 1;
         await LoadAsync();
     }
-
-    private async Task OnSearchChangedAsync(ChangeEventArgs args)
-    {
-        searchText = args.Value?.ToString() ?? string.Empty;
-        page = 1;
-        await LoadAsync();
-    }
-
-    private async Task PreviousPageAsync()
-    {
-        if (page > 1)
-        {
-            page--;
-            await LoadAsync();
-        }
-    }
-
-    private async Task NextPageAsync()
-    {
-        if (page * pageSize < total)
-        {
-            page++;
-            await LoadAsync();
-        }
-    }
-
-    private static string StatusClass(string status) => status switch
-    {
-        "Allowed" => "badge ok",
-        "Denied" or "Failed" => "badge danger",
-        _ => "badge"
-    };
 }
