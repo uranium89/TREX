@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 using Trex.Application.Engagements;
 using Trex.Application.Identity;
+using Trex.Domain.Audit;
 
 namespace Trex.Application.Mcp;
 
@@ -55,7 +56,19 @@ public sealed record McpRequestContext(
     string TenantId,
     ActorContext Actor,
     IReadOnlySet<Capability> Capabilities,
-    string CorrelationId);
+    string CorrelationId)
+{
+    public static McpRequestContext ForServiceAccount(
+        string tenantId,
+        Guid subjectId,
+        IReadOnlySet<Capability> capabilities,
+        string correlationId) =>
+        new(
+            tenantId,
+            new ActorContext(subjectId.ToString("D"), AuditActorCategory.ServiceAccount),
+            capabilities,
+            correlationId);
+}
 
 /// <summary>Transport-agnostic port for the tools an MCP server exposes.</summary>
 public interface IMcpToolSet

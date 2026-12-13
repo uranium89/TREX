@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using Trex.Application.Mcp;
 
@@ -9,8 +8,7 @@ namespace Trex.Api.Mcp;
 /// <summary>
 /// HTTP (Streamable HTTP) boundary for the MCP server. Reads a JSON-RPC 2.0 request, delegates
 /// to the transport-agnostic <see cref="McpServerService"/>, and writes the JSON-RPC response.
-/// Authentication is wired in a follow-up issue; until then every request is rejected as
-/// unauthenticated.
+/// Bearer authentication is enforced by <see cref="McpBearerAuthFilter"/>.
 /// </summary>
 public static class McpEndpoints
 {
@@ -19,7 +17,8 @@ public static class McpEndpoints
     public static void MapMcpEndpoints(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapPost("/mcp", HandleAsync);
+        app.MapPost("/mcp", HandleAsync)
+            .AddEndpointFilter<McpBearerAuthFilter>();
     }
 
     private static async Task<IResult> HandleAsync(
@@ -34,7 +33,7 @@ public static class McpEndpoints
             .ConfigureAwait(false);
         if (tooLarge)
         {
-            return JsonRpcError(null, -32600, "Request body too large.");
+            return McpErrorResponses.JsonRpcError(null, -32600, "Request body too large.");
         }
 
         JsonRpcRequest request;
@@ -45,12 +44,12 @@ public static class McpEndpoints
         }
         catch (JsonException)
         {
-            return JsonRpcError(null, -32700, "Parse error.");
+            return McpErrorResponses.JsonRpcError(null, -32700, "Parse error.");
         }
 
         if (http.Items[CallerItemKey] is not McpRequestContext context)
         {
-            return JsonRpcError(request.Id, -32001, "Not authenticated.");
+            return McpErrorResponses.JsonRpcError(request.Id, -32001, "Not authenticated.");
         }
 
         var body = await server.HandleAsync(request, context, cancellationToken).ConfigureAwait(false);
@@ -60,19 +59,6 @@ public static class McpEndpoints
         }
 
         return Results.Content(body, "application/json", Encoding.UTF8);
-    }
-
-    private static IResult JsonRpcError(JsonElement? id, int code, string message)
-    {
-        var node = new JsonObject { ["jsonrpc"] = "2.0" };
-        node["id"] = id is { } idElement ? JsonNode.Parse(idElement.GetRawText()) : null;
-        node["error"] = new JsonObject
-        {
-            ["code"] = code,
-            ["message"] = message
-        };
-
-        return Results.Content(node.ToJsonString(), "application/json", Encoding.UTF8);
     }
 
     private static async Task<(string Json, bool TooLarge)> ReadBodyAsync(
