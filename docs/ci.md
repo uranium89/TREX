@@ -11,7 +11,7 @@ protection for `main`:
 
 | Check | What it enforces |
 | --- | --- |
-| `Build, test, format` | Locked restore, Release build, full test suite, and `dotnet format --verify-no-changes`. |
+| `Build, test, format` | Locked restore, Release build, full test suite, and `dotnet format --verify-no-changes`. The architecture tests also verify documentation integrity: required open-source/wiki files exist (`Trex.Architecture.Tests/DocumentationTests`) and every relative Markdown link across the root docs and `docs/` resolves to an existing file or directory (external URLs skipped; fenced code blocks ignored). |
 | `Frontend build, lint, and test` | `npm ci` from the committed lockfile, TypeScript strict typecheck, ESLint with `--max-warnings 0`, Vitest suite, and the Vite production build for `frontend/`. |
 | `CodeQL` | C# code scanning with the `security-and-quality` query suite; results upload to code scanning. |
 | `Dependency review` | Pull requests fail on newly introduced dependencies with high or critical advisories. |
