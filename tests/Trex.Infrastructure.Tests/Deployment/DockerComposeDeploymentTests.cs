@@ -53,7 +53,9 @@ public sealed class DockerComposeDeploymentTests
 
         Assert.Contains("@sha256:", dockerfile, StringComparison.Ordinal);
         Assert.Contains("USER 65534:65534", dockerfile, StringComparison.Ordinal);
-        Assert.Contains("Trex.Web.dll", dockerfile, StringComparison.Ordinal);
+        Assert.Contains("nginxinc/nginx-unprivileged:", dockerfile, StringComparison.Ordinal);
+        Assert.Contains("npm run build", dockerfile, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trex.Web.dll", dockerfile, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -54,6 +54,29 @@ service:
   type: ClusterIP
   port: 80
 
+# Optional React SPA (non-root Nginx serving the built frontend and proxying
+# /api/* + /auth/* to the API service). When enabled, the ingress routes
+# /api and /auth to the API and everything else to the web service.
+web:
+  enabled: false
+  image:
+    repository: ghcr.io/example/trex-web
+    tag: "0.1.0"
+    # Prefer an immutable digest from the signed release manifest.
+    digest: ""
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 8080
+  # Empty builds the in-cluster API service URL from the release name.
+  apiUpstream: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+
 ingress:
   enabled: false
   className: ""

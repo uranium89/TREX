@@ -105,9 +105,10 @@ services:
     networks:
       - trex
 
-  # Optional UI profile. The current web host uses the development header identity, so it
-  # only works with OIDC configured or with TREX_ALLOW_HEADER_FALLBACK=true for a local,
-  # single-user evaluation. Never expose that fallback to an untrusted network.
+  # Optional UI profile: the React SPA served by hardened non-root Nginx, proxying
+  # /api/* and /auth/* to Trex.Api (same-origin; the HttpOnly session cookie needs
+  # no CORS in this deployment). API identity comes from the cookie, OIDC, or the
+  # explicitly opted-in development header fallback above.
   web:
     profiles:
       - ui
@@ -120,23 +121,17 @@ services:
       api:
         condition: service_healthy
     environment:
-      ASPNETCORE_URLS: http://+:8080
-      TrexApi__BaseAddress: http://api:8080/
-      Trex__TenantId: ${TREX_WEB_TENANT_ID:-default}
-      Trex__WebActorId: ${TREX_WEB_ACTOR_ID:-web-operator}
+      TREX_API_UPSTREAM: ${TREX_API_UPSTREAM:-http://api:8080}
     ports:
       - "127.0.0.1:${TREX_WEB_PORT:-8081}:8080"
-    volumes:
-      - trex-app-data:/var/lib/trex
     healthcheck:
       test:
         - CMD
-        - bash
-        - -c
-        - >-
-          exec 3<>/dev/tcp/127.0.0.1/8080;
-          printf 'GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3;
-          head -1 <&3 | grep -q '200'
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8080/health
       interval: 10s
       timeout: 3s
       retries: 12
