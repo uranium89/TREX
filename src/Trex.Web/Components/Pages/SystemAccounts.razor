@@ -1,0 +1,362 @@
+@page "/system/accounts"
+@rendermode InteractiveServer
+@using Trex.Application.Identity
+@using Trex.Domain.Identity
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Accounts · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Accounts</h1>
+        <p class="lede">Tenant accounts, roles, lockouts, and one-time reset tokens. Passwords are never displayed.</p>
+    </div>
+    <div class="actions">
+        <button type="button" @onclick="OpenCreate">+ Create account</button>
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+@if (resetToken is not null)
+{
+    <div class="alert info" role="status">
+        <p><strong>One-time reset token for @resetToken.AccountId</strong> (expires @resetToken.ExpiresAtUtc.ToString("u")):</p>
+        <pre class="mono">@resetToken.Token</pre>
+        <p class="help">Give this to the user out-of-band. It is not shown again and is stored only as a hash.</p>
+        <button type="button" class="secondary small" @onclick="() => resetToken = null">Dismiss</button>
+    </div>
+}
+
+@if (loading)
+{
+    <p role="status">Loading accounts…</p>
+}
+else if (accounts.Count == 0)
+{
+    <p class="muted">No accounts for this tenant. Create one to enable account login.</p>
+}
+else
+{
+    <div class="table-wrap panel">
+        <table>
+            <caption>Tenant accounts</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Email</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Roles</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Failures / lockout</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var account in accounts)
+                {
+                    <tr @key="account.Id">
+                        <td>@account.Email</td>
+                        <td>@account.DisplayName</td>
+                        <td>@string.Join(", ", account.Roles)</td>
+                        <td><span class="@StatusClass(account.Status)">@account.Status</span></td>
+                        <td>@account.FailedLoginCount @(account.LockoutEndUtc is null ? "" : $"· until {account.LockoutEndUtc:u}")</td>
+                        <td>
+                            <div class="row-actions">
+                                @if (account.Status == "Disabled")
+                                {
+                                    <button type="button" class="secondary small" @onclick="() => SetEnabledAsync(account, true)">Enable</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="danger small" @onclick='() => ConfirmThen(account, "disable", () => SetEnabledAsync(account, false))'>
+                                        @(Confirming(account, "disable") ? "Confirm disable" : "Disable")
+                                    </button>
+                                }
+                                @if (account.Status == "Locked")
+                                {
+                                    <button type="button" class="secondary small" @onclick="() => UnlockAsync(account)">Unlock</button>
+                                }
+                                <button type="button" class="secondary small" @onclick="() => OpenRoles(account)">Roles</button>
+                                <button type="button" class="secondary small" @onclick="() => IssueResetAsync(account)">Reset</button>
+                                <button type="button" class="danger small" @onclick='() => ConfirmThen(account, "revoke", () => RevokeAsync(account))'>
+                                    @(Confirming(account, "revoke") ? "Confirm revoke" : "Revoke sessions")
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (createOpen)
+{
+    <div class="modal-backdrop" @onclick="() => createOpen = false">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-account-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="create-account-heading">Create account</h2>
+            <div class="field"><label for="acct-email">Email</label><input id="acct-email" @bind="email" maxlength="320" /></div>
+            <div class="field"><label for="acct-name">Display name</label><input id="acct-name" @bind="displayName" maxlength="200" /></div>
+            <div class="field"><label for="acct-password">Temporary password</label><input id="acct-password" type="password" @bind="password" autocomplete="new-password" /></div>
+            <fieldset class="field">
+                <legend>Roles</legend>
+                <div class="checkbox-row">
+                    @foreach (var role in Enum.GetValues<TrexRole>())
+                    {
+                        <label><input type="checkbox" checked="@selectedRoles.Contains(role)"
+                                      @onchange="args => ToggleRole(role, args)" /> @role</label>
+                    }
+                </div>
+            </fieldset>
+            @if (modalError is not null)
+            {
+                <p class="alert error" role="alert">@modalError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="CreateAsync" disabled="@busy">Create</button>
+                <button type="button" class="ghost" @onclick="() => createOpen = false">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (rolesAccount is not null)
+{
+    <div class="modal-backdrop" @onclick="() => rolesAccount = null">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="roles-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="roles-heading">Roles for @rolesAccount.Email</h2>
+            <div class="checkbox-row">
+                @foreach (var role in Enum.GetValues<TrexRole>())
+                {
+                    <label><input type="checkbox" checked="@roleDraft.Contains(role)"
+                                  @onchange="args => ToggleRoleDraft(role, args)" /> @role</label>
+                }
+            </div>
+            @if (modalError is not null)
+            {
+                <p class="alert error" role="alert">@modalError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="SaveRolesAsync" disabled="@busy">Save roles</button>
+                <button type="button" class="ghost" @onclick="() => rolesAccount = null">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AccountListItem> accounts = [];
+    private readonly HashSet<TrexRole> selectedRoles = [TrexRole.Operator];
+    private readonly HashSet<TrexRole> roleDraft = [];
+    private AccountListItem? rolesAccount;
+    private IssuedResetTokenView? resetToken;
+    private bool loading = true;
+    private bool busy;
+    private bool createOpen;
+    private string email = string.Empty;
+    private string displayName = string.Empty;
+    private string password = string.Empty;
+    private string? confirmingAction;
+    private string? error;
+    private string? modalError;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            accounts = await Api.ListAccountsAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void OpenCreate()
+    {
+        email = string.Empty;
+        displayName = string.Empty;
+        password = string.Empty;
+        selectedRoles.Clear();
+        selectedRoles.Add(TrexRole.Operator);
+        modalError = null;
+        createOpen = true;
+    }
+
+    private void ToggleRole(TrexRole role, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            selectedRoles.Add(role);
+        }
+        else
+        {
+            selectedRoles.Remove(role);
+        }
+    }
+
+    private void ToggleRoleDraft(TrexRole role, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            roleDraft.Add(role);
+        }
+        else
+        {
+            roleDraft.Remove(role);
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        busy = true;
+        modalError = null;
+        try
+        {
+            await Api.CreateAccountAdminAsync(new CreateAccountRequest(
+                email, displayName, password, selectedRoles.ToArray()));
+            createOpen = false;
+            statusMessage = "Account created.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void OpenRoles(AccountListItem account)
+    {
+        rolesAccount = account;
+        roleDraft.Clear();
+        foreach (var role in account.Roles)
+        {
+            if (Enum.TryParse<TrexRole>(role, out var parsed))
+            {
+                roleDraft.Add(parsed);
+            }
+        }
+
+        modalError = null;
+    }
+
+    private async Task SaveRolesAsync()
+    {
+        if (rolesAccount is null)
+        {
+            return;
+        }
+
+        busy = true;
+        modalError = null;
+        try
+        {
+            await Api.UpdateAccountRolesAsync(
+                rolesAccount.Id, new UpdateAccountRolesRequest(roleDraft.ToArray()));
+            rolesAccount = null;
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SetEnabledAsync(AccountListItem account, bool enabled)
+    {
+        confirmingAction = null;
+        try
+        {
+            await Api.SetAccountEnabledAsync(account.Id, enabled);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task UnlockAsync(AccountListItem account)
+    {
+        try
+        {
+            await Api.UnlockAccountAsync(account.Id);
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task IssueResetAsync(AccountListItem account)
+    {
+        try
+        {
+            resetToken = await Api.IssueAccountResetTokenAsync(account.Id);
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task RevokeAsync(AccountListItem account)
+    {
+        confirmingAction = null;
+        try
+        {
+            var revoked = await Api.RevokeAccountSessionsAsync(account.Id);
+            statusMessage = $"{revoked} session(s) revoked.";
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private bool Confirming(AccountListItem account, string action) =>
+        confirmingAction == $"{account.Id:D}:{action}";
+
+    private void ConfirmThen(AccountListItem account, string action, Func<Task> run)
+    {
+        if (Confirming(account, action))
+        {
+            _ = run();
+            return;
+        }
+
+        confirmingAction = $"{account.Id:D}:{action}";
+        statusMessage = "Press the same action again to confirm.";
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Active" => "status-pill status-running",
+        "Locked" => "status-pill status-paused",
+        _ => "status-pill status-aborted"
+    };
+}
