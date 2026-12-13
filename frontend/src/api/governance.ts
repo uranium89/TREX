@@ -1,19 +1,32 @@
-import { apiDelete, apiGet, apiSend } from './client';
+import { apiDelete, apiDownloadBlob, apiGet, apiSend } from './client';
+import type { ApiDownload } from './client';
 import type {
+  ActionPolicySummary,
+  ApprovalMode,
+  ApprovalSummary,
   ArchiveRestoreResponse,
+  AuditEntry,
+  BroadcastPage,
   ConcurrencySettings,
+  CreateApprovalRequest,
+  CreateRoeRequest,
   CreateWorkspaceEngagementRequest,
   DashboardSummary,
   EngagementArchiveSummary,
   EngagementCategory,
+  EngagementDetail,
   EngagementListItem,
   EngagementListQuery,
   EngagementWorkspacePage,
   EngagementWorkspaceRow,
   GlobalSearchResponse,
   PendingApprovalCount,
+  ReportModel,
+  RoeSummary,
+  ScopeDecision,
   StopSummary,
-  TemplateListItem
+  TemplateListItem,
+  UpdateEngagementMetadataRequest
 } from './types';
 
 /** Tenant-scoped quick search (`GET /api/governance/search?q=`). */
@@ -179,3 +192,209 @@ export function stopGlobal(reason: string): Promise<StopSummary> {
 export function clearGlobalStop(): Promise<StopSummary> {
   return apiSend<StopSummary>('POST', '/api/governance/clear-global-stop', {});
 }
+
+export function getEngagement(
+  id: string,
+  signal?: AbortSignal
+): Promise<EngagementDetail> {
+  return apiGet<EngagementDetail>(`/api/governance/engagements/${id}`, signal);
+}
+
+export function updateEngagementMetadata(
+  id: string,
+  request: UpdateEngagementMetadataRequest
+): Promise<EngagementWorkspaceRow> {
+  return apiSend<EngagementWorkspaceRow>(
+    'PUT',
+    `/api/governance/engagements/${id}/metadata`,
+    request
+  );
+}
+
+export function listRoes(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<RoeSummary[]> {
+  return apiGet<RoeSummary[]>(
+    `/api/governance/engagements/${engagementId}/roe`,
+    signal
+  );
+}
+
+export function createRoe(
+  engagementId: string,
+  request: CreateRoeRequest
+): Promise<RoeSummary> {
+  return apiSend<RoeSummary>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/roe`,
+    request
+  );
+}
+
+export function approveRoe(
+  engagementId: string,
+  version: number
+): Promise<RoeSummary> {
+  return apiSend<RoeSummary>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/roe/${version}/approve`,
+    {}
+  );
+}
+
+export function getPolicy(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<ActionPolicySummary | null> {
+  return apiGet<ActionPolicySummary | null>(
+    `/api/governance/engagements/${engagementId}/policy`,
+    signal
+  );
+}
+
+export function configurePolicy(
+  engagementId: string,
+  modes: Record<string, ApprovalMode>
+): Promise<ActionPolicySummary> {
+  return apiSend<ActionPolicySummary>(
+    'PUT',
+    `/api/governance/engagements/${engagementId}/policy`,
+    { modes }
+  );
+}
+
+export function listApprovals(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<ApprovalSummary[]> {
+  return apiGet<ApprovalSummary[]>(
+    `/api/governance/engagements/${engagementId}/approvals`,
+    signal
+  );
+}
+
+export function createApproval(
+  engagementId: string,
+  request: CreateApprovalRequest
+): Promise<ApprovalSummary> {
+  return apiSend<ApprovalSummary>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/approvals`,
+    request
+  );
+}
+
+export function approveApproval(
+  approvalId: string,
+  reason?: string
+): Promise<ApprovalSummary> {
+  return apiSend<ApprovalSummary>(
+    'POST',
+    `/api/governance/approvals/${approvalId}/approve`,
+    { reason: reason ?? null }
+  );
+}
+
+export function denyApproval(
+  approvalId: string,
+  reason?: string
+): Promise<ApprovalSummary> {
+  return apiSend<ApprovalSummary>(
+    'POST',
+    `/api/governance/approvals/${approvalId}/deny`,
+    { reason: reason ?? null }
+  );
+}
+
+export function stopEngagement(
+  engagementId: string,
+  reason: string
+): Promise<StopSummary> {
+  return apiSend<StopSummary>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/stop`,
+    { reason }
+  );
+}
+
+export function clearEngagementStop(
+  engagementId: string
+): Promise<StopSummary> {
+  return apiSend<StopSummary>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/clear-stop`,
+    {}
+  );
+}
+
+export function listAudit(
+  engagementId: string,
+  limit = 50,
+  signal?: AbortSignal
+): Promise<AuditEntry[]> {
+  return apiGet<AuditEntry[]>(
+    `/api/governance/engagements/${engagementId}/audit?limit=${limit}`,
+    signal
+  );
+}
+
+export function evaluateScope(
+  engagementId: string,
+  host: string,
+  port: number
+): Promise<ScopeDecision> {
+  return apiSend<ScopeDecision>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/scope/evaluate`,
+    { host, port }
+  );
+}
+
+export function getBroadcast(
+  engagementId: string,
+  cursor?: string,
+  limit = 100,
+  signal?: AbortSignal
+): Promise<BroadcastPage> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) {
+    params.set('after', cursor);
+  }
+
+  return apiGet<BroadcastPage>(
+    `/api/governance/engagements/${engagementId}/broadcast?${params.toString()}`,
+    signal
+  );
+}
+
+export function getReportPreview(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<ReportModel> {
+  return apiGet<ReportModel>(
+    `/api/governance/engagements/${engagementId}/reports/preview`,
+    signal
+  );
+}
+
+export function downloadReport(
+  engagementId: string,
+  format: string
+): Promise<ApiDownload> {
+  return apiDownloadBlob(
+    `/api/governance/engagements/${engagementId}/reports/download?format=${encodeURIComponent(format)}`,
+    `trex-report.${format}`
+  );
+}
+
+export function downloadFindingsExport(
+  engagementId: string,
+  format: string
+): Promise<ApiDownload> {
+  return apiDownloadBlob(
+    `/api/export/findings/${engagementId}?format=${encodeURIComponent(format)}`,
+    `trex-findings.${format}`
+  );
+}
+

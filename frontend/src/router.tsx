@@ -1,21 +1,17 @@
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 
 import OperatorLayout from './components/layout/OperatorLayout';
 import ProtectedRoute from './auth/ProtectedRoute';
 import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import LoginPage from './pages/auth/LoginPage';
 import DashboardPage from './pages/DashboardPage';
+import EngagementDetailPage from './pages/engagements/EngagementDetailPage';
+import RuntimeRedirectPage from './pages/engagements/RuntimeRedirectPage';
 import EngagementsPage from './pages/EngagementsPage';
 import ErrorPage from './pages/ErrorPage';
 import NotFoundPage from './pages/NotFoundPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import TemplatesPage from './pages/TemplatesPage';
-
-/** `/engagements/:id/runtime` redirects into the detail tab (see #225/#226). */
-function RuntimeRedirect() {
-  const { id } = useParams();
-  return <Navigate to={`/engagements/${id ?? ''}?tab=exploration-graph`} replace />;
-}
 
 /**
  * Route table for the operator console. Every Blazor route is registered;
@@ -40,9 +36,9 @@ export default function AppRouter() {
         <Route path="/engagements" element={<EngagementsPage />} />
         <Route
           path="/engagements/:id"
-          element={<PlaceholderPage title="Engagement" />}
+          element={<EngagementDetailPage />}
         />
-        <Route path="/engagements/:id/runtime" element={<RuntimeRedirect />} />
+        <Route path="/engagements/:id/runtime" element={<RuntimeRedirectPage />} />
         <Route path="/templates" element={<TemplatesPage />} />
         <Route path="/findings" element={<PlaceholderPage title="Findings" />} />
         <Route path="/traffic" element={<PlaceholderPage title="Traffic" />} />
