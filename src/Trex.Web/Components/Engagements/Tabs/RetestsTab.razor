@@ -1,97 +1,116 @@
 @using Trex.Application.Findings
 @using Trex.Domain.Findings
 @inject Trex.Web.Governance.GovernanceApiClient Api
+@inject ToastService Toasts
 
-<div class="actions">
-    <button type="button" class="secondary small" @onclick="LoadAsync" disabled="@loading">Refresh</button>
-    <button type="button" class="small" @onclick="OpenModal">Run retest</button>
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync" Disabled="@loading">
+            <LucideIcon Name="refresh-cw" Size="14" />
+            <span>Refresh</span>
+        </BbButton>
+        <BbButton Variant="ButtonVariant.Default" Size="ButtonSize.Small" OnClick="OpenModal">
+            <LucideIcon Name="plus" Size="14" />
+            <span>Run retest</span>
+        </BbButton>
+    </div>
+
+    @if (loading)
+    {
+        <PageSkeleton Rows="4" Label="Loading retests…" />
+    }
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (retests.Count == 0)
+    {
+        <BbAlert Variant="AlertVariant.Info">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>No retests recorded.</BbAlertDescription>
+        </BbAlert>
+    }
+    else
+    {
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Engagement retest history</BbCardTitle>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="EngagementRetestItem" Data="@retests" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Engagement retest history">
+                    <Columns>
+                        <BbDataTableColumn TData="EngagementRetestItem" TValue="string" Property="@(r => r.FindingTitle)" Header="Finding" />
+                        <BbDataTableColumn TData="EngagementRetestItem" TValue="string" Property="@(r => r.Method)" Header="Method">
+                            <CellTemplate Context="retest">@retest.Method v@retest.ToolVersion</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="EngagementRetestItem" TValue="string" Property="@(r => r.Result)" Header="Result">
+                            <CellTemplate Context="retest">
+                                <StatusBadge Status="@retest.Result" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="EngagementRetestItem" TValue="string" Property="@(r => r.ActorId)" Header="Triggered by" />
+                        <BbDataTableColumn TData="EngagementRetestItem" TValue="DateTimeOffset" Property="@(r => r.RetestedAtUtc)" Header="Time (UTC)">
+                            <CellTemplate Context="retest">@retest.RetestedAtUtc.ToString("u")</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="EngagementRetestItem" TValue="string" Property="@(r => r.Notes ?? string.Empty)" Header="Notes">
+                            <CellTemplate Context="retest">@(retest.Notes ?? "—")</CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
+    }
 </div>
 
-@if (loading)
-{
-    <p role="status">Loading retests…</p>
-}
-else if (error is not null)
-{
-    <p class="alert error" role="alert">@error</p>
-}
-else if (retests.Count == 0)
-{
-    <p class="muted">No retests recorded.</p>
-}
-else
-{
-    <div class="table-wrap">
-        <table>
-            <caption>Engagement retest history</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Finding</th>
-                    <th scope="col">Method</th>
-                    <th scope="col">Result</th>
-                    <th scope="col">Triggered by</th>
-                    <th scope="col">Time (UTC)</th>
-                    <th scope="col">Notes</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var retest in retests)
-                {
-                    <tr @key="retest.RetestId">
-                        <td>@retest.FindingTitle</td>
-                        <td>@retest.Method v@retest.ToolVersion</td>
-                        <td><span class="badge">@retest.Result</span></td>
-                        <td>@retest.ActorId</td>
-                        <td>@retest.RetestedAtUtc.ToString("u")</td>
-                        <td>@(retest.Notes ?? "—")</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
-
-@if (modalOpen)
-{
-    <div class="modal-backdrop" @onclick="CloseModal">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="retest-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="retest-heading">Run retest</h2>
-            <p class="lede">
+<BbDialog @bind-Open="modalOpen">
+    <BbDialogContent Class="sm:max-w-lg">
+        <BbDialogHeader>
+            <BbDialogTitle>Run retest</BbDialogTitle>
+            <BbDialogDescription>
                 Only verified findings can be retested. The retest is checked against the current
                 approved RoE and action policy.
-            </p>
-            <div class="field">
-                <label for="retest-finding">Finding ID</label>
-                <input id="retest-finding" @bind="findingId" placeholder="00000000-0000-0000-0000-000000000000" />
+            </BbDialogDescription>
+        </BbDialogHeader>
+
+        <div class="space-y-4 py-2">
+            <div class="space-y-1.5">
+                <BbLabel For="retest-finding">Finding ID</BbLabel>
+                <BbInput Id="retest-finding" @bind-Value="findingId" Placeholder="00000000-0000-0000-0000-000000000000" />
             </div>
-            <div class="field">
-                <label for="retest-method">Method</label>
-                <input id="retest-method" @bind="method" maxlength="200" />
+            <div class="space-y-1.5">
+                <BbLabel For="retest-method">Method</BbLabel>
+                <BbInput Id="retest-method" @bind-Value="method" maxlength="200" />
             </div>
-            <div class="field">
-                <label for="retest-result">Result</label>
-                <select id="retest-result" @bind="result">
-                    <option value="CannotConfirm">CannotConfirm</option>
-                    <option value="StillReproducible">StillReproducible</option>
-                    <option value="Fixed">Fixed</option>
-                </select>
+            <div class="space-y-1.5">
+                <BbLabel For="retest-result">Result</BbLabel>
+                <BbSelect TValue="string" @bind-Value="result" AriaLabel="Result">
+                    <BbSelectItem Value="@("CannotConfirm")" Text="CannotConfirm" />
+                    <BbSelectItem Value="@("StillReproducible")" Text="StillReproducible" />
+                    <BbSelectItem Value="@("Fixed")" Text="Fixed" />
+                </BbSelect>
             </div>
-            <div class="field">
-                <label for="retest-notes">Notes</label>
-                <textarea id="retest-notes" @bind="notes" maxlength="2000"></textarea>
+            <div class="space-y-1.5">
+                <BbLabel For="retest-notes">Notes</BbLabel>
+                <BbTextarea Id="retest-notes" @bind-Value="notes" maxlength="2000" />
             </div>
             @if (modalError is not null)
             {
-                <p class="alert error" role="alert">@modalError</p>
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@modalError</BbAlertDescription>
+                </BbAlert>
             }
-            <div class="actions">
-                <button type="button" @onclick="SubmitAsync" disabled="@busy">Run retest</button>
-                <button type="button" class="ghost" @onclick="CloseModal">Cancel</button>
-            </div>
         </div>
-    </div>
-}
+
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="CloseModal">Cancel</BbButton>
+            <BbButton OnClick="SubmitAsync" Disabled="@busy" Loading="@busy">Run retest</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
 
 @code {
     [Parameter]
@@ -158,6 +177,7 @@ else
                     Trex.Domain.Governance.ActionClass.ActiveRead,
                     Notes: string.IsNullOrWhiteSpace(notes) ? null : notes));
             modalOpen = false;
+            Toasts.Success("Retest recorded.");
             await LoadAsync();
         }
         catch (Exception exception) when (
