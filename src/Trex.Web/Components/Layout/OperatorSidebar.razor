@@ -2,98 +2,191 @@
 @implements IDisposable
 @inject Trex.Web.Governance.GovernanceApiClient Api
 
-<aside class="operator-sidebar" id="operator-sidebar" aria-label="Operator navigation">
-    <div class="sidebar-brand">
-        <a href="/dashboard" class="brand">TREX</a>
-        <span class="brand-sub">Operator console</span>
-    </div>
+<BbSidebar Collapsible="true" aria-label="Operator navigation">
+    <BbSidebarHeader>
+        <BbSidebarMenu>
+            <BbSidebarMenuItem>
+                <BbSidebarMenuButton Size="SidebarMenuButtonSize.Large" Href="/dashboard" Tooltip="TREX Operator Console">
+                    <div class="flex aspect-square size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground font-bold text-xs">
+                        TX
+                    </div>
+                    <div class="grid flex-1 text-left text-sm leading-tight">
+                        <span class="truncate font-semibold tracking-wider">TREX</span>
+                        <span class="truncate text-xs text-sidebar-foreground/70">Operator console</span>
+                    </div>
+                </BbSidebarMenuButton>
+            </BbSidebarMenuItem>
+        </BbSidebarMenu>
+    </BbSidebarHeader>
 
-    <nav class="sidebar-nav" aria-label="Functions">
-        <h2 class="sidebar-heading">Functions</h2>
-        <NavLink class="sidebar-link" href="/dashboard" Match="NavLinkMatch.All">
-            <span class="sidebar-icon" aria-hidden="true">▦</span> Dashboard
-        </NavLink>
-        <NavLink class="sidebar-link" href="/chat">
-            <span class="sidebar-icon" aria-hidden="true">◍</span> Chat
-        </NavLink>
-        <NavLink class="sidebar-link" href="/engagements">
-            <span class="sidebar-icon" aria-hidden="true">☰</span> Tasks
-        </NavLink>
-        <NavLink class="sidebar-link" href="/findings">
-            <span class="sidebar-icon" aria-hidden="true">⚑</span> Findings
-        </NavLink>
-        <NavLink class="sidebar-link" href="/traffic">
-            <span class="sidebar-icon" aria-hidden="true">⇄</span> Traffic
-        </NavLink>
-        <NavLink class="sidebar-link" href="/tool-execution">
-            <span class="sidebar-icon" aria-hidden="true">⚙</span> Tool Execution
-        </NavLink>
-        <NavLink class="sidebar-link" href="/llm-recording">
-            <span class="sidebar-icon" aria-hidden="true">◈</span> LLM Recording
-        </NavLink>
-        <NavLink class="sidebar-link" href="/assets">
-            <span class="sidebar-icon" aria-hidden="true">◇</span> Assets
-        </NavLink>
-        <NavLink class="sidebar-link" href="/asset-sync">
-            <span class="sidebar-icon" aria-hidden="true">⇅</span> Asset Sync
-        </NavLink>
-        <NavLink class="sidebar-link" href="/workspace">
-            <span class="sidebar-icon" aria-hidden="true">▤</span> Workspace
-        </NavLink>
-        <NavLink class="sidebar-link" href="/browser">
-            <span class="sidebar-icon" aria-hidden="true">◉</span> Shared Browser
-        </NavLink>
-    </nav>
+    <BbSidebarContent>
+        <BbSidebarGroup>
+            <BbSidebarGroupLabel>Functions</BbSidebarGroupLabel>
+            <BbSidebarGroupContent>
+                <BbSidebarMenu>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/dashboard" Match="NavLinkMatch.All" Tooltip="Dashboard">
+                            <LucideIcon Name="layout-dashboard" Size="16" />
+                            <span>Dashboard</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/chat" Tooltip="Chat">
+                            <LucideIcon Name="message-square" Size="16" />
+                            <span>Chat</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/engagements" Tooltip="Tasks">
+                            <LucideIcon Name="list-todo" Size="16" />
+                            <span>Tasks</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/findings" Tooltip="Findings">
+                            <LucideIcon Name="shield-alert" Size="16" />
+                            <span>Findings</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/traffic" Tooltip="Traffic">
+                            <LucideIcon Name="arrow-left-right" Size="16" />
+                            <span>Traffic</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/tool-execution" Tooltip="Tool Execution">
+                            <LucideIcon Name="wrench" Size="16" />
+                            <span>Tool Execution</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/llm-recording" Tooltip="LLM Recording">
+                            <LucideIcon Name="brain-circuit" Size="16" />
+                            <span>LLM Recording</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/assets" Tooltip="Assets">
+                            <LucideIcon Name="layers" Size="16" />
+                            <span>Assets</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/asset-sync" Tooltip="Asset Sync">
+                            <LucideIcon Name="refresh-cw" Size="16" />
+                            <span>Asset Sync</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/workspace" Tooltip="Workspace">
+                            <LucideIcon Name="folder-git-2" Size="16" />
+                            <span>Workspace</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/browser" Tooltip="Shared Browser">
+                            <LucideIcon Name="globe" Size="16" />
+                            <span>Shared Browser</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                </BbSidebarMenu>
+            </BbSidebarGroupContent>
+        </BbSidebarGroup>
 
-    <nav class="sidebar-nav" aria-label="System">
-        <h2 class="sidebar-heading">System</h2>
-        <NavLink class="sidebar-link" href="/system/llm">
-            <span class="sidebar-icon" aria-hidden="true">◈</span> LLM
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/agents">
-            <span class="sidebar-icon" aria-hidden="true">◍</span> Agent
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/mcp">
-            <span class="sidebar-icon" aria-hidden="true">⌘</span> MCP
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/skills">
-            <span class="sidebar-icon" aria-hidden="true">✶</span> Skill
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/tools">
-            <span class="sidebar-icon" aria-hidden="true">⚙</span> Tools
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/notifications">
-            <span class="sidebar-icon" aria-hidden="true">◔</span> Notifications
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/interception-rules">
-            <span class="sidebar-icon" aria-hidden="true">⊘</span> Interception Rules
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/asset-interception">
-            <span class="sidebar-icon" aria-hidden="true">⊘</span> Asset Interception
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/approvals">
-            <span class="sidebar-icon" aria-hidden="true">✓</span> Approval Records
-            @if (pendingApprovals > 0)
-            {
-                <span class="nav-badge" aria-label="@($"{pendingApprovals} pending approvals")">
-                    @pendingApprovals
-                </span>
-            }
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/accounts">
-            <span class="sidebar-icon" aria-hidden="true">◍</span> Accounts
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/agent-keys">
-            <span class="sidebar-icon" aria-hidden="true">⌘</span> Agent Keys
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/logs">
-            <span class="sidebar-icon" aria-hidden="true">▤</span> Logs
-        </NavLink>
-        <NavLink class="sidebar-link" href="/system/settings">
-            <span class="sidebar-icon" aria-hidden="true">⚙</span> System Settings
-        </NavLink>
-    </nav>
-</aside>
+        <BbSidebarGroup>
+            <BbSidebarGroupLabel>System</BbSidebarGroupLabel>
+            <BbSidebarGroupContent>
+                <BbSidebarMenu>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/llm" Tooltip="LLM">
+                            <LucideIcon Name="cpu" Size="16" />
+                            <span>LLM</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/agents" Tooltip="Agent">
+                            <LucideIcon Name="bot" Size="16" />
+                            <span>Agent</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/mcp" Tooltip="MCP">
+                            <LucideIcon Name="terminal" Size="16" />
+                            <span>MCP</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/skills" Tooltip="Skill">
+                            <LucideIcon Name="sparkles" Size="16" />
+                            <span>Skill</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/tools" Tooltip="Tools">
+                            <LucideIcon Name="wrench" Size="16" />
+                            <span>Tools</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/notifications" Tooltip="Notifications">
+                            <LucideIcon Name="bell" Size="16" />
+                            <span>Notifications</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/interception-rules" Tooltip="Interception Rules">
+                            <LucideIcon Name="shield-ban" Size="16" />
+                            <span>Interception Rules</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/asset-interception" Tooltip="Asset Interception">
+                            <LucideIcon Name="shield-off" Size="16" />
+                            <span>Asset Interception</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/approvals" Tooltip="Approval Records">
+                            <LucideIcon Name="circle-check" Size="16" />
+                            <span>Approval Records</span>
+                        </BbSidebarMenuButton>
+                        @if (pendingApprovals > 0)
+                        {
+                            <BbSidebarMenuBadge aria-label="@($"{pendingApprovals} pending approvals")">
+                                @pendingApprovals
+                            </BbSidebarMenuBadge>
+                        }
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/accounts" Tooltip="Accounts">
+                            <LucideIcon Name="users" Size="16" />
+                            <span>Accounts</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/agent-keys" Tooltip="Agent Keys">
+                            <LucideIcon Name="key-round" Size="16" />
+                            <span>Agent Keys</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/logs" Tooltip="Logs">
+                            <LucideIcon Name="scroll-text" Size="16" />
+                            <span>Logs</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                    <BbSidebarMenuItem>
+                        <BbSidebarMenuButton Href="/system/settings" Tooltip="System Settings">
+                            <LucideIcon Name="settings" Size="16" />
+                            <span>System Settings</span>
+                        </BbSidebarMenuButton>
+                    </BbSidebarMenuItem>
+                </BbSidebarMenu>
+            </BbSidebarGroupContent>
+        </BbSidebarGroup>
+    </BbSidebarContent>
+</BbSidebar>
 
 @code {
     private int pendingApprovals;

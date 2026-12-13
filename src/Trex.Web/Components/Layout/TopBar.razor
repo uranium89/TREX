@@ -5,61 +5,83 @@
 @inject Trex.Web.Governance.GovernanceApiClient Api
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
-<header class="operator-topbar">
-    <button type="button" class="icon-button sidebar-toggle"
-            aria-controls="operator-sidebar" aria-expanded="true"
-            aria-label="Toggle navigation"
-            @onclick="ToggleSidebarAsync">
-        <span aria-hidden="true">☰</span>
-    </button>
+<header class="flex flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2.5 text-card-foreground operator-topbar">
+    <BbSidebarTrigger aria-label="Toggle navigation" />
 
-    <button type="button" class="search-trigger" @onclick="OpenSearchAsync"
-            aria-label="Open quick search">
-        <span aria-hidden="true">⌕</span>
+    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="OpenSearchAsync"
+              AriaLabel="Open quick search" Class="gap-2 search-trigger">
+        <LucideIcon Name="search" Size="15" />
         <span class="search-trigger-text">Search</span>
-        <kbd>Ctrl K</kbd>
-    </button>
+        <kbd class="ml-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">Ctrl K</kbd>
+    </BbButton>
 
-    <a class="icon-button" href="/system/settings" aria-label="System settings">⚙</a>
+    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Href="/system/settings"
+              AriaLabel="System settings">
+        <LucideIcon Name="settings" Size="16" />
+    </BbButton>
 
-    <div class="topbar-spacer"></div>
+    <div class="flex-1"></div>
 
     @if (showDevelopmentIdentity)
     {
-        <p class="dev-identity">
-            Development identity: <strong>@Api.ActorId</strong> · tenant <strong>@Api.TenantId</strong>
-        </p>
+        <BbBadge Variant="BadgeVariant.Outline" Class="dev-identity-badge">
+            Development identity: @Api.ActorId · tenant @Api.TenantId
+        </BbBadge>
     }
 
-    <button type="button" class="icon-button theme-toggle" @onclick="ToggleThemeAsync"
-            aria-label="Toggle light and dark theme">
-        <span aria-hidden="true">◐</span>
-    </button>
+    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" OnClick="ToggleThemeAsync"
+              AriaLabel="Toggle light and dark theme" Class="theme-toggle">
+        <LucideIcon Name="sun" Size="16" Class="hidden dark:block" />
+        <LucideIcon Name="moon" Size="16" Class="block dark:hidden" />
+    </BbButton>
 
     @if (loadingSession)
     {
-        <span class="muted session-loading">Checking session…</span>
+        <span class="text-sm text-muted-foreground session-loading">Checking session…</span>
     }
     else if (session is null)
     {
-        <a class="sign-in-link" href="/login">Sign in</a>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="/login" Class="sign-in-link">
+            Sign in
+        </BbButton>
     }
     else
     {
-        <details class="user-menu">
-            <summary>
-                <span class="avatar" aria-hidden="true">@Initial</span>
-                <span class="user-menu-name">@session.Subject</span>
-            </summary>
-            <div class="user-menu-panel">
-                <p class="meta">Tenant: <strong>@session.TenantId</strong></p>
-                <p class="meta">Roles: @string.Join(", ", session.Roles)</p>
-                <p><a href="/account/password">Change password</a></p>
-                <form method="post" action="/logout">
-                    <button type="submit" class="secondary">Sign out</button>
-                </form>
-            </div>
-        </details>
+        <BbDropdownMenu>
+            <BbDropdownMenuTrigger AsChild="true">
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="gap-2 user-menu-trigger">
+                    <BbAvatar Size="AvatarSize.Small">
+                        <BbAvatarFallback>@Initial</BbAvatarFallback>
+                    </BbAvatar>
+                    <span class="user-menu-name">@session.Subject</span>
+                    <LucideIcon Name="chevron-down" Size="14" />
+                </BbButton>
+            </BbDropdownMenuTrigger>
+            <BbDropdownMenuContent Align="PopoverAlign.End" Class="w-64">
+                <BbDropdownMenuLabel>@session.Subject</BbDropdownMenuLabel>
+                <div class="px-2 py-1 text-xs text-muted-foreground">
+                    Tenant: <strong>@session.TenantId</strong>
+                </div>
+                <div class="px-2 pb-1 text-xs text-muted-foreground">
+                    Roles: @string.Join(", ", session.Roles)
+                </div>
+                <BbDropdownMenuSeparator />
+                <BbDropdownMenuItem Href="/account/password">
+                    <LucideIcon Name="lock" Size="14" />
+                    <span>Change password</span>
+                </BbDropdownMenuItem>
+                <BbDropdownMenuSeparator />
+                <div class="p-1">
+                    <form method="post" action="/logout">
+                        <BbButton Type="ButtonType.Submit" Variant="ButtonVariant.Ghost" Size="ButtonSize.Small"
+                                  Class="w-full justify-start gap-2">
+                            <LucideIcon Name="log-out" Size="14" />
+                            <span>Sign out</span>
+                        </BbButton>
+                    </form>
+                </div>
+            </BbDropdownMenuContent>
+        </BbDropdownMenu>
     }
 </header>
 
@@ -90,9 +112,6 @@
             loadingSession = false;
         }
     }
-
-    private async Task ToggleSidebarAsync() =>
-        await JS.InvokeVoidAsync("trexOperator.toggleSidebar");
 
     private async Task ToggleThemeAsync() =>
         await JS.InvokeVoidAsync("trexOperator.toggleTheme");

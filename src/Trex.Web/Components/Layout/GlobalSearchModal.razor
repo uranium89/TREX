@@ -4,72 +4,67 @@
 @inject Trex.Web.Governance.GovernanceApiClient Api
 @inject NavigationManager Navigation
 
-@if (open)
-{
-    <div class="modal-backdrop" @onclick="CloseAsync">
-        <div class="modal search-modal" role="dialog" aria-modal="true"
-             aria-labelledby="global-search-title" @onclick:stopPropagation="true">
-            <h2 id="global-search-title" class="sr-only">Quick search</h2>
-            <div class="search-field">
-                <span aria-hidden="true">⌕</span>
-                <input id="global-search-input" type="search" autocomplete="off"
-                       placeholder="Search tasks and navigation…"
-                       aria-controls="global-search-results"
-                       aria-activedescendant="@ActiveDescendant"
-                       value="@query"
-                       @oninput="OnInputAsync"
-                       @onkeydown="OnKeyDownAsync" />
-                <button type="button" class="ghost" @onclick="CloseAsync">Esc</button>
+<BbCommandDialog @bind-Open="open"
+                 SearchQueryChanged="OnSearchQueryChangedAsync"
+                 FilterFunction="@((_, _) => true)"
+                 CloseOnSelect="true">
+    <BbCommandInput Placeholder="Search tasks and navigation…"
+                    DebounceInterval="150"
+                    AutoFocus="true" />
+    <BbCommandList>
+        @if (searching)
+        {
+            <div class="px-4 py-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+                Searching…
             </div>
-
-            @if (searching)
-            {
-                <p class="muted" role="status" aria-live="polite">Searching…</p>
-            }
-            else if (error is not null)
-            {
-                <p class="alert error" role="alert">@error</p>
-            }
-            else if (query.Trim().Length == 0)
-            {
-                <p class="muted search-hint">
-                    Type an engagement name or ID, or a page such as “findings”.
-                </p>
-            }
-            else if (results.Count == 0)
-            {
-                <p class="muted search-hint" role="status">No matches in this tenant.</p>
-            }
-            else
-            {
-                <ul id="global-search-results" class="search-results" role="listbox"
-                    aria-label="Search results">
-                    @for (var index = 0; index < results.Count; index++)
-                    {
-                        var item = results[index];
-                        var selectedIndex = index;
-                        <li role="option" aria-selected="@(index == selected)"
-                            id="@($"search-result-{index}")">
-                            <button type="button" class="search-result @(index == selected ? "selected" : null)"
-                                    @onclick="() => NavigateAsync(item)">
-                                <span class="search-result-kind">@item.Kind</span>
-                                <span class="search-result-body">
-                                    <strong>@item.Title</strong>
-                                    <span class="muted">@item.Subtitle</span>
-                                </span>
-                                <span class="search-result-route">@item.Route</span>
-                            </button>
-                        </li>
-                    }
-                </ul>
-            }
-
-            <p class="search-help muted">
-                <kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close
-            </p>
-        </div>
+        }
+        else if (error is not null)
+        {
+            <div class="p-3">
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@error</BbAlertDescription>
+                </BbAlert>
+            </div>
+        }
+        else if (string.IsNullOrWhiteSpace(query))
+        {
+            <div class="px-4 py-6 text-center text-sm text-muted-foreground">
+                Type an engagement name or ID, or a page such as “findings”.
+            </div>
+        }
+        else if (results.Count == 0)
+        {
+            <BbCommandEmpty>No matches in this tenant.</BbCommandEmpty>
+        }
+        else
+        {
+            <BbCommandGroup Heading="Search results">
+                @foreach (var item in results)
+                {
+                    <BbCommandItem @key="item.Route"
+                                   Value="@item.Route"
+                                   SearchText="@($"{item.Kind} {item.Title} {item.Subtitle} {item.Route}")"
+                                   OnSelect="@(() => NavigateAsync(item))">
+                        <div class="flex w-full items-center gap-3">
+                            <BbBadge Variant="BadgeVariant.Outline">@item.Kind</BbBadge>
+                            <div class="flex min-w-0 flex-1 flex-col">
+                                <span class="truncate font-medium">@item.Title</span>
+                                @if (!string.IsNullOrWhiteSpace(item.Subtitle))
+                                {
+                                    <span class="truncate text-xs text-muted-foreground">@item.Subtitle</span>
+                                }
+                            </div>
+                            <span class="text-xs font-mono text-muted-foreground">@item.Route</span>
+                        </div>
+                    </BbCommandItem>
+                }
+            </BbCommandGroup>
+        }
+    </BbCommandList>
+    <div class="flex items-center justify-between border-t border-border px-3 py-2 text-xs text-muted-foreground">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close</span>
     </div>
-}
+</BbCommandDialog>
 
 @code {
     private DotNetObjectReference<GlobalSearchModal>? self;
@@ -79,11 +74,7 @@
     private bool searching;
     private string query = string.Empty;
     private string? error;
-    private int selected;
     private bool disposed;
-
-    private string? ActiveDescendant =>
-        results.Count > 0 && selected >= 0 ? $"search-result-{selected}" : null;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -103,9 +94,7 @@
         query = string.Empty;
         results = [];
         error = null;
-        selected = 0;
         await InvokeAsync(StateHasChanged);
-        await JS.InvokeVoidAsync("trexOperator.focusSearch");
     }
 
     [JSInvokable]
@@ -116,10 +105,9 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private async Task OnInputAsync(ChangeEventArgs args)
+    public async Task OnSearchQueryChangedAsync(string nextQuery)
     {
-        query = args.Value?.ToString() ?? string.Empty;
-        selected = 0;
+        query = nextQuery ?? string.Empty;
         error = null;
         searchCancellation?.Cancel();
         searchCancellation?.Dispose();
@@ -134,11 +122,10 @@
         }
 
         searching = true;
+        await InvokeAsync(StateHasChanged);
         try
         {
-            await Task.Delay(150, token);
             results = await Api.SearchAsync(query, token);
-            selected = 0;
         }
         catch (OperationCanceledException)
         {
@@ -155,43 +142,9 @@
             if (!token.IsCancellationRequested)
             {
                 searching = false;
+                await InvokeAsync(StateHasChanged);
             }
         }
-    }
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs args)
-    {
-        switch (args.Key)
-        {
-            case "ArrowDown":
-                if (results.Count > 0)
-                {
-                    selected = (selected + 1) % results.Count;
-                }
-
-                break;
-            case "ArrowUp":
-                if (results.Count > 0)
-                {
-                    selected = (selected - 1 + results.Count) % results.Count;
-                }
-
-                break;
-            case "Enter":
-                if (results.Count > 0)
-                {
-                    await NavigateAsync(results[selected]);
-                }
-
-                return;
-            case "Escape":
-                await CloseAsync();
-                return;
-            default:
-                return;
-        }
-
-        await InvokeAsync(StateHasChanged);
     }
 
     private async Task NavigateAsync(GlobalSearchResultItem item)

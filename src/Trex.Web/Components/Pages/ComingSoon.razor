@@ -2,17 +2,26 @@
 
 <PageTitle>@Title · TREX</PageTitle>
 
-<h1>@Title</h1>
-<p class="lede">
-    This console is part of the M8 operator-console parity work and is not available yet.
-</p>
-<div class="alert info">
-    <p>
-        The navigation shell is in place. This view will be delivered by its tracked milestone
-        issue without bypassing Rules of Engagement, scope, or approval controls.
-    </p>
+<div class="mx-auto max-w-2xl py-6">
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>@Title</BbCardTitle>
+            <BbCardDescription>
+                This console is part of the operator-console work and is not available yet.
+            </BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent class="space-y-4">
+            <BbAlert Variant="AlertVariant.Info">
+                <LucideIcon Name="circle-alert" Size="16" />
+                <BbAlertDescription>
+                    The navigation shell is in place. This view will be delivered without bypassing
+                    Rules of Engagement, scope, or approval controls.
+                </BbAlertDescription>
+            </BbAlert>
+            <BbButton Variant="ButtonVariant.Outline" Href="/dashboard">Back to dashboard</BbButton>
+        </BbCardContent>
+    </BbCard>
 </div>
-<p><a href="/dashboard">Back to dashboard</a></p>
 
 @code {
     private static readonly Dictionary<string, string> Titles = new(StringComparer.OrdinalIgnoreCase)
