@@ -1,0 +1,69 @@
+<BbAlertDialog Open="@Open" OpenChanged="HandleOpenChangedAsync">
+    <BbAlertDialogContent>
+        <BbAlertDialogHeader>
+            <BbAlertDialogTitle>@Title</BbAlertDialogTitle>
+            @if (!string.IsNullOrWhiteSpace(Description))
+            {
+                <BbAlertDialogDescription>@Description</BbAlertDialogDescription>
+            }
+        </BbAlertDialogHeader>
+        @if (ChildContent is not null)
+        {
+            <div class="py-2">@ChildContent</div>
+        }
+        <BbAlertDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" Disabled="@Busy" OnClick="HandleCancelAsync">
+                @CancelLabel
+            </BbButton>
+            <BbButton Variant="@(IsDestructive ? ButtonVariant.Destructive : ButtonVariant.Default)"
+                      Disabled="@Busy" Loading="@Busy" OnClick="HandleConfirmAsync">
+                @ConfirmLabel
+            </BbButton>
+        </BbAlertDialogFooter>
+    </BbAlertDialogContent>
+</BbAlertDialog>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "Confirm action";
+    [Parameter] public string Description { get; set; } = string.Empty;
+    [Parameter] public string ConfirmLabel { get; set; } = "Confirm";
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
+    [Parameter] public bool IsDestructive { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private async Task HandleOpenChangedAsync(bool value)
+    {
+        if (!value && Busy)
+        {
+            return;
+        }
+
+        await OpenChanged.InvokeAsync(value);
+        if (!value)
+        {
+            await OnCancel.InvokeAsync();
+        }
+    }
+
+    private async Task HandleCancelAsync()
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        await OpenChanged.InvokeAsync(false);
+        await OnCancel.InvokeAsync();
+    }
+
+    private async Task HandleConfirmAsync()
+    {
+        await OnConfirm.InvokeAsync();
+        await OpenChanged.InvokeAsync(false);
+    }
+}

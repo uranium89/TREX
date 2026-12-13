@@ -5,76 +5,94 @@
 
 <PageTitle>Sign in · TREX</PageTitle>
 
-<div class="login-shell">
-    <section class="panel login-card" aria-labelledby="login-heading">
-        <p class="brand-mark">TREX</p>
-        <h1 id="login-heading">Sign in</h1>
-        <p class="lede">
-            Sign in with your TREX account. The session is an HTTP-only cookie; your password is
-            never stored in the browser.
-        </p>
+<div class="mx-auto flex min-h-[70vh] max-w-md items-center justify-center py-8">
+    <BbCard class="w-full" aria-labelledby="login-heading">
+        <BbCardHeader class="space-y-1">
+            <div class="text-xs font-bold uppercase tracking-widest text-primary">TREX</div>
+            <BbCardTitle As="h1" id="login-heading">Sign in</BbCardTitle>
+            <BbCardDescription>
+                Sign in with your TREX account. The session is an HTTP-only cookie; your password is
+                never stored in the browser.
+            </BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent class="space-y-5">
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <LucideIcon Name="triangle-alert" Size="16" />
+                    <BbAlertTitle>Sign-in failed</BbAlertTitle>
+                    <BbAlertDescription>@Error</BbAlertDescription>
+                </BbAlert>
+            }
 
-        @if (!string.IsNullOrWhiteSpace(Error))
-        {
-            <div class="alert error" role="alert">
-                <strong>Sign-in failed.</strong> @Error
-            </div>
-        }
-
-        @if (session is not null)
-        {
-            <div class="alert success" role="status">
-                <p>
-                    Signed in as <strong>@session.Subject</strong> in tenant
-                    <strong>@session.TenantId</strong>.
-                </p>
-                <a href="/dashboard">Continue to the dashboard</a>
-            </div>
-            <form method="post" action="/logout">
-                <button type="submit" class="secondary">Sign out</button>
-            </form>
-        }
-        else
-        {
-            <form method="post" action="/login/account" class="login-form">
-                <div class="field">
-                    <label for="account-email">Email</label>
-                    <input id="account-email" name="email" type="email" required
-                           autocomplete="username" maxlength="320" />
-                </div>
-                <div class="field">
-                    <label for="account-password">Password</label>
-                    <input id="account-password" name="password" type="password" required
-                           autocomplete="current-password" maxlength="128" />
-                </div>
-                <div class="actions">
-                    <button type="submit">Sign in</button>
-                </div>
-            </form>
-
-            <p class="help">
-                Need help signing in? Ask your administrator for an account or a one-time reset token.
-            </p>
-
-            <details class="login-federated">
-                <summary>Use an OpenID Connect token</summary>
-                <form method="post" action="/login/exchange" class="login-form">
-                    <div class="field">
-                        <label for="id-token">OpenID Connect ID token</label>
-                        <textarea id="id-token" name="idToken" rows="4" required
-                                  autocomplete="off" spellcheck="false"></textarea>
-                        <span class="help">
-                            Paste the token issued by your identity provider. Deployments that use
-                            the development header fallback can continue without signing in.
-                        </span>
+            @if (session is not null)
+            {
+                <BbAlert Variant="AlertVariant.Success" role="status">
+                    <ChildContent>
+                        <LucideIcon Name="circle-check" Size="16" />
+                        <BbAlertDescription>
+                            Signed in as <strong>@session.Subject</strong> in tenant
+                            <strong>@session.TenantId</strong>.
+                        </BbAlertDescription>
+                    </ChildContent>
+                    <Actions>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <BbButton Variant="ButtonVariant.Default" Size="ButtonSize.Small" Href="/dashboard">
+                                Continue to the dashboard
+                            </BbButton>
+                            <form method="post" action="/logout">
+                                <BbButton Type="ButtonType.Submit" Variant="ButtonVariant.Outline" Size="ButtonSize.Small">
+                                    Sign out
+                                </BbButton>
+                            </form>
+                        </div>
+                    </Actions>
+                </BbAlert>
+            }
+            else
+            {
+                <form method="post" action="/login/account" class="space-y-4">
+                    <div class="space-y-1.5">
+                        <BbLabel For="account-email">Email</BbLabel>
+                        <BbInput Id="account-email" Name="email" Type="InputType.Email" Required="true"
+                                 autocomplete="username" maxlength="320" />
                     </div>
-                    <div class="actions">
-                        <button type="submit" class="secondary">Sign in with token</button>
+                    <div class="space-y-1.5">
+                        <BbLabel For="account-password">Password</BbLabel>
+                        <BbInput Id="account-password" Name="password" Type="InputType.Password" Required="true"
+                                 autocomplete="current-password" maxlength="128" />
                     </div>
+                    <BbButton Type="ButtonType.Submit" Class="w-full">Sign in</BbButton>
                 </form>
-            </details>
-        }
-    </section>
+
+                <p class="text-xs text-muted-foreground">
+                    Need help signing in? Ask your administrator for an account or a one-time reset token.
+                </p>
+
+                <BbAccordion Type="AccordionType.Single" Collapsible="true">
+                    <BbAccordionItem Value="oidc">
+                        <BbAccordionTrigger>Use an OpenID Connect token</BbAccordionTrigger>
+                        <BbAccordionContent>
+                            <form method="post" action="/login/exchange" class="space-y-3 pt-2">
+                                <div class="space-y-1.5">
+                                    <BbLabel For="id-token">OpenID Connect ID token</BbLabel>
+                                    <BbTextarea Id="id-token" Name="idToken" Required="true"
+                                                rows="4" autocomplete="off" spellcheck="false" />
+                                    <p class="text-xs text-muted-foreground">
+                                        Paste the token issued by your identity provider. Deployments that use
+                                        the development header fallback can continue without signing in.
+                                    </p>
+                                </div>
+                                <BbButton Type="ButtonType.Submit" Variant="ButtonVariant.Secondary">
+                                    Sign in with token
+                                </BbButton>
+                            </form>
+                        </BbAccordionContent>
+                    </BbAccordionItem>
+                </BbAccordion>
+            }
+        </BbCardContent>
+    </BbCard>
 </div>
 
 @code {
