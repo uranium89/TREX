@@ -844,6 +844,173 @@ export interface SendChatMessageRequest {
   references?: ChatReference[] | null;
 }
 
+export interface ToolExecutionItem {
+  id: string;
+  engagementId: string;
+  engagementName: string;
+  intentId: string | null;
+  toolName: string;
+  status: string;
+  target: string;
+  exitCode: number | null;
+  durationMs: number | null;
+  imageDigest: string | null;
+  redactedArgs: string;
+  redactedOutputExcerpt: string;
+  startedAtUtc: string;
+}
+
+export interface ToolExecutionPage {
+  items: ToolExecutionItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ToolExecutionQuery {
+  engagementId?: string;
+  tool?: string;
+  status?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LlmCallRecordItem {
+  id: string;
+  engagementId: string;
+  engagementName: string;
+  workerId: string;
+  intentId: string | null;
+  outcome: string;
+  excerpt: string;
+  truncated: boolean;
+  provenance: string;
+  createdAtUtc: string;
+}
+
+export interface LlmRecordingPage {
+  items: LlmCallRecordItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface LlmRecordingSummary {
+  modelCalls: number;
+  failedCalls: number;
+  totalTokens: number;
+  activeWorkers: number;
+  generatedAtUtc: string;
+}
+
+export interface LlmRecordingQuery {
+  engagementId?: string;
+  workerId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GlobalAssetItem {
+  id: string;
+  engagementId: string;
+  engagementName: string;
+  type: string;
+  value: string;
+  source: string;
+  provenance: string | null;
+  parentAssetId: string | null;
+  edgeCount: number;
+  discoveredAtUtc: string;
+}
+
+export interface AssetSearchPage {
+  items: GlobalAssetItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  parsedFilter: string | null;
+}
+
+export interface AssetSyncItem {
+  kind: string;
+  value: string;
+  isNew: boolean;
+  parentValue: string | null;
+}
+
+export interface AssetSyncPreviewRequest {
+  payload?: string | null;
+  format?: string | null;
+  connectorUrl?: string | null;
+  engagementId?: string | null;
+}
+
+export interface AssetSyncPreviewResult {
+  newAssetsCount: number;
+  duplicateSkippedCount: number;
+  items: AssetSyncItem[];
+}
+
+export interface AssetSyncStageRequest {
+  engagementId: string;
+  items: AssetSyncItem[];
+  authorizingParty: string;
+}
+
+export interface AssetSyncStageResult {
+  engagementId: string;
+  roeVersion: number;
+  ruleCount: number;
+}
+
+export interface AssetSyncHistoryItem {
+  sequence: number;
+  occurredAtUtc: string;
+  actorId: string;
+  reason: string | null;
+}
+
+export interface WorkspaceEntry {
+  name: string;
+  relativePath: string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  modifiedAtUtc: string;
+}
+
+export interface WorkspacePreview {
+  relativePath: string;
+  content: string;
+  sizeBytes: number;
+  truncated: boolean;
+  isBinary: boolean;
+  redacted: boolean;
+}
+
+export interface SharedBrowserStatus {
+  enabled: boolean;
+}
+
+export interface SharedBrowserSession {
+  id: string;
+  engagementId: string;
+  targetHost: string;
+  targetPort: number;
+  state: string;
+  startedBy: string;
+  startedAtUtc: string;
+  lockedBy: string | null;
+  lockExpiresAtUtc: string | null;
+}
+
+export interface SharedBrowserLock {
+  sessionId: string;
+  actorId: string;
+  expiresAtUtc: string;
+}
+
 export interface TemplateListItem {
   id: string;
   name: string;
