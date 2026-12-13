@@ -1,0 +1,186 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+
+using Trex.Application.Engagements;
+using Trex.Application.Identity;
+using Trex.Application.Mcp;
+using Trex.Domain.Audit;
+
+namespace Trex.Api.Tests;
+
+/// <summary>Unit tests for the transport-agnostic MCP protocol dispatch (no HTTP, no database).</summary>
+public sealed class McpProtocolTests
+{
+    private static McpRequestContext Context() => new(
+        "default",
+        new ActorContext("test-agent", AuditActorCategory.System),
+        new HashSet<Capability>(),
+        Guid.NewGuid().ToString("N"));
+
+    private static JsonRpcRequest Request(string json) =>
+        JsonSerializer.Deserialize<JsonRpcRequest>(json, McpJson.Options)!;
+
+    [Fact]
+    public async Task Initialize_returns_capabilities()
+    {
+        var service = Service();
+
+        var response = await service.HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        var root = document.RootElement;
+        Assert.Equal(JsonValueKind.Number, root.GetProperty("id").ValueKind);
+        var result = root.GetProperty("result");
+        Assert.Equal("2024-11-05", result.GetProperty("protocolVersion").GetString());
+        Assert.False(result.GetProperty("capabilities")
+            .GetProperty("tools").GetProperty("listChanged").GetBoolean());
+        Assert.Equal("trex", result.GetProperty("serverInfo").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Tools_list_returns_empty_array()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        var tools = document.RootElement.GetProperty("result").GetProperty("tools");
+        Assert.Equal(JsonValueKind.Array, tools.ValueKind);
+        Assert.Equal(0, tools.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Resources_list_returns_empty_array()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":2,"method":"resources/list"}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        var resources = document.RootElement.GetProperty("result").GetProperty("resources");
+        Assert.Equal(0, resources.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Ping_returns_empty_object()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":3,"method":"ping"}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        Assert.Equal(JsonValueKind.Object, document.RootElement.GetProperty("result").ValueKind);
+    }
+
+    [Fact]
+    public async Task Unknown_method_returns_32601()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":4,"method":"bogus/method"}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        Assert.Equal(-32601, document.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public async Task Unknown_tool_returns_32602()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"nope","arguments":{}}}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        Assert.Equal(-32602, document.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public async Task Notification_returns_null()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""),
+            Context());
+
+        Assert.Null(response);
+    }
+
+    [Fact]
+    public async Task Missing_method_returns_32600()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":6}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        Assert.Equal(-32600, document.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public async Task Wrong_jsonrpc_version_returns_32600()
+    {
+        var response = await Service().HandleAsync(
+            Request("""{"jsonrpc":"1.0","id":7,"method":"ping"}"""),
+            Context());
+
+        using var document = JsonDocument.Parse(response!);
+        Assert.Equal(-32600, document.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    private static McpServerService Service() => new(new EmptyMcpToolSet(), new EmptyMcpResourceSet());
+}
+
+/// <summary>HTTP-level checks for the <c>/mcp</c> endpoint skeleton (unauthenticated until a later issue).</summary>
+[Collection(ApiTestGroup.Name)]
+public sealed class McpEndpointTests(ApiFactory factory)
+{
+    [Fact]
+    public async Task Endpoint_rejects_unauthenticated_with_32001()
+    {
+        var client = factory.CreateClient();
+
+        var response = await PostRpcAsync(
+            client,
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(-32001, ErrorCode(await response.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Endpoint_rejects_malformed_json_with_32700()
+    {
+        var client = factory.CreateClient();
+
+        var response = await PostRpcAsync(client, "{ not json");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(-32700, ErrorCode(await response.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Endpoint_rejects_oversized_body_with_32600()
+    {
+        var client = factory.CreateClient();
+
+        var response = await PostRpcAsync(client, new string('x', 1_200_000));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(-32600, ErrorCode(await response.Content.ReadAsStringAsync()));
+    }
+
+    private static async Task<HttpResponseMessage> PostRpcAsync(HttpClient client, string json)
+    {
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        return await client.PostAsync("/mcp", content);
+    }
+
+    private static int ErrorCode(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("error").GetProperty("code").GetInt32();
+    }
+}
