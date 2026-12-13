@@ -19,12 +19,24 @@ import RuntimeRedirectPage from './pages/engagements/RuntimeRedirectPage';
 import EngagementsPage from './pages/EngagementsPage';
 import ErrorPage from './pages/ErrorPage';
 import NotFoundPage from './pages/NotFoundPage';
-import PlaceholderPage from './pages/PlaceholderPage';
 import TemplatesPage from './pages/TemplatesPage';
+import SystemAccountsPage from './pages/system/SystemAccountsPage';
+import SystemAgentKeysPage from './pages/system/SystemAgentKeysPage';
+import SystemAgentsPage from './pages/system/SystemAgentsPage';
+import SystemApprovalsPage from './pages/system/SystemApprovalsPage';
+import SystemAssetInterceptionPage from './pages/system/SystemAssetInterceptionPage';
+import SystemInterceptionRulesPage from './pages/system/SystemInterceptionRulesPage';
+import SystemLlmPage from './pages/system/SystemLlmPage';
+import SystemLogsPage from './pages/system/SystemLogsPage';
+import SystemMcpPage from './pages/system/SystemMcpPage';
+import SystemNotificationsPage from './pages/system/SystemNotificationsPage';
+import SystemSettingsPage from './pages/system/SystemSettingsPage';
+import SystemSkillsPage from './pages/system/SystemSkillsPage';
+import SystemToolsPage from './pages/system/SystemToolsPage';
 
 /**
- * Route table for the operator console. Every Blazor route is registered;
- * pages not yet migrated render a placeholder until their M12 issue lands.
+ * Route table for the operator console. Every Blazor route is registered
+ * with its React page (M12 migration complete for all operator routes).
  */
 export default function AppRouter() {
   return (
@@ -58,37 +70,25 @@ export default function AppRouter() {
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/browser" element={<SharedBrowserPage />} />
 
-        <Route path="/system/llm" element={<PlaceholderPage title="LLM" />} />
-        <Route path="/system/agents" element={<PlaceholderPage title="Agent" />} />
-        <Route path="/system/mcp" element={<PlaceholderPage title="MCP" />} />
-        <Route path="/system/skills" element={<PlaceholderPage title="Skill" />} />
-        <Route path="/system/tools" element={<PlaceholderPage title="Tools" />} />
-        <Route
-          path="/system/notifications"
-          element={<PlaceholderPage title="Notifications" />}
-        />
+        <Route path="/system/llm" element={<SystemLlmPage />} />
+        <Route path="/system/agents" element={<SystemAgentsPage />} />
+        <Route path="/system/mcp" element={<SystemMcpPage />} />
+        <Route path="/system/skills" element={<SystemSkillsPage />} />
+        <Route path="/system/tools" element={<SystemToolsPage />} />
+        <Route path="/system/notifications" element={<SystemNotificationsPage />} />
         <Route
           path="/system/interception-rules"
-          element={<PlaceholderPage title="Interception Rules" />}
+          element={<SystemInterceptionRulesPage />}
         />
         <Route
           path="/system/asset-interception"
-          element={<PlaceholderPage title="Asset Interception" />}
+          element={<SystemAssetInterceptionPage />}
         />
-        <Route
-          path="/system/approvals"
-          element={<PlaceholderPage title="Approval Records" />}
-        />
-        <Route path="/system/accounts" element={<PlaceholderPage title="Accounts" />} />
-        <Route
-          path="/system/agent-keys"
-          element={<PlaceholderPage title="Agent Keys" />}
-        />
-        <Route path="/system/logs" element={<PlaceholderPage title="Logs" />} />
-        <Route
-          path="/system/settings"
-          element={<PlaceholderPage title="System Settings" />}
-        />
+        <Route path="/system/approvals" element={<SystemApprovalsPage />} />
+        <Route path="/system/accounts" element={<SystemAccountsPage />} />
+        <Route path="/system/agent-keys" element={<SystemAgentKeysPage />} />
+        <Route path="/system/logs" element={<SystemLogsPage />} />
+        <Route path="/system/settings" element={<SystemSettingsPage />} />
       </Route>
 
       <Route path="/not-found" element={<NotFoundPage />} />
