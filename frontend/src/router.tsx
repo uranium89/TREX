@@ -4,6 +4,12 @@ import OperatorLayout from './components/layout/OperatorLayout';
 import ProtectedRoute from './auth/ProtectedRoute';
 import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import LoginPage from './pages/auth/LoginPage';
+import AssetSyncPage from './pages/operations/AssetSyncPage';
+import AssetsPage from './pages/operations/AssetsPage';
+import LlmRecordingPage from './pages/operations/LlmRecordingPage';
+import SharedBrowserPage from './pages/operations/SharedBrowserPage';
+import ToolExecutionPage from './pages/operations/ToolExecutionPage';
+import WorkspacePage from './pages/operations/WorkspacePage';
 import ChatPage from './pages/analyst/ChatPage';
 import FindingsPage from './pages/analyst/FindingsPage';
 import TrafficPage from './pages/analyst/TrafficPage';
@@ -45,18 +51,12 @@ export default function AppRouter() {
         <Route path="/templates" element={<TemplatesPage />} />
         <Route path="/findings" element={<FindingsPage />} />
         <Route path="/traffic" element={<TrafficPage />} />
-        <Route
-          path="/tool-execution"
-          element={<PlaceholderPage title="Tool Execution" />}
-        />
-        <Route
-          path="/llm-recording"
-          element={<PlaceholderPage title="LLM Recording" />}
-        />
-        <Route path="/assets" element={<PlaceholderPage title="Assets" />} />
-        <Route path="/asset-sync" element={<PlaceholderPage title="Asset Sync" />} />
-        <Route path="/workspace" element={<PlaceholderPage title="Workspace" />} />
-        <Route path="/browser" element={<PlaceholderPage title="Shared Browser" />} />
+        <Route path="/tool-execution" element={<ToolExecutionPage />} />
+        <Route path="/llm-recording" element={<LlmRecordingPage />} />
+        <Route path="/assets" element={<AssetsPage />} />
+        <Route path="/asset-sync" element={<AssetSyncPage />} />
+        <Route path="/workspace" element={<WorkspacePage />} />
+        <Route path="/browser" element={<SharedBrowserPage />} />
 
         <Route path="/system/llm" element={<PlaceholderPage title="LLM" />} />
         <Route path="/system/agents" element={<PlaceholderPage title="Agent" />} />
