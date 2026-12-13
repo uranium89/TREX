@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using BlazorBlueprint.Components;
+
 using Trex.Web.Components;
 using Trex.Web.Governance;
 using Trex.Web.Services;
@@ -15,6 +17,7 @@ var sessionCookieName = builder.Configuration.GetValue("TrexApi:SessionCookieNam
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddBlazorBlueprintComponents();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<WebSessionCookieStore>();

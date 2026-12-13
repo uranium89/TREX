@@ -7,6 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="BlazorBlueprint.Components" />
+    <PackageReference Include="BlazorBlueprint.Icons.Lucide" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Trex.Application\Trex.Application.csproj" />
   </ItemGroup>
 

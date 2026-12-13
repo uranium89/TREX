@@ -14,13 +14,17 @@
                         ? "dark"
                         : "light";
                 }
+                document.documentElement.classList.toggle("dark", theme === "dark");
                 document.documentElement.setAttribute("data-theme", theme);
             } catch (error) {
+                document.documentElement.classList.remove("dark");
                 document.documentElement.setAttribute("data-theme", "light");
             }
         })();
     </script>
     <ResourcePreloader />
+    <link rel="stylesheet" href="@Assets["css/theme.css"]" />
+    <link rel="stylesheet" href="_content/BlazorBlueprint.Components/blazorblueprint.css" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Trex.Web.styles.css"]" />
     <ImportMap />

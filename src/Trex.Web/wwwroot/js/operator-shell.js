@@ -8,10 +8,14 @@
     var searchRef = null;
 
     function currentTheme() {
-        return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        return document.documentElement.classList.contains("dark")
+            || document.documentElement.getAttribute("data-theme") === "dark"
+            ? "dark"
+            : "light";
     }
 
     function applyTheme(theme) {
+        document.documentElement.classList.toggle("dark", theme === "dark");
         document.documentElement.setAttribute("data-theme", theme);
         try {
             localStorage.setItem(themeKey, theme);
