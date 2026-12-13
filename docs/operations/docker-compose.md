@@ -11,7 +11,7 @@ may be tested without written authorization.
 | --- | --- | --- |
 | `db` | always | PostgreSQL 17, internal only, persistent named volume |
 | `api` | always | TREX governance API, bound to `127.0.0.1` |
-| `web` | optional `ui` profile | Blazor governance workspace, bound to `127.0.0.1` |
+| `web` | optional `ui` profile | React governance workspace (non-root Nginx static + `/api`/`/auth` reverse proxy), bound to `127.0.0.1` |
 
 The current architecture has **no independently deployable worker or egress-proxy host**, so
 this Compose stack deliberately does not start assessment workers or the Docker socket. There

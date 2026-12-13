@@ -7,7 +7,7 @@ This is defensive-assurance software. It must not be used to assess a target wit
 
 ## Product and architecture defaults
 - Use .NET 10 LTS and C# with nullable reference types, analyzers, and warnings treated as errors.
-- Keep domain and application logic separate from infrastructure and presentation. Use ASP.NET Core APIs and a Blazor web UI where appropriate.
+- Keep domain and application logic separate from infrastructure and presentation. Use ASP.NET Core APIs as the sole backend authority and the React + Ant Design SPA under `frontend/` for presentation; the browser is never trusted and must not store tokens, passwords, RoE contents, or captured traffic (ADR 0046).
 - Use EF Core with PostgreSQL for persistence. Use `Microsoft.Extensions.AI` (`IChatClient`) behind a provider abstraction; provider-specific SDKs belong only in the LLM infrastructure boundary.
 - Use OpenTelemetry for traces and metrics, structured logs with redaction, and automated tests. Use Docker/Kubernetes only as sandbox implementations behind an interface.
 - Document material architecture decisions as ADRs. Do not add dependencies or services without a clear need and maintenance/security review.

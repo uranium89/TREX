@@ -19,7 +19,6 @@
     <ProjectReference Include="..\..\src\Trex.Domain\Trex.Domain.csproj" />
     <ProjectReference Include="..\..\src\Trex.Infrastructure\Trex.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Trex.Sandbox.Runner\Trex.Sandbox.Runner.csproj" />
-    <ProjectReference Include="..\..\src\Trex.Web\Trex.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

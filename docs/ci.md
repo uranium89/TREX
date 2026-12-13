@@ -12,6 +12,7 @@ protection for `main`:
 | Check | What it enforces |
 | --- | --- |
 | `Build, test, format` | Locked restore, Release build, full test suite, and `dotnet format --verify-no-changes`. |
+| `Frontend build, lint, and test` | `npm ci` from the committed lockfile, TypeScript strict typecheck, ESLint with `--max-warnings 0`, Vitest suite, and the Vite production build for `frontend/`. |
 | `CodeQL` | C# code scanning with the `security-and-quality` query suite; results upload to code scanning. |
 | `Dependency review` | Pull requests fail on newly introduced dependencies with high or critical advisories. |
 | `CycloneDX SBOM` | A CycloneDX JSON SBOM is generated and uploaded as a workflow artifact for every run. |
@@ -35,6 +36,13 @@ dotnet restore Trex.sln --locked-mode
 dotnet build Trex.sln --configuration Release --no-restore
 dotnet test Trex.sln --configuration Release --no-build
 dotnet format Trex.sln --verify-no-changes --no-restore
+
+cd frontend
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
 
 Generate an SBOM locally:

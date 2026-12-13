@@ -13,8 +13,8 @@ real-target tooling.
 src/Trex.Domain            Domain rules and invariants (no framework dependencies)
 src/Trex.Application       Use cases and ports
 src/Trex.Infrastructure    PostgreSQL, external adapters, telemetry exporters
-src/Trex.Api               ASP.NET Core API host
-src/Trex.Web               Blazor web host
+src/Trex.Api               ASP.NET Core API host (HTTP/JSON + OpenAPI)
+frontend/                  React + TypeScript + Ant Design SPA (served by Nginx)
 src/Trex.Agents            Planner/worker orchestration
 src/Trex.Sandbox.Runner    Sandbox process host
 tests/                     Unit, architecture, and integration tests
@@ -35,6 +35,17 @@ dotnet restore
 dotnet build --configuration Release
 dotnet test --configuration Release
 dotnet format --verify-no-changes
+```
+
+The frontend has its own gates (Node 22):
+
+```sh
+cd frontend
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
 
 CI runs the same commands plus CodeQL, dependency review, CycloneDX SBOM generation, and a
@@ -79,12 +90,18 @@ emitted. See [docs/observability.md](docs/observability.md).
 
 ## Governance workspace
 
-The Blazor host provides the M1 engagement workspace at `/engagements` and `/templates`.
-It talks to the governance API at `/api/governance`.
+The React operator console (M12, see [ADR 0046](docs/adr/0046-decoupled-ant-design-frontend.md))
+provides the engagement workspace at `/engagements` and `/templates` and talks to the
+governance API at `/api/governance` and `/auth/*`. `Trex.Api` is the sole authority for
+authorization, RoE validation, scope, approval, and tenant isolation; the browser only
+holds the HTTP-only `trex_session` cookie and never stores tokens or secrets. In
+production the SPA is served by a non-root Nginx container that proxies `/api/*` and
+`/auth/*` to the API; for separated origins the API supports allowlist-only CORS via
+`Cors:AllowedOrigins` plus a cookie CSRF origin guard (ADR 0046).
 
 ```sh
 dotnet run --project src/Trex.Api
-dotnet run --project src/Trex.Web
+cd frontend && npm ci && npm run dev   # Vite proxies /api and /auth to localhost:5202
 ```
 
 The local UI/API can use an explicitly enabled development `X-Actor-Id` header instead of
