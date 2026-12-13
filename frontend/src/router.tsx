@@ -4,9 +4,12 @@ import OperatorLayout from './components/layout/OperatorLayout';
 import ProtectedRoute from './auth/ProtectedRoute';
 import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import LoginPage from './pages/auth/LoginPage';
+import DashboardPage from './pages/DashboardPage';
+import EngagementsPage from './pages/EngagementsPage';
 import ErrorPage from './pages/ErrorPage';
 import NotFoundPage from './pages/NotFoundPage';
 import PlaceholderPage from './pages/PlaceholderPage';
+import TemplatesPage from './pages/TemplatesPage';
 
 /** `/engagements/:id/runtime` redirects into the detail tab (see #225/#226). */
 function RuntimeRedirect() {
@@ -32,15 +35,15 @@ export default function AppRouter() {
           </ProtectedRoute>
         }
       >
-        <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/chat" element={<PlaceholderPage title="Chat" />} />
-        <Route path="/engagements" element={<PlaceholderPage title="Tasks" />} />
+        <Route path="/engagements" element={<EngagementsPage />} />
         <Route
           path="/engagements/:id"
           element={<PlaceholderPage title="Engagement" />}
         />
         <Route path="/engagements/:id/runtime" element={<RuntimeRedirect />} />
-        <Route path="/templates" element={<PlaceholderPage title="Templates" />} />
+        <Route path="/templates" element={<TemplatesPage />} />
         <Route path="/findings" element={<PlaceholderPage title="Findings" />} />
         <Route path="/traffic" element={<PlaceholderPage title="Traffic" />} />
         <Route
