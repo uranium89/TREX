@@ -10,55 +10,65 @@
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="grid two">
-    <section class="panel" aria-labelledby="skills-list-heading">
-        <h2 id="skills-list-heading">Skill library</h2>
-        @if (skills.Count == 0)
-        {
-            <p class="muted">No skills defined.</p>
-        }
-        else
-        {
-            @foreach (var skill in skills)
+<div class="grid gap-4 lg:grid-cols-2">
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Skill library</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            @if (skills.Count == 0)
             {
-                <article class="card" @key="skill.Id">
-                    <div class="detail-header">
-                        <h3>@skill.Name</h3>
-                        <span class="badge">@(skill.Enabled ? "Enabled" : "Disabled")</span>
-                    </div>
-                    <p>@skill.Description</p>
-                    <div class="actions">
-                        <button type="button" class="secondary small" @onclick="() => Edit(skill)">Edit</button>
-                        <button type="button" class="danger small" @onclick="() => DeleteAsync(skill.Id)">Delete</button>
-                    </div>
-                </article>
+                <p class="muted">No skills defined.</p>
             }
-        }
-    </section>
+            else
+            {
+                @foreach (var skill in skills)
+                {
+                    <BbCard @key="skill.Id">
+                        <BbCardHeader>
+                            <div class="detail-header">
+                                <BbCardTitle>@skill.Name</BbCardTitle>
+                                <StatusBadge Status="@(skill.Enabled ? "Active" : "Disabled")" Label="@(skill.Enabled ? "Enabled" : "Disabled")" />
+                            </div>
+                        </BbCardHeader>
+                        <BbCardContent>
+                            <p>@skill.Description</p>
+                            <div class="actions">
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => Edit(skill)">Edit</BbButton>
+                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy" OnClick="() => DeleteAsync(skill.Id)">Delete</BbButton>
+                            </div>
+                        </BbCardContent>
+                    </BbCard>
+                }
+            }
+        </BbCardContent>
+    </BbCard>
 
-    <section class="panel" aria-labelledby="skill-editor-heading">
-        <h2 id="skill-editor-heading">@(editingId is null ? "Create skill" : "Edit skill")</h2>
-        <div class="field">
-            <label for="skill-name">Name</label>
-            <input id="skill-name" @bind="name" maxlength="200" />
-        </div>
-        <div class="field">
-            <label for="skill-description">Description</label>
-            <input id="skill-description" @bind="description" maxlength="1000" />
-        </div>
-        <div class="field">
-            <label for="skill-content">Playbook (Markdown)</label>
-            <textarea id="skill-content" rows="10" @bind="content"></textarea>
-        </div>
-        <label class="checkbox-row"><input type="checkbox" @bind="enabled" /> Enabled</label>
-        <div class="actions">
-            <button type="button" @onclick="SaveAsync" disabled="@busy">Save</button>
-            <button type="button" class="ghost" @onclick="Reset">Clear</button>
-        </div>
-    </section>
+    <BbCard>
+        <BbCardHeader><BbCardTitle>@(editingId is null ? "Create skill" : "Edit skill")</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            <div class="field">
+                <label for="skill-name">Name</label>
+                <BbInput Id="skill-name" @bind-Value="name" maxlength="200" />
+            </div>
+            <div class="field">
+                <label for="skill-description">Description</label>
+                <BbInput Id="skill-description" @bind-Value="description" maxlength="1000" />
+            </div>
+            <div class="field">
+                <label for="skill-content">Playbook (Markdown)</label>
+                <BbTextarea Id="skill-content" rows="10" @bind-Value="content" />
+            </div>
+            <label class="checkbox-row"><BbCheckbox @bind-Checked="enabled" /> Enabled</label>
+            <div class="actions">
+                <BbButton OnClick="SaveAsync" Disabled="@busy" Loading="@busy">Save</BbButton>
+                <BbButton Variant="ButtonVariant.Ghost" OnClick="Reset">Clear</BbButton>
+            </div>
+        </BbCardContent>
+    </BbCard>
 </div>
 
 @code {

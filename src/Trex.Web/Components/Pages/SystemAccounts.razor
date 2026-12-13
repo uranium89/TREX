@@ -12,146 +12,156 @@
         <p class="lede">Tenant accounts, roles, lockouts, and one-time reset tokens. Passwords are never displayed.</p>
     </div>
     <div class="actions">
-        <button type="button" @onclick="OpenCreate">+ Create account</button>
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton OnClick="OpenCreate">+ Create account</BbButton>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
 @if (resetToken is not null)
 {
-    <div class="alert info" role="status">
-        <p><strong>One-time reset token for @resetToken.AccountId</strong> (expires @resetToken.ExpiresAtUtc.ToString("u")):</p>
-        <pre class="mono">@resetToken.Token</pre>
-        <p class="help">Give this to the user out-of-band. It is not shown again and is stored only as a hash.</p>
-        <button type="button" class="secondary small" @onclick="() => resetToken = null">Dismiss</button>
-    </div>
+    <BbAlert Variant="AlertVariant.Info" role="status">
+        <BbAlertTitle>One-time reset token for @resetToken.AccountId (expires @resetToken.ExpiresAtUtc.ToString("u"))</BbAlertTitle>
+        <BbAlertDescription>
+            <pre class="mono">@resetToken.Token</pre>
+            Give this to the user out-of-band. It is not shown again and is stored only as a hash.
+        </BbAlertDescription>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => resetToken = null">Dismiss</BbButton>
+    </BbAlert>
 }
 
 @if (loading)
 {
-    <p role="status">Loading accounts…</p>
+    <PageSkeleton Rows="5" Label="Loading accounts…" />
 }
 else if (accounts.Count == 0)
 {
-    <p class="muted">No accounts for this tenant. Create one to enable account login.</p>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No accounts for this tenant. Create one to enable account login.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="table-wrap panel">
-        <table>
-            <caption>Tenant accounts</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Email</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Roles</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Failures / lockout</th>
-                    <th scope="col">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var account in accounts)
-                {
-                    <tr @key="account.Id">
-                        <td>@account.Email</td>
-                        <td>@account.DisplayName</td>
-                        <td>@string.Join(", ", account.Roles)</td>
-                        <td><span class="@StatusClass(account.Status)">@account.Status</span></td>
-                        <td>@account.FailedLoginCount @(account.LockoutEndUtc is null ? "" : $"· until {account.LockoutEndUtc:u}")</td>
-                        <td>
+    <BbCard>
+        <BbCardContent>
+            <BbDataTable TData="AccountListItem" Data="@accounts" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Tenant accounts">
+                <Columns>
+                    <BbDataTableColumn TData="AccountListItem" TValue="string" Property="@(a => a.Email)" Header="Email" />
+                    <BbDataTableColumn TData="AccountListItem" TValue="string" Property="@(a => a.DisplayName)" Header="Name" />
+                    <BbDataTableColumn TData="AccountListItem" TValue="string" Property="@(a => string.Join(", ", a.Roles))" Header="Roles">
+                        <CellTemplate Context="account">@string.Join(", ", account.Roles)</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="AccountListItem" TValue="string" Property="@(a => a.Status)" Header="Status">
+                        <CellTemplate Context="account"><StatusBadge Status="@account.Status" /></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="AccountListItem" TValue="int" Property="@(a => a.FailedLoginCount)" Header="Failures / lockout">
+                        <CellTemplate Context="account">
+                            @account.FailedLoginCount @(account.LockoutEndUtc is null ? "" : $"· until {account.LockoutEndUtc:u}")
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="AccountListItem" TValue="Guid" Property="@(a => a.Id)" Header="Actions">
+                        <CellTemplate Context="account">
                             <div class="row-actions">
                                 @if (account.Status == "Disabled")
                                 {
-                                    <button type="button" class="secondary small" @onclick="() => SetEnabledAsync(account, true)">Enable</button>
+                                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => SetEnabledAsync(account, true)">Enable</BbButton>
                                 }
                                 else
                                 {
-                                    <button type="button" class="danger small" @onclick='() => ConfirmThen(account, "disable", () => SetEnabledAsync(account, false))'>
-                                        @(Confirming(account, "disable") ? "Confirm disable" : "Disable")
-                                    </button>
+                                    <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" OnClick='() => OpenConfirm(account, "disable")'>Disable</BbButton>
                                 }
                                 @if (account.Status == "Locked")
                                 {
-                                    <button type="button" class="secondary small" @onclick="() => UnlockAsync(account)">Unlock</button>
+                                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => UnlockAsync(account)">Unlock</BbButton>
                                 }
-                                <button type="button" class="secondary small" @onclick="() => OpenRoles(account)">Roles</button>
-                                <button type="button" class="secondary small" @onclick="() => IssueResetAsync(account)">Reset</button>
-                                <button type="button" class="danger small" @onclick='() => ConfirmThen(account, "revoke", () => RevokeAsync(account))'>
-                                    @(Confirming(account, "revoke") ? "Confirm revoke" : "Revoke sessions")
-                                </button>
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => OpenRoles(account)">Roles</BbButton>
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => IssueResetAsync(account)">Reset</BbButton>
+                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" OnClick='() => OpenConfirm(account, "revoke")'>Revoke sessions</BbButton>
                             </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+        </BbCardContent>
+    </BbCard>
 }
 
-@if (createOpen)
-{
-    <div class="modal-backdrop" @onclick="() => createOpen = false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-account-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="create-account-heading">Create account</h2>
-            <div class="field"><label for="acct-email">Email</label><input id="acct-email" @bind="email" maxlength="320" /></div>
-            <div class="field"><label for="acct-name">Display name</label><input id="acct-name" @bind="displayName" maxlength="200" /></div>
-            <div class="field"><label for="acct-password">Temporary password</label><input id="acct-password" type="password" @bind="password" autocomplete="new-password" /></div>
-            <fieldset class="field">
-                <legend>Roles</legend>
-                <div class="checkbox-row">
-                    @foreach (var role in Enum.GetValues<TrexRole>())
-                    {
-                        <label><input type="checkbox" checked="@selectedRoles.Contains(role)"
-                                      @onchange="args => ToggleRole(role, args)" /> @role</label>
-                    }
-                </div>
-            </fieldset>
-            @if (modalError is not null)
-            {
-                <p class="alert error" role="alert">@modalError</p>
-            }
-            <div class="actions">
-                <button type="button" @onclick="CreateAsync" disabled="@busy">Create</button>
-                <button type="button" class="ghost" @onclick="() => createOpen = false">Cancel</button>
-            </div>
-        </div>
-    </div>
-}
+<ConfirmActionDialog @bind-Open="confirmOpen"
+                     Title="@(confirmKind == "disable" ? "Disable account" : "Revoke sessions")"
+                     Description="@(confirmKind == "disable"
+                         ? $"Disable {confirmAccount?.Email}? The user will lose access immediately."
+                         : $"Revoke all sessions for {confirmAccount?.Email}?")"
+                     ConfirmLabel="@(confirmKind == "disable" ? "Disable" : "Revoke sessions")"
+                     IsDestructive="true"
+                     Busy="@busy"
+                     OnConfirm="ConfirmAsync" />
 
-@if (rolesAccount is not null)
-{
-    <div class="modal-backdrop" @onclick="() => rolesAccount = null">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="roles-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="roles-heading">Roles for @rolesAccount.Email</h2>
+<BbDialog @bind-Open="createOpen">
+    <BbDialogContent Class="sm:max-w-lg">
+        <BbDialogHeader>
+            <BbDialogTitle>Create account</BbDialogTitle>
+        </BbDialogHeader>
+        <div class="field"><label for="acct-email">Email</label><BbInput Id="acct-email" @bind-Value="email" maxlength="320" /></div>
+        <div class="field"><label for="acct-name">Display name</label><BbInput Id="acct-name" @bind-Value="displayName" maxlength="200" /></div>
+        <div class="field"><label for="acct-password">Temporary password</label><BbInput Id="acct-password" Type="InputType.Password" @bind-Value="password" autocomplete="new-password" /></div>
+        <fieldset class="field">
+            <legend>Roles</legend>
             <div class="checkbox-row">
                 @foreach (var role in Enum.GetValues<TrexRole>())
                 {
-                    <label><input type="checkbox" checked="@roleDraft.Contains(role)"
-                                  @onchange="args => ToggleRoleDraft(role, args)" /> @role</label>
+                    <label><BbCheckbox Value="@selectedRoles.Contains(role)" ValueChanged="value => ToggleRole(role, value)" /> @role</label>
+                }
+            </div>
+        </fieldset>
+        @if (modalError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <BbAlertDescription>@modalError</BbAlertDescription>
+            </BbAlert>
+        }
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="() => createOpen = false">Cancel</BbButton>
+            <BbButton OnClick="CreateAsync" Disabled="@busy" Loading="@busy">Create</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
+
+<BbDialog @bind-Open="rolesOpen">
+    <BbDialogContent Class="sm:max-w-md">
+        @if (rolesAccount is not null)
+        {
+            <BbDialogHeader>
+                <BbDialogTitle>Roles for @rolesAccount.Email</BbDialogTitle>
+            </BbDialogHeader>
+            <div class="checkbox-row">
+                @foreach (var role in Enum.GetValues<TrexRole>())
+                {
+                    <label><BbCheckbox Value="@roleDraft.Contains(role)" ValueChanged="value => ToggleRoleDraft(role, value)" /> @role</label>
                 }
             </div>
             @if (modalError is not null)
             {
-                <p class="alert error" role="alert">@modalError</p>
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@modalError</BbAlertDescription>
+                </BbAlert>
             }
-            <div class="actions">
-                <button type="button" @onclick="SaveRolesAsync" disabled="@busy">Save roles</button>
-                <button type="button" class="ghost" @onclick="() => rolesAccount = null">Cancel</button>
-            </div>
-        </div>
-    </div>
-}
+            <BbDialogFooter>
+                <BbButton Variant="ButtonVariant.Outline" OnClick="CloseRoles">Cancel</BbButton>
+                <BbButton OnClick="SaveRolesAsync" Disabled="@busy" Loading="@busy">Save roles</BbButton>
+            </BbDialogFooter>
+        }
+    </BbDialogContent>
+</BbDialog>
 
 @code {
-    private IReadOnlyList<AccountListItem> accounts = [];
+private IReadOnlyList<AccountListItem> accounts = [];
     private readonly HashSet<TrexRole> selectedRoles = [TrexRole.Operator];
     private readonly HashSet<TrexRole> roleDraft = [];
     private AccountListItem? rolesAccount;
@@ -162,7 +172,10 @@ else
     private string email = string.Empty;
     private string displayName = string.Empty;
     private string password = string.Empty;
-    private string? confirmingAction;
+    private AccountListItem? confirmAccount;
+    private bool confirmOpen;
+    private string confirmKind = string.Empty;
+    private bool rolesOpen;
     private string? error;
     private string? modalError;
     private string? statusMessage;
@@ -198,9 +211,9 @@ else
         createOpen = true;
     }
 
-    private void ToggleRole(TrexRole role, ChangeEventArgs args)
+    private void ToggleRole(TrexRole role, bool value)
     {
-        if (args.Value is true)
+        if (value)
         {
             selectedRoles.Add(role);
         }
@@ -210,9 +223,9 @@ else
         }
     }
 
-    private void ToggleRoleDraft(TrexRole role, ChangeEventArgs args)
+    private void ToggleRoleDraft(TrexRole role, bool value)
     {
-        if (args.Value is true)
+        if (value)
         {
             roleDraft.Add(role);
         }
@@ -247,6 +260,7 @@ else
     private void OpenRoles(AccountListItem account)
     {
         rolesAccount = account;
+        rolesOpen = true;
         roleDraft.Clear();
         foreach (var role in account.Roles)
         {
@@ -273,6 +287,7 @@ else
             await Api.UpdateAccountRolesAsync(
                 rolesAccount.Id, new UpdateAccountRolesRequest(roleDraft.ToArray()));
             rolesAccount = null;
+            rolesOpen = false;
             await LoadAsync();
         }
         catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
@@ -287,7 +302,6 @@ else
 
     private async Task SetEnabledAsync(AccountListItem account, bool enabled)
     {
-        confirmingAction = null;
         try
         {
             await Api.SetAccountEnabledAsync(account.Id, enabled);
@@ -326,7 +340,6 @@ else
 
     private async Task RevokeAsync(AccountListItem account)
     {
-        confirmingAction = null;
         try
         {
             var revoked = await Api.RevokeAccountSessionsAsync(account.Id);
@@ -338,25 +351,29 @@ else
         }
     }
 
-    private bool Confirming(AccountListItem account, string action) =>
-        confirmingAction == $"{account.Id:D}:{action}";
-
-    private void ConfirmThen(AccountListItem account, string action, Func<Task> run)
+    private void OpenConfirm(AccountListItem account, string kind)
     {
-        if (Confirming(account, action))
+        confirmAccount = account;
+        confirmKind = kind;
+        confirmOpen = true;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (confirmAccount is null)
         {
-            _ = run();
             return;
         }
 
-        confirmingAction = $"{account.Id:D}:{action}";
-        statusMessage = "Press the same action again to confirm.";
+        if (confirmKind == "disable")
+        {
+            await SetEnabledAsync(confirmAccount, false);
+        }
+        else if (confirmKind == "revoke")
+        {
+            await RevokeAsync(confirmAccount);
+        }
     }
 
-    private static string StatusClass(string status) => status switch
-    {
-        "Active" => "status-pill status-running",
-        "Locked" => "status-pill status-paused",
-        _ => "status-pill status-aborted"
-    };
+    private void CloseRoles() => rolesOpen = false;
 }

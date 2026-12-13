@@ -14,121 +14,129 @@
 
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="grid two">
-    <section class="panel" aria-labelledby="rules-heading">
-        <h2 id="rules-heading">Rules</h2>
-        @if (rules.Count == 0)
-        {
-            <p class="muted">No interception rules.</p>
-        }
-        else
-        {
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Priority</th>
-                            <th scope="col">Name</th>
-                            <th scope="col">Matcher</th>
-                            <th scope="col">Action</th>
-                            <th scope="col">Enabled</th>
-                            <th scope="col">Delete</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var rule in rules)
-                        {
-                            <tr @key="rule.Id">
-                                <td>@rule.Priority</td>
-                                <td>@rule.Name<br /><span class="meta">@rule.Pattern</span></td>
-                                <td>@rule.MatcherKind</td>
-                                <td><span class="badge">@rule.Action</span></td>
-                                <td>@(rule.Enabled ? "Yes" : "No")</td>
-                                <td>
-                                    <button type="button" class="danger small" @onclick="() => DeleteAsync(rule.Id)">Delete</button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
+<div class="grid gap-4 lg:grid-cols-2">
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Rules</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            @if (rules.Count == 0)
+            {
+                <p class="muted">No interception rules.</p>
+            }
+            else
+            {
+                <BbDataTable TData="InterceptionRuleView" Data="@rules" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Interception rules">
+                    <Columns>
+                        <BbDataTableColumn TData="InterceptionRuleView" TValue="int" Property="@(r => r.Priority)" Header="Priority" />
+                        <BbDataTableColumn TData="InterceptionRuleView" TValue="string" Property="@(r => r.Name)" Header="Name">
+                            <CellTemplate Context="rule">@rule.Name<br /><span class="meta">@rule.Pattern</span></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="InterceptionRuleView" TValue="string" Property="@(r => r.MatcherKind)" Header="Matcher" />
+                        <BbDataTableColumn TData="InterceptionRuleView" TValue="string" Property="@(r => r.Action)" Header="Action">
+                            <CellTemplate Context="rule"><StatusBadge Status="@rule.Action" /></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="InterceptionRuleView" TValue="bool" Property="@(r => r.Enabled)" Header="Enabled">
+                            <CellTemplate Context="rule">
+                                <StatusBadge Status="@(rule.Enabled ? "Active" : "Disabled")" Label="@(rule.Enabled ? "Yes" : "No")" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="InterceptionRuleView" TValue="Guid" Property="@(r => r.Id)" Header="Delete">
+                            <CellTemplate Context="rule">
+                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy"
+                                          OnClick="() => DeleteAsync(rule.Id)">Delete</BbButton>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            }
+        </BbCardContent>
+    </BbCard>
 
-    <section class="panel" aria-labelledby="create-rule-heading">
-        <h2 id="create-rule-heading">Create rule</h2>
-        <div class="field">
-            <label for="rule-name">Name</label>
-            <input id="rule-name" @bind="name" maxlength="200" />
-        </div>
-        <div class="field">
-            <label for="rule-matcher">Matcher</label>
-            <select id="rule-matcher" @bind="matcherKind">
-                <option value="String">String</option>
-                <option value="Regex">Regex</option>
-                <option value="ArgvPrefix">ArgvPrefix (JSON array)</option>
-            </select>
-        </div>
-        <div class="field">
-            <label for="rule-pattern">Pattern</label>
-            <input id="rule-pattern" @bind="pattern" maxlength="2000" />
-        </div>
-        <div class="field">
-            <label for="rule-action">Action</label>
-            <select id="rule-action" @bind="action">
-                <option value="Ask">Ask</option>
-                <option value="Allow">Allow</option>
-                <option value="Deny">Deny</option>
-            </select>
-        </div>
-        <div class="field">
-            <label for="rule-reason">Reason</label>
-            <input id="rule-reason" @bind="reason" maxlength="1000" />
-        </div>
-        <div class="field">
-            <label for="rule-priority">Priority</label>
-            <input id="rule-priority" type="number" @bind="priority" />
-        </div>
-        <div class="actions">
-            <button type="button" @onclick="CreateAsync" disabled="@busy">Create rule</button>
-        </div>
-    </section>
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Create rule</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            <div class="field">
+                <label for="rule-name">Name</label>
+                <BbInput Id="rule-name" @bind-Value="name" maxlength="200" />
+            </div>
+            <div class="field">
+                <label for="rule-matcher">Matcher</label>
+                <BbSelect TValue="string" @bind-Value="matcherKind" AriaLabel="Matcher">
+                    @foreach (var value in MatcherValues)
+                    {
+                        <BbSelectItem Value="@value" Text="@(value == "ArgvPrefix" ? "ArgvPrefix (JSON array)" : value)" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="rule-pattern">Pattern</label>
+                <BbInput Id="rule-pattern" @bind-Value="pattern" maxlength="2000" />
+            </div>
+            <div class="field">
+                <label for="rule-action">Action</label>
+                <BbSelect TValue="string" @bind-Value="action" AriaLabel="Rule action">
+                    @foreach (var value in ActionValues)
+                    {
+                        <BbSelectItem Value="@value" Text="@value" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="rule-reason">Reason</label>
+                <BbInput Id="rule-reason" @bind-Value="reason" maxlength="1000" />
+            </div>
+            <div class="field">
+                <label for="rule-priority">Priority</label>
+                <BbInput Id="rule-priority" Type="InputType.Number" @bind-Value="priorityText" />
+            </div>
+            <div class="actions">
+                <BbButton OnClick="CreateAsync" Disabled="@busy" Loading="@busy">Create rule</BbButton>
+            </div>
+        </BbCardContent>
+    </BbCard>
 </div>
 
-<section class="panel" aria-labelledby="test-heading">
-    <h2 id="test-heading">Test a command safely</h2>
-    <p class="lede">This evaluates the matcher only; it never executes the command.</p>
-    <div class="form-grid">
-        <div class="field">
-            <label for="test-matcher">Matcher</label>
-            <select id="test-matcher" @bind="testMatcher">
-                <option value="String">String</option>
-                <option value="Regex">Regex</option>
-                <option value="ArgvPrefix">ArgvPrefix</option>
-            </select>
+<BbCard>
+    <BbCardHeader>
+        <BbCardTitle>Test a command safely</BbCardTitle>
+        <BbCardDescription>This evaluates the matcher only; it never executes the command.</BbCardDescription>
+    </BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-3">
+            <div class="field">
+                <label for="test-matcher">Matcher</label>
+                <BbSelect TValue="string" @bind-Value="testMatcher" AriaLabel="Test matcher">
+                    @foreach (var value in MatcherValues)
+                    {
+                        <BbSelectItem Value="@value" Text="@value" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="test-pattern">Pattern</label>
+                <BbInput Id="test-pattern" @bind-Value="testPattern" />
+            </div>
+            <div class="field">
+                <label for="test-command">Command</label>
+                <BbInput Id="test-command" @bind-Value="testCommand" />
+            </div>
         </div>
-        <div class="field">
-            <label for="test-pattern">Pattern</label>
-            <input id="test-pattern" @bind="testPattern" />
+        <div class="actions">
+            <BbButton Variant="ButtonVariant.Outline" OnClick="TestAsync" Disabled="@busy" Loading="@busy">Evaluate</BbButton>
         </div>
-        <div class="field">
-            <label for="test-command">Command</label>
-            <input id="test-command" @bind="testCommand" />
-        </div>
-    </div>
-    <div class="actions">
-        <button type="button" class="secondary" @onclick="TestAsync" disabled="@busy">Evaluate</button>
-    </div>
-    @if (testResult is not null)
-    {
-        <div class="@(testResult.Matched ? "alert success" : "alert info")" role="status">
-            <strong>@(testResult.Matched ? "Matched" : "No match")</strong> — @testResult.Reason
-        </div>
-    }
-</section>
+        @if (testResult is not null)
+        {
+            <BbAlert Variant="@(testResult.Matched ? AlertVariant.Success : AlertVariant.Info)" role="status">
+                <BbAlertDescription><strong>@(testResult.Matched ? "Matched" : "No match")</strong> — @testResult.Reason</BbAlertDescription>
+            </BbAlert>
+        }
+    </BbCardContent>
+</BbCard>
 
 @code {
     private IReadOnlyList<InterceptionRuleView> rules = [];
@@ -137,7 +145,9 @@
     private string pattern = string.Empty;
     private string action = "Ask";
     private string reason = string.Empty;
-    private int priority = 100;
+    private string priorityText = "100";
+    private static readonly string[] MatcherValues = ["String", "Regex", "ArgvPrefix"];
+    private static readonly string[] ActionValues = ["Ask", "Allow", "Deny"];
     private string testMatcher = "ArgvPrefix";
     private string testPattern = "[\"git\", \"status\"]";
     private string testCommand = "git status --short";
@@ -169,7 +179,7 @@
         try
         {
             await Api.CreateInterceptionRuleAsync(new CreateInterceptionRuleRequest(
-                null, name, matcherKind, pattern, action, reason, priority));
+                null, name, matcherKind, pattern, action, reason, int.TryParse(priorityText, out var parsedPriority) ? parsedPriority : 100));
             name = string.Empty;
             pattern = string.Empty;
             reason = string.Empty;

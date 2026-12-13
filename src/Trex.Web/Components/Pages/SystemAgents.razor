@@ -11,83 +11,91 @@
         <p class="lede">Built-in and custom agent roles. Prompts and bindings never override RoE, scope, or approval gates.</p>
     </div>
     <div class="actions">
-        <button type="button" @onclick="OpenCreate">+ Create agent</button>
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton OnClick="OpenCreate">+ Create agent</BbButton>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
 @if (loading)
 {
-    <p role="status">Loading agents…</p>
+    <PageSkeleton Rows="4" Label="Loading agents…" />
 }
 else
 {
-    <div class="card-grid">
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         @foreach (var agent in agents)
         {
-            <article class="card" @key="agent.Id">
-                <div class="detail-header">
-                    <h3>@agent.DisplayName</h3>
-                    <span class="badge">@(agent.IsBuiltIn ? "Built-in" : "Custom")</span>
-                </div>
-                <p>@agent.Description</p>
-                <p class="meta">@agent.Key · MCP @agent.BoundMcpIds.Count · Skill @agent.BoundSkillIds.Count · Tools @agent.BoundToolIds.Count</p>
-                <div class="actions">
-                    <button type="button" class="secondary small" @onclick="() => OpenEdit(agent)">Edit</button>
-                    @if (!agent.IsBuiltIn)
-                    {
-                        <button type="button" class="danger small" @onclick="() => DeleteAsync(agent)">Delete</button>
-                    }
-                </div>
-            </article>
+            <BbCard @key="agent.Id">
+                <BbCardHeader>
+                    <div class="detail-header">
+                        <BbCardTitle>@agent.DisplayName</BbCardTitle>
+                        <BbBadge Variant="@(agent.IsBuiltIn ? BadgeVariant.Secondary : BadgeVariant.Info)">
+                            @(agent.IsBuiltIn ? "Built-in" : "Custom")
+                        </BbBadge>
+                    </div>
+                </BbCardHeader>
+                <BbCardContent>
+                    <p>@agent.Description</p>
+                    <p class="meta">@agent.Key · MCP @agent.BoundMcpIds.Count · Skill @agent.BoundSkillIds.Count · Tools @agent.BoundToolIds.Count</p>
+                    <div class="actions">
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => OpenEdit(agent)">Edit</BbButton>
+                        @if (!agent.IsBuiltIn)
+                        {
+                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy" OnClick="() => DeleteAsync(agent)">Delete</BbButton>
+                        }
+                    </div>
+                </BbCardContent>
+            </BbCard>
         }
     </div>
 }
 
-@if (editorOpen)
-{
-    <div class="modal-backdrop" @onclick="CloseEditor">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="agent-editor-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="agent-editor-heading">@(editing is null ? "Create agent" : "Edit agent")</h2>
-            <div class="form-grid">
-                <div class="field">
-                    <label for="agent-key">Key</label>
-                    <input id="agent-key" @bind="key" maxlength="80" disabled="@(editing?.IsBuiltIn == true)" />
-                </div>
-                <div class="field">
-                    <label for="agent-name">Display name</label>
-                    <input id="agent-name" @bind="displayName" maxlength="200" />
-                </div>
+<BbDialog @bind-Open="editorOpen">
+    <BbDialogContent Class="sm:max-w-lg">
+        <BbDialogHeader>
+            <BbDialogTitle>@(editing is null ? "Create agent" : "Edit agent")</BbDialogTitle>
+        </BbDialogHeader>
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="field">
+                <label for="agent-key">Key</label>
+                <BbInput Id="agent-key" @bind-Value="key" maxlength="80" Disabled="@(editing?.IsBuiltIn == true)" />
             </div>
             <div class="field">
-                <label for="agent-description">Description</label>
-                <input id="agent-description" @bind="description" maxlength="1000" />
-            </div>
-            <div class="field">
-                <label for="agent-prompt">System prompt</label>
-                <textarea id="agent-prompt" rows="6" @bind="systemPrompt" maxlength="8000"></textarea>
-            </div>
-            <div class="field">
-                <label for="agent-model">Model profile override (optional)</label>
-                <input id="agent-model" @bind="modelProfileId" maxlength="200" />
-            </div>
-            @if (editorError is not null)
-            {
-                <p class="alert error" role="alert">@editorError</p>
-            }
-            <div class="actions">
-                <button type="button" @onclick="SaveAsync" disabled="@busy">Save</button>
-                <button type="button" class="ghost" @onclick="CloseEditor">Cancel</button>
+                <label for="agent-name">Display name</label>
+                <BbInput Id="agent-name" @bind-Value="displayName" maxlength="200" />
             </div>
         </div>
-    </div>
-}
+        <div class="field">
+            <label for="agent-description">Description</label>
+            <BbInput Id="agent-description" @bind-Value="description" maxlength="1000" />
+        </div>
+        <div class="field">
+            <label for="agent-prompt">System prompt</label>
+            <BbTextarea Id="agent-prompt" rows="6" @bind-Value="systemPrompt" maxlength="8000" />
+        </div>
+        <div class="field">
+            <label for="agent-model">Model profile override (optional)</label>
+            <BbInput Id="agent-model" @bind-Value="modelProfileId" maxlength="200" />
+        </div>
+        @if (editorError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <BbAlertDescription>@editorError</BbAlertDescription>
+            </BbAlert>
+        }
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="CloseEditor">Cancel</BbButton>
+            <BbButton OnClick="SaveAsync" Disabled="@busy" Loading="@busy">Save</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
 
 @code {
     private IReadOnlyList<AgentDefinitionView> agents = [];

@@ -13,77 +13,83 @@
         <p class="lede">Human gates for sensitive actions. Self-approval is blocked in the UI and the API.</p>
     </div>
     <div class="actions">
-        <span class="status-pill status-paused">@pendingCount pending</span>
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbBadge Variant="BadgeVariant.Warning">@pendingCount pending</BbBadge>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (actionError is not null)
 {
-    <p class="alert error" role="alert">@actionError</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@actionError</BbAlertDescription>
+    </BbAlert>
 }
 
-<section class="panel" aria-label="Approval filters">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="approval-status">Status</label>
-            <select id="approval-status" value="@statusFilter" @onchange="OnStatusChangedAsync">
-                <option value="">All statuses</option>
-                @foreach (var status in Enum.GetValues<ApprovalStatus>())
-                {
-                    <option value="@status">@status</option>
-                }
-            </select>
+<BbCard>
+    <BbCardHeader><BbCardTitle>Approval filters</BbCardTitle></BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="field">
+                <label for="approval-status">Status</label>
+                <BbSelect TValue="string" Value="@statusFilter" ValueChanged="OnStatusChangedAsync" AriaLabel="Approval status">
+                    <BbSelectItem Value="@AllFilterValue" Text="All statuses" />
+                    @foreach (var status in Enum.GetValues<ApprovalStatus>())
+                    {
+                        <BbSelectItem Value="@status.ToString()" Text="@status.ToString()" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="approval-decider">Decided by</label>
+                <BbInput Id="approval-decider" Value="@decidedBy" ValueChanged="OnDecidedByChangedAsync" />
+            </div>
         </div>
-        <div class="field">
-            <label for="approval-decider">Decided by</label>
-            <input id="approval-decider" value="@decidedBy" @onchange="OnDecidedByChangedAsync" />
-        </div>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
 
 @if (loading)
 {
-    <p role="status">Loading approvals…</p>
+    <PageSkeleton Rows="6" Label="Loading approvals…" />
 }
 else if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 else if (records.Count == 0)
 {
-    <p class="muted">No approval records match.</p>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No approval records match.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="table-wrap panel">
-        <table>
-            <caption>All approval records (@total)</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Requested by</th>
-                    <th scope="col">Action</th>
-                    <th scope="col">Target</th>
-                    <th scope="col">Reason</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Decided by</th>
-                    <th scope="col">Requested (UTC)</th>
-                    <th scope="col">Decision</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var approval in records)
-                {
-                    <tr @key="approval.Id">
-                        <td>@approval.RequestedBy</td>
-                        <td>@approval.ActionClass / @approval.ActionName</td>
-                        <td>@approval.TargetHost:@approval.TargetPort</td>
-                        <td>@approval.RequestReason</td>
-                        <td><span class="badge">@approval.Status</span></td>
-                        <td>@(approval.DecidedBy ?? "—")</td>
-                        <td>@approval.RequestedAtUtc.ToString("u")</td>
-                        <td>
+    <BbCard>
+        <BbCardContent>
+            <BbDataTable TData="ApprovalSummary" Data="@records" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="@($"All approval records ({total})")">
+                <Columns>
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.RequestedBy)" Header="Requested by" />
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.ActionName)" Header="Action">
+                        <CellTemplate Context="approval">@approval.ActionClass / @approval.ActionName</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => $"{a.TargetHost}:{a.TargetPort}")" Header="Target">
+                        <CellTemplate Context="approval">@approval.TargetHost:@approval.TargetPort</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.RequestReason)" Header="Reason" />
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="ApprovalStatus" Property="@(a => a.Status)" Header="Status">
+                        <CellTemplate Context="approval"><StatusBadge Status="@approval.Status" /></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.DecidedBy ?? string.Empty)" Header="Decided by">
+                        <CellTemplate Context="approval">@(approval.DecidedBy ?? "—")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="DateTimeOffset" Property="@(a => a.RequestedAtUtc)" Header="Requested (UTC)">
+                        <CellTemplate Context="approval">@approval.RequestedAtUtc.ToString("u")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApprovalSummary" TValue="Guid" Property="@(a => a.Id)" Header="Decision">
+                        <CellTemplate Context="approval">
                             @if (approval.Status == ApprovalStatus.Pending)
                             {
                                 @if (approval.RequestedBy == Api.ActorId)
@@ -92,36 +98,32 @@ else
                                 }
                                 else
                                 {
-                                    <button type="button" class="secondary small" disabled="@busy"
-                                            @onclick="() => DecideAsync(approval.Id, true)">Allow</button>
-                                    <button type="button" class="danger small" disabled="@busy"
-                                            @onclick="() => DecideAsync(approval.Id, false)">Deny</button>
+                                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Disabled="@busy"
+                                              OnClick="() => DecideAsync(approval.Id, true)">Allow</BbButton>
+                                    <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy"
+                                              OnClick="() => DecideAsync(approval.Id, false)">Deny</BbButton>
                                 }
                             }
                             else
                             {
                                 <span class="meta">@(approval.DecisionReason ?? "—")</span>
                             }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <div class="pagination">
-            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
-            <div class="actions">
-                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)" @onclick="PreviousPageAsync">Previous</button>
-                <button type="button" class="secondary small" disabled="@(page * pageSize >= total || loading)" @onclick="NextPageAsync">Next</button>
-            </div>
-        </div>
-    </div>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+            <PaginationBar Page="@currentPage" PageSize="@pageSize" TotalCount="@total" Disabled="@loading"
+                           OnPageChanged="OnPageChangedAsync" OnPageSizeChanged="OnPageSizeChangedAsync" />
+        </BbCardContent>
+    </BbCard>
 }
 
 @code {
     private IReadOnlyList<ApprovalSummary> records = [];
-    private string statusFilter = string.Empty;
+    private const string AllFilterValue = "__all__";
+    private string statusFilter = AllFilterValue;
     private string decidedBy = string.Empty;
-    private int page = 1;
+    private int currentPage = 1;
     private int pageSize = 20;
     private int total;
     private int pendingCount;
@@ -141,7 +143,7 @@ else
         {
             pendingCount = (await Api.GetPendingApprovalCountAsync()).PendingCount;
             var result = await Api.ListApprovalRecordsAsync(new ApprovalRecordQuery(
-                statusFilter, decidedBy, page, pageSize));
+                statusFilter == AllFilterValue ? null : statusFilter, decidedBy, currentPage, pageSize));
             records = result.Items;
             total = result.Total;
         }
@@ -156,36 +158,31 @@ else
         }
     }
 
-    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    private async Task OnStatusChangedAsync(string value)
     {
-        statusFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        statusFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnDecidedByChangedAsync(ChangeEventArgs args)
+    private async Task OnDecidedByChangedAsync(string value)
     {
-        decidedBy = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        decidedBy = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task PreviousPageAsync()
+    private async Task OnPageChangedAsync(int nextPage)
     {
-        if (page > 1)
-        {
-            page--;
-            await LoadAsync();
-        }
+        currentPage = nextPage;
+        await LoadAsync();
     }
 
-    private async Task NextPageAsync()
+    private async Task OnPageSizeChangedAsync(int nextSize)
     {
-        if (page * pageSize < total)
-        {
-            page++;
-            await LoadAsync();
-        }
+        pageSize = nextSize;
+        currentPage = 1;
+        await LoadAsync();
     }
 
     private async Task DecideAsync(Guid id, bool approve)

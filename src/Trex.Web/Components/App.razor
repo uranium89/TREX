@@ -15,10 +15,8 @@
                         : "light";
                 }
                 document.documentElement.classList.toggle("dark", theme === "dark");
-                document.documentElement.setAttribute("data-theme", theme);
             } catch (error) {
                 document.documentElement.classList.remove("dark");
-                document.documentElement.setAttribute("data-theme", "light");
             }
         })();
     </script>

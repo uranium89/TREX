@@ -11,65 +11,83 @@
         <p class="lede">Configured Webhook, SIEM, and ticket channels. Validation checks URL safety without sending traffic.</p>
     </div>
     <div class="actions">
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="kpi-grid">
-    <section class="card kpi"><h2>Total channels</h2><p class="kpi-value">@channels.Count</p></section>
-    <section class="card kpi"><h2>Active</h2><p class="kpi-value">@channels.Count(channel => channel.Enabled)</p></section>
-    <section class="card kpi"><h2>Recent failures</h2><p class="kpi-value">—</p></section>
+<div class="grid gap-4 sm:grid-cols-3">
+    <BbCard>
+        <BbCardHeader><BbCardTitle class="text-sm font-medium">Total channels</BbCardTitle></BbCardHeader>
+        <BbCardContent><p class="kpi-value">@channels.Count</p></BbCardContent>
+    </BbCard>
+    <BbCard>
+        <BbCardHeader><BbCardTitle class="text-sm font-medium">Active</BbCardTitle></BbCardHeader>
+        <BbCardContent><p class="kpi-value">@channels.Count(channel => channel.Enabled)</p></BbCardContent>
+    </BbCard>
+    <BbCard>
+        <BbCardHeader><BbCardTitle class="text-sm font-medium">Recent failures</BbCardTitle></BbCardHeader>
+        <BbCardContent><p class="kpi-value">—</p></BbCardContent>
+    </BbCard>
 </div>
 
-<section class="panel" aria-labelledby="channels-heading">
-    <h2 id="channels-heading">Channels</h2>
-    @if (loading)
-    {
-        <p role="status">Loading channels…</p>
-    }
-    else if (channels.Count == 0)
-    {
-        <p class="muted">No notification channels configured.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Target</th><th scope="col">Enabled</th><th scope="col">Secret ref</th><th scope="col">Validate</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var channel in channels)
-                    {
-                        <tr @key="@($"{channel.Kind}:{channel.Id}:{channel.Target}")">
-                            <td><span class="badge">@channel.Kind</span></td>
-                            <td>@channel.Name</td>
-                            <td class="mono">@channel.Target</td>
-                            <td>@(channel.Enabled ? "Yes" : "No")</td>
-                            <td>@(channel.SecretReference ?? "—")</td>
-                            <td>
-                                <button type="button" class="secondary small" @onclick="() => ValidateAsync(channel)">Validate</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
+<BbCard>
+    <BbCardHeader><BbCardTitle>Channels</BbCardTitle></BbCardHeader>
+    <BbCardContent>
+        @if (loading)
+        {
+            <PageSkeleton Rows="3" Label="Loading channels…" />
+        }
+        else if (channels.Count == 0)
+        {
+            <p class="muted">No notification channels configured.</p>
+        }
+        else
+        {
+            <BbDataTable TData="NotificationChannelView" Data="@channels" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Notification channels">
+                <Columns>
+                    <BbDataTableColumn TData="NotificationChannelView" TValue="string" Property="@(c => c.Kind)" Header="Kind">
+                        <CellTemplate Context="channel"><BbBadge Variant="BadgeVariant.Secondary">@channel.Kind</BbBadge></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="NotificationChannelView" TValue="string" Property="@(c => c.Name)" Header="Name" />
+                    <BbDataTableColumn TData="NotificationChannelView" TValue="string" Property="@(c => c.Target)" Header="Target">
+                        <CellTemplate Context="channel"><span class="mono">@channel.Target</span></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="NotificationChannelView" TValue="bool" Property="@(c => c.Enabled)" Header="Enabled">
+                        <CellTemplate Context="channel">
+                            <StatusBadge Status="@(channel.Enabled ? "Active" : "Disabled")" Label="@(channel.Enabled ? "Yes" : "No")" />
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="NotificationChannelView" TValue="string" Property="@(c => c.SecretReference ?? string.Empty)" Header="Secret ref">
+                        <CellTemplate Context="channel">@(channel.SecretReference ?? "—")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="NotificationChannelView" TValue="Guid" Property="@(c => c.Id)" Header="Validate">
+                        <CellTemplate Context="channel">
+                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => ValidateAsync(channel)">Validate</BbButton>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+        }
+    </BbCardContent>
+</BbCard>
 
-<section class="panel" aria-labelledby="deliveries-heading">
-    <h2 id="deliveries-heading">Delivery history</h2>
-    <p class="muted">Delivery persistence is not enabled in this deployment; no delivery rows are claimed.</p>
-</section>
+<BbCard>
+    <BbCardHeader><BbCardTitle>Delivery history</BbCardTitle></BbCardHeader>
+    <BbCardContent>
+        <p class="muted">Delivery persistence is not enabled in this deployment; no delivery rows are claimed.</p>
+    </BbCardContent>
+</BbCard>
 
 @code {
-    private IReadOnlyList<NotificationChannelView> channels = [];
+private IReadOnlyList<NotificationChannelView> channels = [];
     private bool loading = true;
     private string? error;
     private string? statusMessage;
