@@ -8,13 +8,23 @@ export class ApiError extends Error {
   readonly status: number;
   readonly title?: string;
   readonly detail?: string;
+  readonly errors?: Record<string, string[]>;
 
-  constructor(status: number, title?: string, detail?: string) {
-    super(detail ?? title ?? `The API request failed with status ${status}.`);
+  constructor(
+    status: number,
+    title?: string,
+    detail?: string,
+    errors?: Record<string, string[]>
+  ) {
+    const flattened = errors
+      ? Object.values(errors).flat().join(' ')
+      : undefined;
+    super(detail ?? flattened ?? title ?? `The API request failed with status ${status}.`);
     this.name = 'ApiError';
     this.status = status;
     this.title = title;
     this.detail = detail;
+    this.errors = errors;
   }
 }
 
@@ -34,7 +44,7 @@ async function readProblem(response: Response): Promise<ProblemDetails | null> {
 
 async function toApiError(response: Response): Promise<ApiError> {
   const problem = await readProblem(response);
-  return new ApiError(response.status, problem?.title, problem?.detail);
+  return new ApiError(response.status, problem?.title, problem?.detail, problem?.errors);
 }
 
 async function parseJson<T>(response: Response): Promise<T> {
