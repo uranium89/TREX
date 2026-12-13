@@ -4,6 +4,9 @@ import OperatorLayout from './components/layout/OperatorLayout';
 import ProtectedRoute from './auth/ProtectedRoute';
 import ChangePasswordPage from './pages/auth/ChangePasswordPage';
 import LoginPage from './pages/auth/LoginPage';
+import ChatPage from './pages/analyst/ChatPage';
+import FindingsPage from './pages/analyst/FindingsPage';
+import TrafficPage from './pages/analyst/TrafficPage';
 import DashboardPage from './pages/DashboardPage';
 import EngagementDetailPage from './pages/engagements/EngagementDetailPage';
 import RuntimeRedirectPage from './pages/engagements/RuntimeRedirectPage';
@@ -32,7 +35,7 @@ export default function AppRouter() {
         }
       >
         <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/chat" element={<PlaceholderPage title="Chat" />} />
+        <Route path="/chat" element={<ChatPage />} />
         <Route path="/engagements" element={<EngagementsPage />} />
         <Route
           path="/engagements/:id"
@@ -40,8 +43,8 @@ export default function AppRouter() {
         />
         <Route path="/engagements/:id/runtime" element={<RuntimeRedirectPage />} />
         <Route path="/templates" element={<TemplatesPage />} />
-        <Route path="/findings" element={<PlaceholderPage title="Findings" />} />
-        <Route path="/traffic" element={<PlaceholderPage title="Traffic" />} />
+        <Route path="/findings" element={<FindingsPage />} />
+        <Route path="/traffic" element={<TrafficPage />} />
         <Route
           path="/tool-execution"
           element={<PlaceholderPage title="Tool Execution" />}
