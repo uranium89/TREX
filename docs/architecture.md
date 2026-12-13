@@ -45,6 +45,12 @@ The API is the initial HTTP composition root. The web application and sandbox ru
 separate hosts so that neither can accidentally become an authorization boundary. No
 assessment behavior exists in this foundation milestone.
 
+The API also hosts an MCP (Model Context Protocol) server at `POST /mcp` so external AI agents
+can read governance state and run governed actions through the same authorization path (see
+[ADR 0045](adr/0045-mcp-server-for-agents.md)). Its protocol dispatch lives in
+`src/Trex.Application/Mcp` and is transport-agnostic; the HTTP boundary lives in
+`src/Trex.Api/Mcp`.
+
 ## Decisions
 
 Architecture decisions are recorded in [docs/adr](docs/adr/). Material changes to persistence,

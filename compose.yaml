@@ -61,6 +61,8 @@ services:
       Database__AutoMigrate: "true"
       Auth__AllowHeaderFallback: ${TREX_ALLOW_HEADER_FALLBACK:-false}
       Auth__LocalAccountsEnabled: ${TREX_LOCAL_ACCOUNTS_ENABLED:-true}
+      Mcp__Enabled: ${TREX_MCP_ENABLED:-true}
+      Mcp__MaxRequestBytes: ${TREX_MCP_MAX_REQUEST_BYTES:-1048576}
       Oidc__Authority: ${OIDC_AUTHORITY:-}
       Oidc__Audience: ${OIDC_AUDIENCE:-trex-api}
       Oidc__Issuer: ${OIDC_ISSUER:-}

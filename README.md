@@ -92,6 +92,14 @@ authentication. The fallback is disabled by default; production uses OIDC/RBAC s
 not expose the development fallback to an untrusted network. See
 [docs/ui.md](docs/ui.md) and [docs/adr/0010-governance-operations-ui.md](docs/adr/0010-governance-operations-ui.md).
 
+## MCP for AI agents
+
+The API exposes an MCP (Model Context Protocol) server at `POST /mcp` so external AI agents can
+read governance state and run governed actions through the same authorization, scope, approval,
+and audit boundaries as humans. Agents authenticate with tenant-scoped, capability-bound machine
+API keys. See [docs/operations/mcp-server.md](docs/operations/mcp-server.md) and
+[docs/adr/0045-mcp-server-for-agents.md](docs/adr/0045-mcp-server-for-agents.md).
+
 ## Safety invariants
 
 The non-negotiable product safety invariants are documented in
