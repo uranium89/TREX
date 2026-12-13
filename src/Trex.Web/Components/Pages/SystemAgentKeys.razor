@@ -1,0 +1,243 @@
+@page "/system/agent-keys"
+@rendermode InteractiveServer
+@using Trex.Application.Identity
+@inject Trex.Web.Governance.GovernanceApiClient Api
+
+<PageTitle>Agent keys · TREX</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <h1>Agent keys</h1>
+        <p class="lede">Machine credentials for MCP/agent access. Keys are shown once; only their hash is stored.</p>
+    </div>
+    <div class="actions">
+        <button type="button" @onclick="OpenCreate">+ Create key</button>
+        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+    </div>
+</div>
+<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+@if (createdKey is not null)
+{
+    <div class="alert info" role="status">
+        <p><strong>Key for @createdKey.Name</strong> — copy it now; it will not be shown again.</p>
+        <pre class="mono">@createdKey.PlaintextKey</pre>
+        <button type="button" class="secondary small" @onclick="() => createdKey = null">Dismiss</button>
+    </div>
+}
+
+@if (loading)
+{
+    <p role="status">Loading agent keys…</p>
+}
+else if (keys.Count == 0)
+{
+    <p class="muted">No agent keys for this tenant.</p>
+}
+else
+{
+    <div class="table-wrap panel">
+        <table>
+            <caption>Tenant agent keys</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Capabilities</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Last used</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var key in keys)
+                {
+                    <tr @key="key.Id">
+                        <td>@key.Name</td>
+                        <td>@string.Join(", ", key.Capabilities)</td>
+                        <td><span class="@StatusClass(key)">@StatusText(key)</span></td>
+                        <td>@key.LastUsedAtUtc.ToString("u")</td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="secondary small" @onclick="() => RotateAsync(key)">Rotate</button>
+                                <button type="button" class="danger small" @onclick='() => ConfirmThen(key, "revoke", () => RevokeAsync(key))'>
+                                    @(Confirming(key, "revoke") ? "Confirm revoke" : "Revoke")
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (createOpen)
+{
+    <div class="modal-backdrop" @onclick="() => createOpen = false">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-key-heading"
+             @onclick:stopPropagation="true">
+            <h2 id="create-key-heading">Create agent key</h2>
+            <div class="field"><label for="key-name">Name</label><input id="key-name" @bind="name" maxlength="200" /></div>
+            <div class="field">
+                <label for="key-expiry">Expires in days (blank = never)</label>
+                <input id="key-expiry" type="number" min="1" @bind="expiresInDays" />
+            </div>
+            <fieldset class="field">
+                <legend>Capabilities</legend>
+                <div class="checkbox-row">
+                    @foreach (var capability in Enum.GetValues<Capability>())
+                    {
+                        <label><input type="checkbox" checked="@selectedCapabilities.Contains(capability)"
+                                      @onchange="args => ToggleCapability(capability, args)" /> @capability</label>
+                    }
+                </div>
+            </fieldset>
+            @if (modalError is not null)
+            {
+                <p class="alert error" role="alert">@modalError</p>
+            }
+            <div class="actions">
+                <button type="button" @onclick="CreateAsync" disabled="@busy">Create</button>
+                <button type="button" class="ghost" @onclick="() => createOpen = false">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ApiKeySummary> keys = [];
+    private readonly HashSet<Capability> selectedCapabilities = [Capability.ReadEvidence];
+    private ApiKeyCreated? createdKey;
+    private bool loading = true;
+    private bool busy;
+    private bool createOpen;
+    private string name = string.Empty;
+    private string expiresInDays = string.Empty;
+    private string? confirmingAction;
+    private string? error;
+    private string? modalError;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            keys = await Api.ListAgentKeysAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void OpenCreate()
+    {
+        name = string.Empty;
+        expiresInDays = string.Empty;
+        selectedCapabilities.Clear();
+        selectedCapabilities.Add(Capability.ReadEvidence);
+        modalError = null;
+        createOpen = true;
+    }
+
+    private void ToggleCapability(Capability capability, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            selectedCapabilities.Add(capability);
+        }
+        else
+        {
+            selectedCapabilities.Remove(capability);
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        busy = true;
+        modalError = null;
+        try
+        {
+            DateTimeOffset? expiry = null;
+            if (int.TryParse(expiresInDays, out var days) && days > 0)
+            {
+                expiry = DateTimeOffset.UtcNow.AddDays(days);
+            }
+
+            createdKey = await Api.CreateAgentKeyAsync(new CreateAgentKeyRequest(
+                name, selectedCapabilities.ToArray(), expiry));
+            createOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            modalError = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task RotateAsync(ApiKeySummary key)
+    {
+        try
+        {
+            createdKey = await Api.RotateAgentKeyAsync(key.Id);
+            statusMessage = "Key rotated.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task RevokeAsync(ApiKeySummary key)
+    {
+        confirmingAction = null;
+        try
+        {
+            await Api.RevokeAgentKeyAsync(key.Id);
+            statusMessage = "Key revoked.";
+            await LoadAsync();
+        }
+        catch (Exception exception) when (exception is GovernanceApiException or HttpRequestException)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private bool Confirming(ApiKeySummary key, string action) =>
+        confirmingAction == $"{key.Id:D}:{action}";
+
+    private void ConfirmThen(ApiKeySummary key, string action, Func<Task> run)
+    {
+        if (Confirming(key, action))
+        {
+            _ = run();
+            return;
+        }
+
+        confirmingAction = $"{key.Id:D}:{action}";
+        statusMessage = "Press the same action again to confirm.";
+    }
+
+    private static string StatusText(ApiKeySummary key) =>
+        key.RevokedAtUtc is not null ? "Revoked" : "Active";
+
+    private static string StatusClass(ApiKeySummary key) =>
+        key.RevokedAtUtc is not null ? "status-pill status-aborted" : "status-pill status-running";
+}

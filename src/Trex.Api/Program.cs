@@ -199,6 +199,7 @@ app.MapHealthChecks("/health");
 app.MapGovernanceEndpoints();
 app.MapIdentityEndpoints();
 app.MapAccountAdminEndpoints();
+app.MapAgentKeyAdminEndpoints();
 app.MapMcpEndpoints();
 app.MapExportEndpoints();
 app.MapTrafficEndpoints();

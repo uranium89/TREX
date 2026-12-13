@@ -513,6 +513,36 @@ public sealed class GovernanceApiClient
             new { },
             cancellationToken).ConfigureAwait(false)).Revoked;
 
+    public async Task<IReadOnlyList<ApiKeySummary>> ListAgentKeysAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<ApiKeySummary>>(
+            "/api/identity/agent-keys", cancellationToken).ConfigureAwait(false);
+
+    public Task<ApiKeyCreated> CreateAgentKeyAsync(
+        CreateAgentKeyRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ApiKeyCreated>(
+            HttpMethod.Post, "/api/identity/agent-keys", request, cancellationToken);
+
+    public Task<ApiKeyCreated> RotateAgentKeyAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ApiKeyCreated>(
+            HttpMethod.Post, $"/api/identity/agent-keys/{id}/rotate", new { }, cancellationToken);
+
+    public async Task RevokeAgentKeyAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.PostAsync(
+            $"/api/identity/agent-keys/{id}/revoke", null, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = await ReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new GovernanceApiException(response.StatusCode, detail);
+        }
+    }
+
     public async Task<IReadOnlyList<AgentDefinitionView>> ListAgentsAsync(
         CancellationToken cancellationToken = default) =>
         await GetAsync<List<AgentDefinitionView>>(

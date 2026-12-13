@@ -25,6 +25,11 @@ internal static class AdminProgram
             return args.Length == 0 ? 1 : 0;
         }
 
+        if (args[0] == "agent-key")
+        {
+            return await RunAgentKeyAsync(args.Skip(1).ToArray());
+        }
+
         var parsed = Parse(args.Skip(1).ToArray());
         if (parsed is null)
         {
@@ -209,6 +214,230 @@ internal static class AdminProgram
         return Console.In.ReadLine() ?? string.Empty;
     }
 
+    private static async Task<int> RunAgentKeyAsync(string[] args)
+    {
+        if (args.Length == 0 || args[0] is "--help" or "-h" or "help")
+        {
+            PrintAgentKeyHelp();
+            return args.Length == 0 ? 1 : 0;
+        }
+
+        var subcommand = args[0];
+        var parsed = ParseKeyValue(args.Skip(1).ToArray());
+        if (parsed is null)
+        {
+            PrintAgentKeyHelp();
+            return 1;
+        }
+
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Trex");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            Console.Error.WriteLine("ConnectionStrings__Trex is required.");
+            return 1;
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
+        services.AddTrexPersistence(configuration);
+        services.AddTrexAudit();
+        services.AddTrexIdentity();
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var tenant = Required(parsed, "tenant");
+        scope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenant);
+        var keys = scope.ServiceProvider.GetRequiredService<ApiKeyService>();
+
+        switch (subcommand)
+        {
+            case "create":
+                return await CreateKeyAsync(keys, tenant, parsed);
+            case "list":
+                return await ListKeysAsync(keys, tenant);
+            case "rotate":
+                return await RotateKeyAsync(keys, tenant, parsed);
+            case "revoke":
+                return await RevokeKeyAsync(keys, tenant, parsed);
+            default:
+                PrintAgentKeyHelp();
+                return 1;
+        }
+    }
+
+    private static async Task<int> CreateKeyAsync(
+        ApiKeyService keys,
+        string tenant,
+        Dictionary<string, string?> parsed)
+    {
+        var name = Required(parsed, "name");
+        var capabilities = ParseCapabilities(parsed.GetValueOrDefault("capability"));
+        if (capabilities is null)
+        {
+            Console.Error.WriteLine("Provide at least one --capability <name> (repeatable).");
+            return 1;
+        }
+
+        var expires = parsed.TryGetValue("expires-days", out var daysValue)
+            && int.TryParse(daysValue, out var days)
+            && days > 0
+                ? DateTimeOffset.UtcNow.AddDays(days)
+                : (DateTimeOffset?)null;
+
+        try
+        {
+            var created = await keys.CreateAsync(
+                tenant, name, capabilities, expires, CliActor, Guid.NewGuid().ToString("N"));
+            Console.WriteLine($"Created agent key '{created.Name}' ({created.Id:D}).");
+            Console.WriteLine($"Key (shown once): {created.PlaintextKey}");
+            return 0;
+        }
+        catch (ArgumentException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 1;
+        }
+    }
+
+    private static async Task<int> ListKeysAsync(ApiKeyService keys, string tenant)
+    {
+        var items = await keys.ListAsync(tenant);
+        foreach (var item in items)
+        {
+            var status = item.RevokedAtUtc is null ? "active" : "revoked";
+            Console.WriteLine(
+                $"{item.Id:D}  {item.Name}  "
+                + $"[{string.Join(',', item.Capabilities.Select(capability => capability.ToString()))}]  {status}");
+        }
+
+        return 0;
+    }
+
+    private static async Task<int> RotateKeyAsync(
+        ApiKeyService keys,
+        string tenant,
+        Dictionary<string, string?> parsed)
+    {
+        try
+        {
+            var rotated = await keys.RotateAsync(
+                tenant, RequiredGuid(parsed, "id"), CliActor, Guid.NewGuid().ToString("N"));
+            Console.WriteLine($"Rotated agent key '{rotated.Name}' ({rotated.Id:D}).");
+            Console.WriteLine($"New key (shown once): {rotated.PlaintextKey}");
+            return 0;
+        }
+        catch (AgentKeyNotFoundException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 2;
+        }
+    }
+
+    private static async Task<int> RevokeKeyAsync(
+        ApiKeyService keys,
+        string tenant,
+        Dictionary<string, string?> parsed)
+    {
+        try
+        {
+            await keys.RevokeAsync(
+                tenant, RequiredGuid(parsed, "id"), CliActor, Guid.NewGuid().ToString("N"));
+            Console.WriteLine("Agent key revoked.");
+            return 0;
+        }
+        catch (AgentKeyNotFoundException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 2;
+        }
+    }
+
+    private static HashSet<Capability>? ParseCapabilities(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var result = new HashSet<Capability>();
+        foreach (var token in raw.Split(
+            ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Enum.TryParse<Capability>(token, ignoreCase: true, out var capability))
+            {
+                return null;
+            }
+
+            result.Add(capability);
+        }
+
+        return result;
+    }
+
+    private static Guid RequiredGuid(Dictionary<string, string?> parsed, string key) =>
+        parsed.TryGetValue(key, out var value) && Guid.TryParse(value, out var id)
+            ? id
+            : throw new ArgumentException($"--{key} must be a GUID.");
+
+    private static Dictionary<string, string?>? ParseKeyValue(string[] args)
+    {
+        var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var capabilities = new List<string>();
+        for (var index = 0; index < args.Length; index++)
+        {
+            var arg = args[index];
+            if (!arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var key = arg[2..];
+            if (key is "migrate")
+            {
+                result[key] = "true";
+                continue;
+            }
+
+            if (index + 1 >= args.Length)
+            {
+                return null;
+            }
+
+            if (key == "capability")
+            {
+                capabilities.Add(args[++index]);
+                continue;
+            }
+
+            result[key] = args[++index];
+        }
+
+        if (capabilities.Count > 0)
+        {
+            result["capability"] = string.Join(',', capabilities);
+        }
+
+        return result;
+    }
+
+    private static void PrintAgentKeyHelp()
+    {
+        Console.WriteLine("""
+            TREX agent key administration.
+
+            Usage:
+              Trex.Admin agent-key create --tenant <id> --name <n> [--capability <c>]... [--expires-days <n>]
+              Trex.Admin agent-key list --tenant <id>
+              Trex.Admin agent-key rotate --tenant <id> --id <guid>
+              Trex.Admin agent-key revoke --tenant <id> --id <guid>
+
+            The key is printed once at create/rotate and is stored only as a hash.
+            """);
+    }
+
     private static Dictionary<string, string?>? Parse(string[] args)
     {
         var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -254,6 +483,10 @@ internal static class AdminProgram
               Trex.Admin issue-reset --tenant <id> --email <email>
               Trex.Admin disable --tenant <id> --email <email>
               Trex.Admin enable --tenant <id> --email <email>
+              Trex.Admin agent-key create --tenant <id> --name <n> [--capability <c>]... [--expires-days <n>]
+              Trex.Admin agent-key list --tenant <id>
+              Trex.Admin agent-key rotate --tenant <id> --id <guid>
+              Trex.Admin agent-key revoke --tenant <id> --id <guid>
 
             The initial password is read from stdin, never argv:
               printf '%s\n' "$TREX_ADMIN_PASSWORD" | dotnet run --project tools/Trex.Admin -- \
