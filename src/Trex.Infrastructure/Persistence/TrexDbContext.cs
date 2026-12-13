@@ -138,6 +138,8 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<AuthSessionRecord> AuthSessions => Set<AuthSessionRecord>();
 
+    public DbSet<AgentCredentialRecord> AgentCredentials => Set<AgentCredentialRecord>();
+
     public DbSet<SecretRecord> Secrets => Set<SecretRecord>();
 
     public DbSet<RetentionPolicyRecord> RetentionPolicies => Set<RetentionPolicyRecord>();
@@ -169,6 +171,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureEvidence(modelBuilder);
         ConfigureFindings(modelBuilder);
         ConfigureAuthSessions(modelBuilder);
+        ConfigureAgentCredentials(modelBuilder);
         ConfigureSecrets(modelBuilder);
         ConfigureRetention(modelBuilder);
         ConfigureArchives(modelBuilder);
@@ -1205,6 +1208,26 @@ public sealed class TrexDbContext : DbContext
         auth.Property(item => item.LastSeenAtUtc).HasColumnName("last_seen_at_utc");
         auth.HasIndex(item => new { item.TenantId, item.ExpiresAtUtc })
             .HasDatabaseName("ix_auth_sessions_tenant_expiry");
+    }
+
+    private static void ConfigureAgentCredentials(ModelBuilder modelBuilder)
+    {
+        var credential = modelBuilder.Entity<AgentCredentialRecord>();
+        credential.ToTable("agent_credentials");
+        credential.HasKey(item => new { item.TenantId, item.Id });
+        credential.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        credential.Property(item => item.Id).HasColumnName("id");
+        credential.Property(item => item.Name).HasColumnName("name").HasMaxLength(200);
+        credential.Property(item => item.KeyHash).HasColumnName("key_hash").HasMaxLength(64);
+        credential.Property(item => item.CapabilitiesJson).HasColumnName("capabilities_json").HasColumnType("text");
+        credential.Property(item => item.ExpiresAtUtc).HasColumnName("expires_at_utc");
+        credential.Property(item => item.RevokedAtUtc).HasColumnName("revoked_at_utc");
+        credential.Property(item => item.CreatedBy).HasColumnName("created_by").HasMaxLength(255);
+        credential.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        credential.Property(item => item.LastUsedAtUtc).HasColumnName("last_used_at_utc");
+        credential.HasIndex(item => item.KeyHash)
+            .HasDatabaseName("ix_agent_credentials_key_hash")
+            .IsUnique();
     }
 
     private void ApplyTenantFilters(ModelBuilder modelBuilder)
