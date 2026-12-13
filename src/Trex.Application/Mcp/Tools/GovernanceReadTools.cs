@@ -13,10 +13,10 @@ using Trex.Domain.Engagements;
 namespace Trex.Application.Mcp.Tools;
 
 /// <summary>
-/// Base for read-only governance tools. Enforces the tool's capability before running; the
-/// strict JSON Schema is validated by <see cref="McpToolSet"/> before invocation.
+/// Base for governed MCP tools. Enforces the tool's capability before running; the strict JSON
+/// Schema is validated by <see cref="McpToolSet"/> before invocation.
 /// </summary>
-public abstract class McpReadToolBase : IMcpTool
+public abstract class McpGovernedToolBase : IMcpTool
 {
     public abstract string Name { get; }
 
@@ -65,7 +65,7 @@ public abstract class McpReadToolBase : IMcpTool
                 : fallback;
 }
 
-public sealed class ListEngagementsTool(EngagementService engagements) : McpReadToolBase
+public sealed class ListEngagementsTool(EngagementService engagements) : McpGovernedToolBase
 {
     public override string Name => "trex.list_engagements";
 
@@ -103,7 +103,7 @@ public sealed class ListEngagementsTool(EngagementService engagements) : McpRead
         engagement.TemplateVersion);
 }
 
-public sealed class GetEngagementTool(EngagementService engagements) : McpReadToolBase
+public sealed class GetEngagementTool(EngagementService engagements) : McpGovernedToolBase
 {
     public override string Name => "trex.get_engagement";
 
@@ -144,7 +144,7 @@ public sealed class GetEngagementTool(EngagementService engagements) : McpReadTo
     }
 }
 
-public sealed class ListFindingsTool(IFindingCatalog catalog) : McpReadToolBase
+public sealed class ListFindingsTool(IFindingCatalog catalog) : McpGovernedToolBase
 {
     public override string Name => "trex.list_findings";
 
@@ -171,7 +171,7 @@ public sealed class ListFindingsTool(IFindingCatalog catalog) : McpReadToolBase
     }
 }
 
-public sealed class GetFindingTool(IFindingCatalog catalog) : McpReadToolBase
+public sealed class GetFindingTool(IFindingCatalog catalog) : McpGovernedToolBase
 {
     public override string Name => "trex.get_finding";
 
@@ -202,7 +202,7 @@ public sealed class GetFindingTool(IFindingCatalog catalog) : McpReadToolBase
     }
 }
 
-public sealed class SearchAssetsTool(IGlobalAssetCatalog catalog) : McpReadToolBase
+public sealed class SearchAssetsTool(IGlobalAssetCatalog catalog) : McpGovernedToolBase
 {
     public override string Name => "trex.search_assets";
 
@@ -226,7 +226,7 @@ public sealed class SearchAssetsTool(IGlobalAssetCatalog catalog) : McpReadToolB
     }
 }
 
-public sealed class ListApprovalsTool(IGlobalApprovalQuery approvals) : McpReadToolBase
+public sealed class ListApprovalsTool(IGlobalApprovalQuery approvals) : McpGovernedToolBase
 {
     public override string Name => "trex.list_approvals";
 
@@ -253,7 +253,7 @@ public sealed class ListApprovalsTool(IGlobalApprovalQuery approvals) : McpReadT
     }
 }
 
-public sealed class PendingApprovalsTool(IApprovalRepository approvals) : McpReadToolBase
+public sealed class PendingApprovalsTool(IApprovalRepository approvals) : McpGovernedToolBase
 {
     public override string Name => "trex.pending_approvals";
 
@@ -274,7 +274,7 @@ public sealed class PendingApprovalsTool(IApprovalRepository approvals) : McpRea
     }
 }
 
-public sealed class ListAuditTool(AuditService audit) : McpReadToolBase
+public sealed class ListAuditTool(AuditService audit) : McpGovernedToolBase
 {
     public override string Name => "trex.list_audit";
 
