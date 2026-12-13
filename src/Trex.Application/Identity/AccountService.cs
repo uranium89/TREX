@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Time;
@@ -13,7 +16,9 @@ namespace Trex.Application.Identity;
 public sealed class AccountService(
     IAccountRepository repository,
     AuditService audit,
-    IClock clock)
+    IClock clock,
+    SessionService? sessions = null,
+    IPasswordResetTokenRepository? resetTokens = null)
 {
     private const int MaxFailures = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -151,11 +156,12 @@ public sealed class AccountService(
 
         EnsurePolicy(newPassword, account.Email, account.DisplayName);
         var now = clock.UtcNow;
-        await SaveWithRetryAsync(
+        var updated = await SaveWithRetryAsync(
             tenantId,
             accountId,
             item => item.WithPasswordHash(PasswordHasher.Hash(newPassword), now),
             cancellationToken).ConfigureAwait(false);
+        await RevokeSessionsAsync(updated, cancellationToken).ConfigureAwait(false);
         await audit.AppendAsync(
             new AuditEntryDraft
             {
@@ -168,6 +174,162 @@ public sealed class AccountService(
                 Outcome = AuditOutcome.Allowed,
                 Reason = $"Password changed for account {accountId:D}; no password material retained."
             },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Account> DisableAsync(
+        string tenantId,
+        Guid accountId,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        var account = await LoadAsync(tenantId, accountId, cancellationToken).ConfigureAwait(false);
+        await EnsureAdminRemainsAsync(tenantId, account, remainsAdmin: false, cancellationToken)
+            .ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var disabled = await SaveWithRetryAsync(
+            tenantId, accountId, item => item.Disable(now), cancellationToken).ConfigureAwait(false);
+        await RevokeSessionsAsync(disabled, cancellationToken).ConfigureAwait(false);
+        await AuditAccountAsync(
+            disabled, actor, "account.disabled", "Account disabled; sessions revoked.",
+            correlationId, AuditOutcome.Allowed, cancellationToken).ConfigureAwait(false);
+        return disabled;
+    }
+
+    public async Task<Account> EnableAsync(
+        string tenantId,
+        Guid accountId,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        var now = clock.UtcNow;
+        var enabled = await SaveWithRetryAsync(
+            tenantId, accountId, item => item.Enable(now), cancellationToken).ConfigureAwait(false);
+        await AuditAccountAsync(
+            enabled, actor, "account.enabled", "Account enabled.", correlationId,
+            AuditOutcome.Allowed, cancellationToken).ConfigureAwait(false);
+        return enabled;
+    }
+
+    public async Task<Account> UnlockAsync(
+        string tenantId,
+        Guid accountId,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        var now = clock.UtcNow;
+        var unlocked = await SaveWithRetryAsync(
+            tenantId, accountId, item => item.Unlock(now), cancellationToken).ConfigureAwait(false);
+        await AuditAccountAsync(
+            unlocked, actor, "account.unlocked", "Account lockout cleared by an administrator.",
+            correlationId, AuditOutcome.Allowed, cancellationToken).ConfigureAwait(false);
+        return unlocked;
+    }
+
+    public async Task<Account> SetRolesAsync(
+        string tenantId,
+        Guid accountId,
+        IReadOnlySet<TrexRole> roles,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        var account = await LoadAsync(tenantId, accountId, cancellationToken).ConfigureAwait(false);
+        var remainsAdmin = roles.Contains(TrexRole.Admin);
+        await EnsureAdminRemainsAsync(tenantId, account, remainsAdmin, cancellationToken)
+            .ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var updated = await SaveWithRetryAsync(
+            tenantId,
+            accountId,
+            item => item.ChangeRoles(roles, now),
+            cancellationToken).ConfigureAwait(false);
+        await RevokeSessionsAsync(updated, cancellationToken).ConfigureAwait(false);
+        await AuditAccountAsync(
+            updated,
+            actor,
+            "account.roles.changed",
+            $"Roles set to {string.Join(',', updated.Roles)}; sessions revoked.",
+            correlationId,
+            AuditOutcome.Allowed,
+            cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task<(string Token, DateTimeOffset ExpiresAtUtc)> IssuePasswordResetAsync(
+        string tenantId,
+        Guid accountId,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        if (resetTokens is null)
+        {
+            throw new InvalidOperationException("Password reset storage is not configured.");
+        }
+
+        var account = await LoadAsync(tenantId, accountId, cancellationToken).ConfigureAwait(false);
+        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        var now = clock.UtcNow;
+        var record = PasswordResetToken.Create(
+            tenantId,
+            accountId,
+            HashToken(token),
+            now,
+            TimeSpan.FromMinutes(30));
+        await resetTokens.AddAsync(record, cancellationToken).ConfigureAwait(false);
+        await AuditAccountAsync(
+            account,
+            actor,
+            "account.password.reset.issued",
+            $"One-time reset token issued until {record.ExpiresAtUtc:O}.",
+            correlationId,
+            AuditOutcome.Allowed,
+            cancellationToken).ConfigureAwait(false);
+        return (token, record.ExpiresAtUtc);
+    }
+
+    public async Task ResetPasswordAsync(
+        string token,
+        string newPassword,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        if (resetTokens is null)
+        {
+            throw new InvalidOperationException("Password reset storage is not configured.");
+        }
+
+        var now = clock.UtcNow;
+        var record = await resetTokens.FindByHashAsync(HashToken(token), cancellationToken)
+            .ConfigureAwait(false);
+        if (record is null || !record.IsUsableAt(now))
+        {
+            throw new InvalidResetTokenException();
+        }
+
+        var tenantId = record.TenantId;
+        var account = await LoadAsync(tenantId, record.AccountId, cancellationToken)
+            .ConfigureAwait(false);
+        EnsurePolicy(newPassword, account.Email, account.DisplayName);
+        var updated = await SaveWithRetryAsync(
+            tenantId,
+            account.Id,
+            item => item.WithPasswordHash(PasswordHasher.Hash(newPassword), now),
+            cancellationToken).ConfigureAwait(false);
+        await resetTokens.SaveAsync(record.MarkUsed(now), cancellationToken).ConfigureAwait(false);
+        await RevokeSessionsAsync(updated, cancellationToken).ConfigureAwait(false);
+        await AuditAccountAsync(
+            updated,
+            actor,
+            "account.password.reset.completed",
+            "Password reset completed; reset token consumed; sessions revoked.",
+            correlationId,
+            AuditOutcome.Allowed,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -229,6 +391,68 @@ public sealed class AccountService(
                 Reason = reason
             },
             cancellationToken);
+
+    private async Task<Account> LoadAsync(
+        string tenantId,
+        Guid accountId,
+        CancellationToken cancellationToken) =>
+        await repository.FindAsync(tenantId, accountId, cancellationToken).ConfigureAwait(false)
+        ?? throw new InvalidCredentialsException();
+
+    private async Task EnsureAdminRemainsAsync(
+        string tenantId,
+        Account account,
+        bool remainsAdmin,
+        CancellationToken cancellationToken)
+    {
+        if (!account.Roles.Contains(TrexRole.Admin) || remainsAdmin)
+        {
+            return;
+        }
+
+        var others = await repository.ListAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        if (!others.Any(candidate =>
+                candidate.Id != account.Id
+                && candidate.Status == AccountStatus.Active
+                && candidate.Roles.Contains(TrexRole.Admin)))
+        {
+            throw new LastAdminException();
+        }
+    }
+
+    private async Task RevokeSessionsAsync(Account account, CancellationToken cancellationToken)
+    {
+        if (sessions is not null)
+        {
+            await sessions.RevokeAllAsync(
+                account.TenantId, account.Id.ToString("D"), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private Task<AuditEntry> AuditAccountAsync(
+        Account account,
+        ActorContext actor,
+        string action,
+        string reason,
+        string correlationId,
+        AuditOutcome outcome,
+        CancellationToken cancellationToken) =>
+        audit.AppendAsync(
+            new AuditEntryDraft
+            {
+                TenantId = account.TenantId,
+                ActorId = actor.Id,
+                ActorCategory = actor.Category,
+                Action = action,
+                OccurredAtUtc = clock.UtcNow,
+                CorrelationId = correlationId,
+                Outcome = outcome,
+                Reason = reason
+            },
+            cancellationToken);
+
+    private static string HashToken(string token) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     private static void EnsurePolicy(string password, string email, string displayName)
     {

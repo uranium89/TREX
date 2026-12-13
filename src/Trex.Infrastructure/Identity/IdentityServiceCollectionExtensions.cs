@@ -14,6 +14,7 @@ public static class IdentityServiceCollectionExtensions
 
         services.AddScoped<IAuthSessionStore, EfAuthSessionStore>();
         services.AddScoped<IAccountRepository, EfAccountRepository>();
+        services.AddScoped<IPasswordResetTokenRepository, EfPasswordResetTokenRepository>();
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddSingleton((sessionOptions ?? new SessionOptions()).Validate());
         services.AddScoped<SessionService>();

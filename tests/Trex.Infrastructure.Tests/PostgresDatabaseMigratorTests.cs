@@ -42,7 +42,8 @@ public sealed class PostgresDatabaseMigratorTests(PostgresFixture fixture)
         "20261212123428_AddChatConversations",
         "20261212132359_AddSystemRegistry",
         "20261212141423_AddLlmProfiles",
-        "20261213000110_AddAccounts"
+        "20261213000110_AddAccounts",
+        "20261213005607_AddAccountResetTokens"
     ];
 
     [Fact]
