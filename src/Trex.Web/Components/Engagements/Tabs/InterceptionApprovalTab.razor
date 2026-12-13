@@ -1,117 +1,138 @@
 @using Trex.Application.Governance.Contracts
 @using Trex.Domain.Governance
 @inject Trex.Web.Governance.GovernanceApiClient Api
+@inject ToastService Toasts
 
-<div class="actions">
-    <button type="button" class="secondary small" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+<div class="space-y-4">
+    <div class="flex items-center justify-end">
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync" Disabled="@loading">
+            <LucideIcon Name="refresh-cw" Size="14" />
+            <span>Refresh</span>
+        </BbButton>
+    </div>
+
+    @if (loading)
+    {
+        <PageSkeleton Rows="4" Label="Loading approvals…" />
+    }
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
+    }
+    else
+    {
+        <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+        @if (actionError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <LucideIcon Name="triangle-alert" Size="16" />
+                <BbAlertDescription>@actionError</BbAlertDescription>
+            </BbAlert>
+        }
+
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Pending</BbCardTitle>
+                <BbCardDescription>Pending action approvals</BbCardDescription>
+            </BbCardHeader>
+            <BbCardContent class="space-y-4">
+                @if (pending.Count == 0)
+                {
+                    <p class="text-sm text-muted-foreground">No pending interception approvals.</p>
+                }
+                else
+                {
+                    <div class="max-w-md space-y-1.5">
+                        <BbLabel For="approval-note">Decision note (optional)</BbLabel>
+                        <BbInput Id="approval-note" @bind-Value="decisionReason" maxlength="1000" />
+                    </div>
+
+                    <BbDataTable TData="ApprovalSummary" Data="@pending" ShowToolbar="false" ShowPagination="false"
+                                 AriaLabel="Pending action approvals">
+                        <Columns>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.RequestedBy)" Header="Requested by" />
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.ActionName)" Header="Action">
+                                <CellTemplate Context="approval">@approval.ActionClass / @approval.ActionName</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.TargetHost)" Header="Target">
+                                <CellTemplate Context="approval">@approval.TargetHost:@approval.TargetPort</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.RequestReason)" Header="Reason" />
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="DateTimeOffset" Property="@(a => a.ExpiresAtUtc)" Header="Expires (UTC)">
+                                <CellTemplate Context="approval">@approval.ExpiresAtUtc.ToString("u")</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="Guid" Property="@(a => a.Id)" Header="Decision">
+                                <CellTemplate Context="approval">
+                                    @if (approval.RequestedBy == Api.ActorId)
+                                    {
+                                        <BbBadge Variant="BadgeVariant.Outline">Self-approval blocked</BbBadge>
+                                    }
+                                    else
+                                    {
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                                      OnClick="@(() => DecideAsync(approval.Id, true))">
+                                                Allow
+                                            </BbButton>
+                                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy"
+                                                      OnClick="@(() => DecideAsync(approval.Id, false))">
+                                                Deny
+                                            </BbButton>
+                                        </div>
+                                    }
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                        </Columns>
+                    </BbDataTable>
+                }
+            </BbCardContent>
+        </BbCard>
+
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>History</BbCardTitle>
+                <BbCardDescription>Approval history</BbCardDescription>
+            </BbCardHeader>
+            <BbCardContent>
+                @if (history.Count == 0)
+                {
+                    <p class="text-sm text-muted-foreground">No decisions recorded.</p>
+                }
+                else
+                {
+                    <BbDataTable TData="ApprovalSummary" Data="@history" ShowToolbar="false" ShowPagination="false"
+                                 AriaLabel="Approval history">
+                        <Columns>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.ActionName)" Header="Action">
+                                <CellTemplate Context="approval">@approval.ActionClass / @approval.ActionName</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.TargetHost)" Header="Target">
+                                <CellTemplate Context="approval">@approval.TargetHost:@approval.TargetPort</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="ApprovalStatus" Property="@(a => a.Status)" Header="Status">
+                                <CellTemplate Context="approval">
+                                    <StatusBadge Status="@approval.Status" />
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.DecidedBy ?? string.Empty)" Header="Decided by">
+                                <CellTemplate Context="approval">@(approval.DecidedBy ?? "—")</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.DecidedAtUtc?.ToString("u") ?? string.Empty)" Header="Decided (UTC)">
+                                <CellTemplate Context="approval">@(approval.DecidedAtUtc?.ToString("u") ?? "—")</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.DecisionReason ?? string.Empty)" Header="Note">
+                                <CellTemplate Context="approval">@(approval.DecisionReason ?? "—")</CellTemplate>
+                            </BbDataTableColumn>
+                        </Columns>
+                    </BbDataTable>
+                }
+            </BbCardContent>
+        </BbCard>
+    }
 </div>
-
-@if (loading)
-{
-    <p role="status">Loading approvals…</p>
-}
-else if (error is not null)
-{
-    <p class="alert error" role="alert">@error</p>
-}
-else
-{
-    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
-    @if (actionError is not null)
-    {
-        <p class="alert error" role="alert">@actionError</p>
-    }
-
-    <h3>Pending</h3>
-    @if (pending.Count == 0)
-    {
-        <p class="muted">No pending interception approvals.</p>
-    }
-    else
-    {
-        <div class="field">
-            <label for="approval-note">Decision note (optional)</label>
-            <input id="approval-note" @bind="decisionReason" maxlength="1000" />
-        </div>
-        <div class="table-wrap">
-            <table>
-                <caption>Pending action approvals</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Requested by</th>
-                        <th scope="col">Action</th>
-                        <th scope="col">Target</th>
-                        <th scope="col">Reason</th>
-                        <th scope="col">Expires (UTC)</th>
-                        <th scope="col">Decision</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var approval in pending)
-                    {
-                        <tr @key="approval.Id">
-                            <td>@approval.RequestedBy</td>
-                            <td>@approval.ActionClass / @approval.ActionName</td>
-                            <td>@approval.TargetHost:@approval.TargetPort</td>
-                            <td>@approval.RequestReason</td>
-                            <td>@approval.ExpiresAtUtc.ToString("u")</td>
-                            <td>
-                                @if (approval.RequestedBy == Api.ActorId)
-                                {
-                                    <span class="muted">Self-approval blocked</span>
-                                }
-                                else
-                                {
-                                    <button type="button" class="secondary small" disabled="@busy"
-                                            @onclick="() => DecideAsync(approval.Id, true)">Allow</button>
-                                    <button type="button" class="danger small" disabled="@busy"
-                                            @onclick="() => DecideAsync(approval.Id, false)">Deny</button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-
-    <h3>History</h3>
-    @if (history.Count == 0)
-    {
-        <p class="muted">No decisions recorded.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table>
-                <caption>Approval history</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Action</th>
-                        <th scope="col">Target</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Decided by</th>
-                        <th scope="col">Decided (UTC)</th>
-                        <th scope="col">Note</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var approval in history)
-                    {
-                        <tr @key="approval.Id">
-                            <td>@approval.ActionClass / @approval.ActionName</td>
-                            <td>@approval.TargetHost:@approval.TargetPort</td>
-                            <td><span class="badge">@approval.Status</span></td>
-                            <td>@(approval.DecidedBy ?? "—")</td>
-                            <td>@(approval.DecidedAtUtc?.ToString("u") ?? "—")</td>
-                            <td>@(approval.DecisionReason ?? "—")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-}
 
 @code {
     [Parameter]
@@ -168,6 +189,7 @@ else
             }
 
             statusMessage = approve ? "Approval recorded." : "Approval denied.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
             if (OnChanged.HasDelegate)
             {

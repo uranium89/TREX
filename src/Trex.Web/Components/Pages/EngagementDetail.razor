@@ -5,776 +5,928 @@
 @using Trex.Application.Reporting
 @using Trex.Web.Components.Engagements.Tabs
 @using Trex.Domain.Engagements
+@using Trex.Domain.Findings
 @using Trex.Domain.Governance
 @inject Trex.Web.Governance.GovernanceApiClient Api
+@inject ToastService Toasts
 
 <PageTitle>@(detail?.Name ?? "Engagement") · TREX</PageTitle>
 
-@if (loading)
-{
-    <p role="status" aria-live="polite">Loading engagement…</p>
-}
-else if (loadError is not null)
-{
-    <div class="alert error" role="alert">
-        <h1>Could not load engagement</h1>
-        <p>@loadError</p>
-        <button type="button" @onclick="LoadAsync">Retry</button>
-    </div>
-}
-else if (detail is null)
-{
-    <div class="alert error" role="alert">Engagement not found.</div>
-}
-else
-{
-    <div class="workspace-header">
-        <div class="detail-header">
-            <a class="back-link" href="/engagements" aria-label="Back to tasks">←</a>
-            <div>
-                <h1>@detail.Name</h1>
-                <p class="meta">
-                    <span class="id-chip">@detail.Id.ToString("D")[..8]</span>
-                    <span class="meta-sep">·</span>
-                    Created @detail.CreatedAtUtc.ToString("u")
-                    <span class="meta-sep">·</span>
-                    Updated @detail.UpdatedAtUtc.ToString("u")
-                    @if (detail.TemplateId is not null)
-                    {
-                        <span class="meta-sep">·</span>
-                        <span>Template v@detail.TemplateVersion</span>
-                    }
-                </p>
-            </div>
-            <span class="@StateClass(detail.State)">@detail.State</span>
-            <div class="header-actions">
-                @if (detail.State == EngagementState.Running)
-                {
-                    <button type="button" class="secondary" disabled="@busy"
-                            @onclick='() => RequestActionAsync("pause", true)'>
-                        @(confirmingAction == "pause" ? "Confirm pause" : "Pause")
-                    </button>
-                }
-                else if (detail.State == EngagementState.Paused)
-                {
-                    <button type="button" class="secondary" disabled="@busy"
-                            @onclick='() => RequestActionAsync("resume", true)'>
-                        @(confirmingAction == "resume" ? "Confirm resume" : "Resume")
-                    </button>
-                }
-                @if (detail.State is EngagementState.Completed or EngagementState.Aborted)
-                {
-                    <button type="button" class="secondary" disabled="@busy"
-                            @onclick="ArchiveAsync">
-                        @(confirmingAction == "archive" ? "Confirm archive" : "Archive")
-                    </button>
-                }
-                <a class="button-link small" href="@($"/engagements/{Id}/runtime")">Runtime</a>
-            </div>
-        </div>
-
-        @if (detail.State == EngagementState.Running)
-        {
-            <span class="meta">Active LLM profile: configured per engagement runtime</span>
-        }
-
-        @if (detail.ApprovedRoe is null)
-        {
-            <div class="alert error" role="alert">
-                <strong>No approved RoE.</strong> Work cannot start until another human approves a
-                current Rules of Engagement.
-            </div>
-        }
-        else if (DateTimeOffset.UtcNow < detail.ApprovedRoe.ValidFromUtc)
-        {
-            <div class="alert info" role="status">
-                <strong>RoE not yet valid.</strong> Approved v@detail.ApprovedRoe.Version becomes
-                valid @detail.ApprovedRoe.ValidFromUtc.ToString("u").
-            </div>
-        }
-        else if (DateTimeOffset.UtcNow > detail.ApprovedRoe.ValidUntilUtc)
-        {
-            <div class="alert error" role="alert">
-                <strong>RoE expired.</strong> The approved window ended
-                @detail.ApprovedRoe.ValidUntilUtc.ToString("u"); start/resume is blocked.
-            </div>
-        }
-        else
-        {
-            <div class="alert success" role="status">
-                <strong>RoE v@detail.ApprovedRoe.Version active</strong>
-                @detail.ApprovedRoe.ValidFromUtc.ToString("u") –
-                @detail.ApprovedRoe.ValidUntilUtc.ToString("u")
-                (@detail.ApprovedRoe.TimeZoneId). Scope enforcement: <strong>Enforced</strong>.
-            </div>
-        }
-    </div>
-
-    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
-    @if (actionError is not null)
+<div class="space-y-6">
+    @if (loading)
     {
-        <div class="alert error" role="alert">@actionError</div>
+        <PageSkeleton Cards="2" Rows="6" Label="Loading engagement…" />
     }
-
-    <div class="tabs workspace-tabs" role="tablist" aria-label="Engagement workspace">
-        @foreach (var workspaceTab in WorkspaceTabs)
-        {
-            <button type="button" role="tab" class="@(activeTab == workspaceTab.Slug ? "tab active" : "tab")"
-                    aria-selected="@(activeTab == workspaceTab.Slug)"
-                    @onclick="() => SetTabAsync(workspaceTab.Slug)">
-                @workspaceTab.Label
-                @if (workspaceTab.Slug == "interception-approval" && detail.PendingApprovals.Count > 0)
-                {
-                    <span class="nav-badge">@detail.PendingApprovals.Count</span>
-                }
-            </button>
-        }
-    </div>
-
-    @if (activeTab == "overview")
+    else if (loadError is not null)
     {
-        @if (detail.Stop?.IsStopped == true)
-        {
-            <div class="stop-banner" role="alert">
-                <h2>Work is stopped</h2>
-                <p>
-                    @detail.Stop.Reason
-                    @if (detail.Stop.Scope == StopScope.Global)
-                    {
-                        <span>(global stop)</span>
-                    }
-                </p>
-                <p class="meta">
-                    Stopped by @detail.Stop.StoppedBy at @detail.Stop.StoppedAtUtc?.ToString("u")
-                </p>
-                <div class="actions">
-                    <button type="button" class="secondary" @onclick="ClearEngagementStopAsync">Clear stop</button>
-                </div>
-            </div>
-        }
-
-        <section class="panel" aria-labelledby="lifecycle-heading">
-            <h2 id="lifecycle-heading">Lifecycle actions</h2>
-            <div class="field">
-                <label for="transition-reason">Reason (optional)</label>
-                <input id="transition-reason" @bind="transitionReason" maxlength="1000" />
-            </div>
-            <div class="actions">
-                <button type="button" disabled="@(detail.State != EngagementState.Draft || busy)"
-                        @onclick='() => RequestActionAsync("submit", false)'>Submit for approval</button>
-                <button type="button" disabled="@(detail.State != EngagementState.PendingApproval || busy)"
-                        @onclick='() => RequestActionAsync("return-for-changes", false)'>Return for changes</button>
-                <button type="button" disabled="@(detail.State != EngagementState.PendingApproval || busy)"
-                        @onclick='() => RequestActionAsync("approve", false)'>Approve engagement</button>
-                <button type="button" disabled="@(detail.State != EngagementState.Approved || busy)"
-                        @onclick='() => RequestActionAsync("start", false)'>Start</button>
-                <button type="button" class="secondary" disabled="@(detail.State != EngagementState.Running || busy)"
-                        @onclick='() => RequestActionAsync("pause", true)'>Pause</button>
-                <button type="button" class="secondary" disabled="@(detail.State != EngagementState.Paused || busy)"
-                        @onclick='() => RequestActionAsync("resume", true)'>Resume</button>
-                <button type="button" disabled="@((detail.State is not (EngagementState.Running or EngagementState.Paused)) || busy)"
-                        @onclick='() => RequestActionAsync("complete", true)'>Complete</button>
-                <button type="button" class="danger" disabled="@(IsTerminal || busy)"
-                        @onclick='() => RequestActionAsync("abort", true)'>Abort</button>
-            </div>
-            @if (confirmingAction is not null)
-            {
-                <div class="alert info" role="status">
-                    Press <strong>@confirmingAction</strong> again to confirm, or
-                    <button type="button" class="ghost" @onclick="CancelConfirmation">Cancel</button>.
-                </div>
-            }
-            <div class="actions">
-                <button type="button" class="danger" disabled="@(busy)" @onclick="StopEngagementAsync">
-                    Stop engagement now
-                </button>
-                <input aria-label="Stop reason" @bind="stopReason" maxlength="1000" placeholder="Stop reason" />
-            </div>
-        </section>
-
-        <div class="grid two">
-            <section class="panel" aria-labelledby="roe-heading">
-                <h2 id="roe-heading">Rules of Engagement</h2>
-                @if (detail.ApprovedRoe is null)
-                {
-                    <p class="alert info">No approved RoE is current. Work cannot start.</p>
-                }
-                else
-                {
-                    <p><strong>Approved v@detail.ApprovedRoe.Version</strong> — @detail.ApprovedRoe.AuthorizingParty</p>
-                    <p class="meta">
-                        Window @detail.ApprovedRoe.ValidFromUtc.ToString("u") to
-                        @detail.ApprovedRoe.ValidUntilUtc.ToString("u") (@detail.ApprovedRoe.TimeZoneId)
-                    </p>
-                    <h3>Target scope</h3>
-                    <ul class="list-plain">
-                        @foreach (var rule in detail.ApprovedRoe.AllowRules)
-                        {
-                            <li>Allow: @rule</li>
-                        }
-                        @foreach (var rule in detail.ApprovedRoe.DenyRules)
-                        {
-                            <li>Deny: @rule</li>
-                        }
-                    </ul>
-                    <h3>Permitted action classes</h3>
-                    <p>@string.Join(", ", detail.ApprovedRoe.PermittedActionClasses)</p>
-                    <h3>Rate limits</h3>
-                    <ul class="list-plain">
-                        @foreach (var limit in detail.ApprovedRoe.RateLimits)
-                        {
-                            <li>@limit.Name: @limit.MaxActions / @limit.Window</li>
-                        }
-                    </ul>
-                }
-
-                <h3>Version history</h3>
-                @if (roes.Count == 0)
-                {
-                    <p class="muted">No RoE drafts yet.</p>
-                }
-                else
-                {
-                    <div class="table-wrap">
-                        <table>
-                            <caption>RoE versions</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Version</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Window</th>
-                                    <th scope="col">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var roe in roes)
-                                {
-                                    <tr @key="roe.Id">
-                                        <td>v@roe.Version</td>
-                                        <td><span class="badge">@roe.Status</span></td>
-                                        <td>@roe.ValidFromUtc.ToString("u") – @roe.ValidUntilUtc.ToString("u")</td>
-                                        <td>
-                                            @if (roe.Status == RoeStatus.Draft && roe.CreatedBy != Api.ActorId)
-                                            {
-                                                <button type="button" class="secondary" @onclick="() => ApproveRoeAsync(roe.Version)">
-                                                    Approve
-                                                </button>
-                                            }
-                                            else if (roe.Status == RoeStatus.Draft)
-                                            {
-                                                <span class="muted">You cannot approve your own RoE.</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </section>
-
-            <section class="panel" aria-labelledby="policy-heading">
-                <h2 id="policy-heading">Action policy</h2>
-                @if (detail.ActionPolicy is null)
-                {
-                    <p class="alert info">No policy configured. Actions will be denied.</p>
-                }
-                else
-                {
-                    <p class="meta">Version @detail.ActionPolicy.Version, updated by @detail.ActionPolicy.UpdatedBy</p>
-                }
-                <div class="form-grid">
-                    @foreach (var actionClass in Enum.GetValues<ActionClass>())
-                    {
-                        <div class="field">
-                            <label for="@($"policy-{actionClass}")">@actionClass</label>
-                            <select id="@($"policy-{actionClass}")" value="@policyModes[actionClass]"
-                                    @onchange='args => SetPolicyMode(actionClass, args.Value?.ToString())'>
-                                @foreach (var mode in Enum.GetValues<ApprovalMode>())
-                                {
-                                    <option value="@mode">@mode</option>
-                                }
-                            </select>
-                        </div>
-                    }
-                </div>
-                <div class="actions">
-                    <button type="button" @onclick="SavePolicyAsync" disabled="@busy">Save policy</button>
-                </div>
-                <p class="help">Destructive actions always require individual human approval.</p>
-            </section>
-        </div>
-
-        <section class="panel" aria-labelledby="approvals-heading">
-            <h2 id="approvals-heading">Approval queue</h2>
-            @if (detail.PendingApprovals.Count == 0)
-            {
-                <p class="muted">No pending approvals.</p>
-            }
-            else
-            {
-                <div class="field">
-                    <label for="approval-decision-reason">Decision note (optional)</label>
-                    <input id="approval-decision-reason" @bind="approvalDecisionReason" maxlength="1000" />
-                </div>
-                <div class="table-wrap">
-                    <table>
-                        <caption>Pending action approvals</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Requested by</th>
-                                <th scope="col">Action</th>
-                                <th scope="col">Target</th>
-                                <th scope="col">Reason</th>
-                                <th scope="col">Expires (UTC)</th>
-                                <th scope="col">Decision</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var approval in detail.PendingApprovals)
-                            {
-                                <tr @key="approval.Id">
-                                    <td>@approval.RequestedBy</td>
-                                    <td>@approval.ActionClass / @approval.ActionName</td>
-                                    <td>@approval.TargetHost:@approval.TargetPort</td>
-                                    <td>@approval.RequestReason</td>
-                                    <td>@approval.ExpiresAtUtc.ToString("u")</td>
-                                    <td>
-                                        @if (approval.RequestedBy == Api.ActorId)
-                                        {
-                                            <span class="muted">Self-approval blocked</span>
-                                        }
-                                        else
-                                        {
-                                            <button type="button" class="secondary"
-                                                    @onclick="() => ApproveApprovalAsync(approval.Id)">Approve</button>
-                                            <button type="button" class="danger"
-                                                    @onclick="() => DenyApprovalAsync(approval.Id)">Deny</button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </section>
-
-        <section class="panel" aria-labelledby="roe-draft-heading">
-            <h2 id="roe-draft-heading">Create an RoE draft</h2>
-            <p class="lede">
-                A draft is not authorization. It must be reviewed and approved by another human
-                before work can start. Approved versions are immutable; amendments create a new version.
-            </p>
-            <div class="form-grid">
-                <div class="field">
-                    <label for="roe-party">Authorizing party</label>
-                    <input id="roe-party" @bind="authorizingParty" maxlength="300" />
-                </div>
-                <div class="field">
-                    <label for="roe-hash">Document SHA-256 hash</label>
-                    <input id="roe-hash" @bind="documentHash" maxlength="64" autocomplete="off" />
-                    <span class="help">64 hex characters. The signed document remains outside this system.</span>
-                </div>
-                <div class="field">
-                    <label for="roe-signature">Signature metadata</label>
-                    <input id="roe-signature" @bind="signatureMetadata" maxlength="2000" />
-                </div>
-                <div class="field">
-                    <label for="roe-from">Valid from (UTC)</label>
-                    <input id="roe-from" type="datetime-local" @bind="validFrom" />
-                </div>
-                <div class="field">
-                    <label for="roe-until">Valid until (UTC)</label>
-                    <input id="roe-until" type="datetime-local" @bind="validUntil" />
-                </div>
-                <div class="field">
-                    <label for="roe-timezone">Time zone</label>
-                    <input id="roe-timezone" @bind="timeZone" maxlength="100" />
-                </div>
-                <div class="field">
-                    <label for="roe-allow">Allow rules (comma separated)</label>
-                    <input id="roe-allow" @bind="allowPatterns" placeholder="app.lab.example, *.lab.example" />
-                </div>
-                <div class="field">
-                    <label for="roe-deny">Deny rules (comma separated)</label>
-                    <input id="roe-deny" @bind="denyPatterns" placeholder="admin.lab.example" />
-                </div>
-            </div>
-            <fieldset class="field">
-                <legend>Permitted action classes</legend>
-                <div class="checkbox-row">
-                    <label><input type="checkbox" @bind="allowPassive" /> Passive</label>
-                    <label><input type="checkbox" @bind="allowActiveRead" /> ActiveRead</label>
-                    <label><input type="checkbox" @bind="allowActiveIntrusive" /> ActiveIntrusive</label>
-                    <label><input type="checkbox" @bind="allowDestructive" /> Destructive</label>
-                </div>
-            </fieldset>
-            <div class="form-grid">
-                <div class="field">
-                    <label for="roe-rate-name">Rate limit name</label>
-                    <input id="roe-rate-name" @bind="rateName" maxlength="100" />
-                </div>
-                <div class="field">
-                    <label for="roe-rate-max">Max actions</label>
-                    <input id="roe-rate-max" type="number" min="1" @bind="rateMax" />
-                </div>
-                <div class="field">
-                    <label for="roe-rate-window">Window (seconds)</label>
-                    <input id="roe-rate-window" type="number" min="1" @bind="rateWindowSeconds" />
-                </div>
-            </div>
-            <div class="actions">
-                <button type="button" @onclick="CreateRoeAsync" disabled="@busy">Create RoE draft</button>
-            </div>
-        </section>
-
-        <div class="grid two">
-            <section class="panel" aria-labelledby="scope-heading">
-                <h2 id="scope-heading">Check a target</h2>
-                <div class="form-grid">
-                    <div class="field">
-                        <label for="scope-host">Host or IP</label>
-                        <input id="scope-host" @bind="scopeHost" />
-                    </div>
-                    <div class="field">
-                        <label for="scope-port">Port</label>
-                        <input id="scope-port" type="number" min="1" max="65535" @bind="scopePort" />
-                    </div>
-                </div>
-                <div class="actions">
-                    <button type="button" class="secondary" @onclick="EvaluateScopeAsync" disabled="@busy">
-                        Evaluate scope
-                    </button>
-                </div>
-                @if (scopeDecision is not null)
-                {
-                    <div class="@(scopeDecision.IsAllowed ? "alert success" : "alert error")" role="status">
-                        <p><strong>@(scopeDecision.IsAllowed ? "Allowed" : "Denied")</strong>: @scopeDecision.Reason</p>
-                        <p class="meta">Resolved: @string.Join(", ", scopeDecision.ResolvedAddresses)</p>
-                    </div>
-                }
-            </section>
-
-            <section class="panel" aria-labelledby="global-stop-heading">
-                <h2 id="global-stop-heading">Global stop</h2>
-                <p class="muted">A global stop halts all tenants and engagements.</p>
-                <div class="field">
-                    <label for="global-stop-reason">Global stop reason</label>
-                    <input id="global-stop-reason" @bind="globalStopReason" maxlength="1000" />
-                </div>
-                <div class="actions">
-                    <button type="button" class="danger" @onclick="StopGlobalAsync" disabled="@busy">
-                        Stop all work
-                    </button>
-                    <button type="button" class="secondary" @onclick="ClearGlobalStopAsync" disabled="@busy">
-                        Clear global stop
-                    </button>
-                </div>
-            </section>
-        </div>
-
-        <section class="panel" aria-labelledby="audit-heading">
-            <h2 id="audit-heading">Recent audited decisions</h2>
-            @if (audits.Count == 0)
-            {
-                <p class="muted">No audit records yet.</p>
-            }
-            else
-            {
-                <div class="table-wrap">
-                    <table>
-                        <caption>Newest audit records first</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Time (UTC)</th>
-                                <th scope="col">Actor</th>
-                                <th scope="col">Action</th>
-                                <th scope="col">Outcome</th>
-                                <th scope="col">Reason</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var entry in audits)
-                            {
-                                <tr @key="entry.Sequence">
-                                    <td>@entry.OccurredAtUtc.ToString("u")</td>
-                                    <td>@entry.ActorId (@entry.ActorCategory)</td>
-                                    <td>@entry.Action</td>
-                                    <td><span class="badge">@entry.Outcome</span></td>
-                                    <td>@entry.Reason</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </section>
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <ChildContent>
+                <LucideIcon Name="triangle-alert" Size="16" />
+                <BbAlertTitle>Could not load engagement</BbAlertTitle>
+                <BbAlertDescription>@loadError</BbAlertDescription>
+            </ChildContent>
+            <Actions>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync">Retry</BbButton>
+            </Actions>
+        </BbAlert>
     }
-    else if (activeTab == "broadcast")
+    else if (detail is null)
     {
-        <section class="panel" aria-labelledby="broadcast-heading">
-            <div class="detail-header">
-                <h2 id="broadcast-heading">Broadcast</h2>
-                <div class="filter-pills" role="group" aria-label="Activity filters">
-                    @foreach (var filter in BroadcastFilters)
-                    {
-                        <button type="button" class="@(broadcastFilter == filter ? "pill active" : "pill")"
-                                @onclick="() => SetBroadcastFilterAsync(filter)">@filter</button>
-                    }
-                </div>
-                <button type="button" class="secondary small" @onclick="LoadBroadcastAsync" disabled="@broadcastLoading">
-                    Refresh
-                </button>
-            </div>
-            @if (broadcastLoading)
-            {
-                <p role="status" aria-live="polite">Loading activity…</p>
-            }
-            else if (broadcastError is not null)
-            {
-                <p class="alert error" role="alert">@broadcastError</p>
-            }
-            else if (!FilteredBroadcast.Any())
-            {
-                <p class="muted">No activity yet.</p>
-            }
-            else
-            {
-                <ol class="timeline">
-                    @foreach (var item in FilteredBroadcast)
-                    {
-                        <li @key="item.Id">
-                            <span class="timeline-kind @($"kind-{item.Kind}")">@item.Kind</span>
-                            <div>
-                                <strong>@item.Title</strong>
-                                <p>@item.Detail</p>
-                                <p class="meta">@item.OccurredAtUtc.ToString("u") · @(item.Actor ?? "system")</p>
-                            </div>
-                        </li>
-                    }
-                </ol>
-                @if (broadcastCursor is not null)
-                {
-                    <div class="actions">
-                        <button type="button" class="secondary" @onclick="LoadMoreBroadcastAsync" disabled="@broadcastLoading">
-                            Load older
-                        </button>
-                    </div>
-                }
-            }
-        </section>
-    }
-    else if (activeTab == "report")
-    {
-        <section class="panel" aria-labelledby="report-heading">
-            <h2 id="report-heading">Report</h2>
-            @if (reportLoading)
-            {
-                <p role="status" aria-live="polite">Building report preview…</p>
-            }
-            else if (reportError is not null)
-            {
-                <p class="alert error" role="alert">@reportError</p>
-            }
-            else if (report is not null)
-            {
-                <div class="grid two">
-                    <div class="card">
-                        <h3>@report.EngagementName</h3>
-                        <p class="meta">State @report.State · Generated @report.GeneratedAtUtc.ToString("u")</p>
-                        <p class="meta">
-                            RoE @(report.RoeReference ?? "none")
-                            @if (report.RoeValidFromUtc is not null)
-                            {
-                                <span> · @report.RoeValidFromUtc?.ToString("u") – @report.RoeValidUntilUtc?.ToString("u")</span>
-                            }
-                        </p>
-                        <h4>Scope</h4>
-                        @if (report.ScopeRules.Count == 0)
-                        {
-                            <p class="muted">No approved scope rules.</p>
-                        }
-                        else
-                        {
-                            <ul class="list-plain">
-                                @foreach (var rule in report.ScopeRules)
-                                {
-                                    <li>@rule</li>
-                                }
-                            </ul>
-                        }
-                    </div>
-                    <div class="card">
-                        <h3>Downloads</h3>
-                        <div class="actions">
-                            <a class="button-link" href="@($"/engagements/{Id}/report/pdf")">PDF</a>
-                            <a class="button-link" href="@($"/engagements/{Id}/report/markdown")">Markdown</a>
-                            <a class="button-link" href="@($"/engagements/{Id}/report/html")">HTML</a>
-                            <a class="button-link" href="@($"/engagements/{Id}/findings-export/json")">JSON</a>
-                            <a class="button-link" href="@($"/engagements/{Id}/findings-export/sarif")">SARIF</a>
-                        </div>
-                        <p class="help">Downloads are generated server-side and require report/export authorization.</p>
-                    </div>
-                </div>
-                <h3>Findings (@report.Findings.Count)</h3>
-                @if (report.Findings.Count == 0)
-                {
-                    <p class="muted">No findings recorded.</p>
-                }
-                else
-                {
-                    <div class="table-wrap">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Title</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">CVSS</th>
-                                    <th scope="col">Target</th>
-                                    <th scope="col">CWE</th>
-                                    <th scope="col">Latest retest</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var finding in report.Findings)
-                                {
-                                    <tr>
-                                        <td>@finding.Title</td>
-                                        <td><span class="badge">@finding.Status</span></td>
-                                        <td>@finding.CvssScore.ToString("0.0")</td>
-                                        <td>@finding.AffectedHost:@finding.AffectedPort</td>
-                                        <td>@(finding.CweId ?? "—")</td>
-                                        <td>@(finding.LatestRetest ?? "—")</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            }
-        </section>
-    }
-    else if (activeTab == "exploration-graph")
-    {
-        <ExplorationGraphTab EngagementId="Id" />
-    }
-    else if (activeTab == "asset-coverage")
-    {
-        <AssetCoverageTab EngagementId="Id" />
-    }
-    else if (activeTab == "findings")
-    {
-        <EngagementFindingsTab EngagementId="Id" />
-    }
-    else if (activeTab == "retests")
-    {
-        <RetestsTab EngagementId="Id" />
-    }
-    else if (activeTab == "test-assets")
-    {
-        <TestAssetsTab EngagementId="Id" />
-    }
-    else if (activeTab == "credentials")
-    {
-        <CredentialsTab EngagementId="Id" />
-    }
-    else if (activeTab == "interception-approval")
-    {
-        <InterceptionApprovalTab EngagementId="Id" OnChanged="LoadAsync" />
-    }
-    else if (activeTab == "sessions")
-    {
-        <section class="panel" aria-labelledby="sessions-heading">
-            <div class="detail-header">
-                <h2 id="sessions-heading">Sessions</h2>
-                <div class="filter-pills" role="group" aria-label="Session stream">
-                    @foreach (var stream in SessionStreams)
-                    {
-                        <button type="button" class="@(sessionStream == stream.Slug ? "pill active" : "pill")"
-                                @onclick="() => SetSessionStream(stream.Slug)">@stream.Label</button>
-                    }
-                </div>
-                <button type="button" class="secondary small" @onclick="LoadSessionsAsync"
-                        disabled="@sessionsLoading">Refresh</button>
-            </div>
-            <p class="meta" aria-live="polite">
-                Auto-refreshes every 5 seconds while this tab is open.
-                @if (sessions is not null)
-                {
-                    <span>Last update @sessions.GeneratedAtUtc.ToString("u").</span>
-                }
-            </p>
-            @if (sessionsLoading && sessions is null)
-            {
-                <p role="status">Loading session streams…</p>
-            }
-            else if (sessionsError is not null)
-            {
-                <p class="alert error" role="alert">@sessionsError</p>
-            }
-            else if (sessions is not null)
-            {
-                @if (sessionStream == "worker")
-                {
-                    <div class="field">
-                        <label for="worker-select">Worker</label>
-                        <select id="worker-select" value="@selectedWorker" @onchange="OnWorkerChanged">
-                            @if (sessions.Workers.Count == 0)
-                            {
-                                <option value="">No workers</option>
-                            }
-                            @foreach (var worker in sessions.Workers)
-                            {
-                                <option value="@worker.WorkerId">
-                                    @worker.WorkerId (@worker.EventCount events)
-                                </option>
-                            }
-                        </select>
-                    </div>
-                }
-                @if (!CurrentSessionEvents().Any())
-                {
-                    <p class="muted">No events in this stream yet.</p>
-                }
-                else
-                {
-                    <ol class="timeline">
-                        @foreach (var item in CurrentSessionEvents())
-                        {
-                            <li @key="item.Id">
-                                <span class="timeline-kind @($"kind-{item.Kind}")">@item.Kind</span>
-                                <div>
-                                    <strong>@item.Title</strong>
-                                    <p>@item.Detail</p>
-                                    <p class="meta">
-                                        @item.OccurredAtUtc.ToString("u") ·
-                                        @(item.Actor ?? "system")
-                                        @if (item.WorkerId is not null)
-                                        {
-                                            <span> · @item.WorkerId</span>
-                                        }
-                                    </p>
-                                </div>
-                            </li>
-                        }
-                    </ol>
-                }
-            }
-        </section>
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>Engagement not found.</BbAlertDescription>
+        </BbAlert>
     }
     else
     {
-        <section class="panel" aria-labelledby="placeholder-heading">
-            <h2 id="placeholder-heading">@CurrentTabLabel</h2>
-            <p class="lede">
-                This tab is delivered by its tracked M8 issue. The workspace header, Overview,
-                Broadcast, and Report tabs are available now without bypassing governance.
-            </p>
-            <p class="muted">Governance actions remain on the Overview tab.</p>
-        </section>
+        <div class="space-y-4">
+            <BbBreadcrumb>
+                <BbBreadcrumbList>
+                    <BbBreadcrumbItem>
+                        <BbBreadcrumbLink href="/engagements">Tasks</BbBreadcrumbLink>
+                    </BbBreadcrumbItem>
+                    <BbBreadcrumbSeparator />
+                    <BbBreadcrumbItem>
+                        <BbBreadcrumbPage>@detail.Name</BbBreadcrumbPage>
+                    </BbBreadcrumbItem>
+                </BbBreadcrumbList>
+            </BbBreadcrumb>
+
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <h1 class="text-2xl font-semibold tracking-tight">@detail.Name</h1>
+                        <StatusBadge Status="@detail.State" />
+                    </div>
+                    <p class="text-xs text-muted-foreground">
+                        <span class="font-mono">@detail.Id.ToString("D")[..8]</span>
+                        <span> · Created @detail.CreatedAtUtc.ToString("u")</span>
+                        <span> · Updated @detail.UpdatedAtUtc.ToString("u")</span>
+                        @if (detail.TemplateId is not null)
+                        {
+                            <span> · Template v@detail.TemplateVersion</span>
+                        }
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    @if (detail.State == EngagementState.Running)
+                    {
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                  OnClick="@(() => RequestActionAsync("pause", true))">
+                            Pause
+                        </BbButton>
+                    }
+                    else if (detail.State == EngagementState.Paused)
+                    {
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                  OnClick="@(() => RequestActionAsync("resume", true))">
+                            Resume
+                        </BbButton>
+                    }
+                    @if (detail.State is EngagementState.Completed or EngagementState.Aborted)
+                    {
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                  OnClick="PromptArchive">
+                            Archive
+                        </BbButton>
+                    }
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{Id}/runtime")">
+                        Runtime
+                    </BbButton>
+                </div>
+            </div>
+
+            @if (detail.State == EngagementState.Running)
+            {
+                <p class="text-xs text-muted-foreground">Active LLM profile: configured per engagement runtime</p>
+            }
+
+            @if (detail.ApprovedRoe is null)
+            {
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <LucideIcon Name="shield-alert" Size="16" />
+                    <BbAlertTitle>No approved RoE</BbAlertTitle>
+                    <BbAlertDescription>
+                        Work cannot start until another human approves a current Rules of Engagement.
+                    </BbAlertDescription>
+                </BbAlert>
+            }
+            else if (DateTimeOffset.UtcNow < detail.ApprovedRoe.ValidFromUtc)
+            {
+                <BbAlert Variant="AlertVariant.Info" role="status">
+                    <LucideIcon Name="shield-alert" Size="16" />
+                    <BbAlertTitle>RoE not yet valid</BbAlertTitle>
+                    <BbAlertDescription>
+                        Approved v@detail.ApprovedRoe.Version becomes valid @detail.ApprovedRoe.ValidFromUtc.ToString("u").
+                    </BbAlertDescription>
+                </BbAlert>
+            }
+            else if (DateTimeOffset.UtcNow > detail.ApprovedRoe.ValidUntilUtc)
+            {
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <LucideIcon Name="shield-alert" Size="16" />
+                    <BbAlertTitle>RoE expired</BbAlertTitle>
+                    <BbAlertDescription>
+                        The approved window ended @detail.ApprovedRoe.ValidUntilUtc.ToString("u"); start/resume is blocked.
+                    </BbAlertDescription>
+                </BbAlert>
+            }
+            else
+            {
+                <BbAlert Variant="AlertVariant.Success" role="status">
+                    <LucideIcon Name="shield-check" Size="16" />
+                    <BbAlertTitle>RoE v@detail.ApprovedRoe.Version active</BbAlertTitle>
+                    <BbAlertDescription>
+                        @detail.ApprovedRoe.ValidFromUtc.ToString("u") – @detail.ApprovedRoe.ValidUntilUtc.ToString("u")
+                        (@detail.ApprovedRoe.TimeZoneId). Scope enforcement: <strong>Enforced</strong>.
+                    </BbAlertDescription>
+                </BbAlert>
+            }
+        </div>
+
+        <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+        @if (actionError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <LucideIcon Name="triangle-alert" Size="16" />
+                <BbAlertDescription>@actionError</BbAlertDescription>
+            </BbAlert>
+        }
+
+        <BbTabs Value="@activeTab" ValueChanged="SetTabAsync">
+            <BbTabsList class="flex flex-wrap h-auto gap-1">
+                @foreach (var workspaceTab in WorkspaceTabs)
+                {
+                    <BbTabsTrigger Value="@workspaceTab.Slug">
+                        <span>@workspaceTab.Label</span>
+                        @if (workspaceTab.Slug == "interception-approval" && detail.PendingApprovals.Count > 0)
+                        {
+                            <BbBadge Variant="BadgeVariant.Secondary" Class="ml-1.5">@detail.PendingApprovals.Count</BbBadge>
+                        }
+                    </BbTabsTrigger>
+                }
+            </BbTabsList>
+
+            <BbTabsContent Value="overview" Class="space-y-6 pt-4">
+                @if (detail.Stop?.IsStopped == true)
+                {
+                    <BbAlert Variant="AlertVariant.Danger" role="alert">
+                        <ChildContent>
+                            <LucideIcon Name="octagon-alert" Size="16" />
+                            <BbAlertTitle>Work is stopped</BbAlertTitle>
+                            <BbAlertDescription>
+                                <span>@detail.Stop.Reason</span>
+                                @if (detail.Stop.Scope == StopScope.Global)
+                                {
+                                    <span> (global stop)</span>
+                                }
+                                <span class="block text-xs mt-1">
+                                    Stopped by @detail.Stop.StoppedBy at @detail.Stop.StoppedAtUtc?.ToString("u")
+                                </span>
+                            </BbAlertDescription>
+                        </ChildContent>
+                        <Actions>
+                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small"
+                                      OnClick="ClearEngagementStopAsync">
+                                Clear stop
+                            </BbButton>
+                        </Actions>
+                    </BbAlert>
+                }
+
+                <BbCard aria-labelledby="lifecycle-heading">
+                    <BbCardHeader>
+                        <BbCardTitle id="lifecycle-heading">Lifecycle actions</BbCardTitle>
+                    </BbCardHeader>
+                    <BbCardContent class="space-y-4">
+                        <div class="max-w-md space-y-1.5">
+                            <BbLabel For="transition-reason">Reason (optional)</BbLabel>
+                            <BbInput Id="transition-reason" @bind-Value="transitionReason" maxlength="1000" />
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <BbButton Variant="ButtonVariant.Default" Size="ButtonSize.Small"
+                                      Disabled="@(detail.State != EngagementState.Draft || busy)"
+                                      OnClick="@(() => RequestActionAsync("submit", false))">
+                                Submit for approval
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small"
+                                      Disabled="@(detail.State != EngagementState.PendingApproval || busy)"
+                                      OnClick="@(() => RequestActionAsync("return-for-changes", false))">
+                                Return for changes
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Default" Size="ButtonSize.Small"
+                                      Disabled="@(detail.State != EngagementState.PendingApproval || busy)"
+                                      OnClick="@(() => RequestActionAsync("approve", false))">
+                                Approve engagement
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Default" Size="ButtonSize.Small"
+                                      Disabled="@(detail.State != EngagementState.Approved || busy)"
+                                      OnClick="@(() => RequestActionAsync("start", false))">
+                                Start
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                      Disabled="@(detail.State != EngagementState.Running || busy)"
+                                      OnClick="@(() => RequestActionAsync("pause", true))">
+                                Pause
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                      Disabled="@(detail.State != EngagementState.Paused || busy)"
+                                      OnClick="@(() => RequestActionAsync("resume", true))">
+                                Resume
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small"
+                                      Disabled="@((detail.State is not (EngagementState.Running or EngagementState.Paused)) || busy)"
+                                      OnClick="@(() => RequestActionAsync("complete", true))">
+                                Complete
+                            </BbButton>
+                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small"
+                                      Disabled="@(IsTerminal || busy)"
+                                      OnClick="@(() => RequestActionAsync("abort", true))">
+                                Abort
+                            </BbButton>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small"
+                                      Disabled="@busy" OnClick="StopEngagementAsync">
+                                Stop engagement now
+                            </BbButton>
+                            <div class="w-72">
+                                <BbInput AriaLabel="Stop reason" @bind-Value="stopReason"
+                                         maxlength="1000" Placeholder="Stop reason" />
+                            </div>
+                        </div>
+                    </BbCardContent>
+                </BbCard>
+
+                <div class="grid gap-6 lg:grid-cols-2">
+                    <BbCard aria-labelledby="roe-heading">
+                        <BbCardHeader>
+                            <BbCardTitle id="roe-heading">Rules of Engagement</BbCardTitle>
+                            <BbCardDescription>Approved RoE records are immutable and read-only.</BbCardDescription>
+                        </BbCardHeader>
+                        <BbCardContent class="space-y-4">
+                            @if (detail.ApprovedRoe is null)
+                            {
+                                <BbAlert Variant="AlertVariant.Info">
+                                    <BbAlertDescription>No approved RoE is current. Work cannot start.</BbAlertDescription>
+                                </BbAlert>
+                            }
+                            else
+                            {
+                                <div class="rounded-md border border-border bg-muted/40 p-4 space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <strong>Approved v@detail.ApprovedRoe.Version — @detail.ApprovedRoe.AuthorizingParty</strong>
+                                        <BbBadge Variant="BadgeVariant.Success">Read-only</BbBadge>
+                                    </div>
+                                    <p class="text-xs text-muted-foreground">
+                                        Window @detail.ApprovedRoe.ValidFromUtc.ToString("u") to
+                                        @detail.ApprovedRoe.ValidUntilUtc.ToString("u") (@detail.ApprovedRoe.TimeZoneId)
+                                    </p>
+                                    <div>
+                                        <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Target scope</h3>
+                                        <ul class="mt-1 space-y-1 text-sm">
+                                            @foreach (var rule in detail.ApprovedRoe.AllowRules)
+                                            {
+                                                <li>Allow: <code>@rule</code></li>
+                                            }
+                                            @foreach (var rule in detail.ApprovedRoe.DenyRules)
+                                            {
+                                                <li>Deny: <code>@rule</code></li>
+                                            }
+                                        </ul>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Permitted action classes</h3>
+                                        <p class="text-sm mt-1">@string.Join(", ", detail.ApprovedRoe.PermittedActionClasses)</p>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rate limits</h3>
+                                        <ul class="mt-1 space-y-1 text-sm">
+                                            @foreach (var limit in detail.ApprovedRoe.RateLimits)
+                                            {
+                                                <li>@limit.Name: @limit.MaxActions / @limit.Window</li>
+                                            }
+                                        </ul>
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="space-y-2">
+                                <h3 class="text-sm font-semibold">Version history</h3>
+                                @if (roes.Count == 0)
+                                {
+                                    <p class="text-sm text-muted-foreground">No RoE drafts yet.</p>
+                                }
+                                else
+                                {
+                                    <BbDataTable TData="RoeSummary" Data="@roes" ShowToolbar="false" ShowPagination="false"
+                                                 AriaLabel="RoE versions">
+                                        <Columns>
+                                            <BbDataTableColumn TData="RoeSummary" TValue="int" Property="@(r => r.Version)" Header="Version">
+                                                <CellTemplate Context="roe">v@roe.Version</CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="RoeSummary" TValue="RoeStatus" Property="@(r => r.Status)" Header="Status">
+                                                <CellTemplate Context="roe">
+                                                    <StatusBadge Status="@roe.Status" />
+                                                </CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="RoeSummary" TValue="DateTimeOffset" Property="@(r => r.ValidFromUtc)" Header="Window">
+                                                <CellTemplate Context="roe">@roe.ValidFromUtc.ToString("u") – @roe.ValidUntilUtc.ToString("u")</CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="RoeSummary" TValue="Guid" Property="@(r => r.Id)" Header="Action">
+                                                <CellTemplate Context="roe">
+                                                    @if (roe.Status == RoeStatus.Draft && roe.CreatedBy != Api.ActorId)
+                                                    {
+                                                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                                                  Disabled="@busy" OnClick="@(() => ApproveRoeAsync(roe.Version))">
+                                                            Approve
+                                                        </BbButton>
+                                                    }
+                                                    else if (roe.Status == RoeStatus.Draft)
+                                                    {
+                                                        <BbBadge Variant="BadgeVariant.Outline">You cannot approve your own RoE.</BbBadge>
+                                                    }
+                                                </CellTemplate>
+                                            </BbDataTableColumn>
+                                        </Columns>
+                                    </BbDataTable>
+                                }
+                            </div>
+                        </BbCardContent>
+                    </BbCard>
+
+                    <BbCard aria-labelledby="policy-heading">
+                        <BbCardHeader>
+                            <BbCardTitle id="policy-heading">Action policy</BbCardTitle>
+                            <BbCardDescription>
+                                @if (detail.ActionPolicy is null)
+                                {
+                                    <span>No policy configured. Actions will be denied.</span>
+                                }
+                                else
+                                {
+                                    <span>Version @detail.ActionPolicy.Version, updated by @detail.ActionPolicy.UpdatedBy</span>
+                                }
+                            </BbCardDescription>
+                        </BbCardHeader>
+                        <BbCardContent class="space-y-4">
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                @foreach (var actionClass in Enum.GetValues<ActionClass>())
+                                {
+                                    <div class="space-y-1.5">
+                                        <BbLabel For="@($"policy-{actionClass}")">@actionClass</BbLabel>
+                                        <BbSelect TValue="string"
+                                                  Value="@policyModes[actionClass].ToString()"
+                                                  ValueChanged="@(value => SetPolicyMode(actionClass, value))"
+                                                  AriaLabel="@actionClass.ToString()">
+                                            @foreach (var mode in Enum.GetValues<ApprovalMode>())
+                                            {
+                                                <BbSelectItem Value="@mode.ToString()" Text="@mode.ToString()" />
+                                            }
+                                        </BbSelect>
+                                    </div>
+                                }
+                            </div>
+                            <BbButton OnClick="SavePolicyAsync" Disabled="@busy">Save policy</BbButton>
+                            <p class="text-xs text-muted-foreground">
+                                Destructive actions always require individual human approval.
+                            </p>
+                        </BbCardContent>
+                    </BbCard>
+                </div>
+
+                <BbCard aria-labelledby="approvals-heading">
+                    <BbCardHeader>
+                        <BbCardTitle id="approvals-heading">Approval queue</BbCardTitle>
+                    </BbCardHeader>
+                    <BbCardContent class="space-y-4">
+                        @if (detail.PendingApprovals.Count == 0)
+                        {
+                            <p class="text-sm text-muted-foreground">No pending approvals.</p>
+                        }
+                        else
+                        {
+                            <div class="max-w-md space-y-1.5">
+                                <BbLabel For="approval-decision-reason">Decision note (optional)</BbLabel>
+                                <BbInput Id="approval-decision-reason" @bind-Value="approvalDecisionReason" maxlength="1000" />
+                            </div>
+                            <BbDataTable TData="ApprovalSummary" Data="@detail.PendingApprovals" ShowToolbar="false" ShowPagination="false"
+                                         AriaLabel="Pending action approvals">
+                                <Columns>
+                                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.RequestedBy)" Header="Requested by" />
+                                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.ActionName)" Header="Action">
+                                        <CellTemplate Context="approval">@approval.ActionClass / @approval.ActionName</CellTemplate>
+                                    </BbDataTableColumn>
+                                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.TargetHost)" Header="Target">
+                                        <CellTemplate Context="approval">@approval.TargetHost:@approval.TargetPort</CellTemplate>
+                                    </BbDataTableColumn>
+                                    <BbDataTableColumn TData="ApprovalSummary" TValue="string" Property="@(a => a.RequestReason)" Header="Reason" />
+                                    <BbDataTableColumn TData="ApprovalSummary" TValue="DateTimeOffset" Property="@(a => a.ExpiresAtUtc)" Header="Expires (UTC)">
+                                        <CellTemplate Context="approval">@approval.ExpiresAtUtc.ToString("u")</CellTemplate>
+                                    </BbDataTableColumn>
+                                    <BbDataTableColumn TData="ApprovalSummary" TValue="Guid" Property="@(a => a.Id)" Header="Decision">
+                                        <CellTemplate Context="approval">
+                                            @if (approval.RequestedBy == Api.ActorId)
+                                            {
+                                                <BbBadge Variant="BadgeVariant.Outline">Self-approval blocked</BbBadge>
+                                            }
+                                            else
+                                            {
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                                              OnClick="@(() => ApproveApprovalAsync(approval.Id))">
+                                                        Approve
+                                                    </BbButton>
+                                                    <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy"
+                                                              OnClick="@(() => DenyApprovalAsync(approval.Id))">
+                                                        Deny
+                                                    </BbButton>
+                                                </div>
+                                            }
+                                        </CellTemplate>
+                                    </BbDataTableColumn>
+                                </Columns>
+                            </BbDataTable>
+                        }
+                    </BbCardContent>
+                </BbCard>
+
+                <BbCard aria-labelledby="roe-draft-heading">
+                    <BbCardHeader>
+                        <BbCardTitle id="roe-draft-heading">Create an RoE draft</BbCardTitle>
+                        <BbCardDescription>
+                            A draft is not authorization. It must be reviewed and approved by another human
+                            before work can start. Approved versions are immutable; amendments create a new version.
+                        </BbCardDescription>
+                    </BbCardHeader>
+                    <BbCardContent class="space-y-4">
+                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-party">Authorizing party</BbLabel>
+                                <BbInput Id="roe-party" @bind-Value="authorizingParty" maxlength="300" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-hash">Document SHA-256 hash</BbLabel>
+                                <BbInput Id="roe-hash" @bind-Value="documentHash" maxlength="64" autocomplete="off" />
+                                <p class="text-xs text-muted-foreground">64 hex characters. The signed document remains outside this system.</p>
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-signature">Signature metadata</BbLabel>
+                                <BbInput Id="roe-signature" @bind-Value="signatureMetadata" maxlength="2000" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-from">Valid from (UTC)</BbLabel>
+                                <input id="roe-from" type="datetime-local" @bind="validFrom"
+                                       class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-until">Valid until (UTC)</BbLabel>
+                                <input id="roe-until" type="datetime-local" @bind="validUntil"
+                                       class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-timezone">Time zone</BbLabel>
+                                <BbInput Id="roe-timezone" @bind-Value="timeZone" maxlength="100" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-allow">Allow rules (comma separated)</BbLabel>
+                                <BbInput Id="roe-allow" @bind-Value="allowPatterns" Placeholder="app.lab.example, *.lab.example" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-deny">Deny rules (comma separated)</BbLabel>
+                                <BbInput Id="roe-deny" @bind-Value="denyPatterns" Placeholder="admin.lab.example" />
+                            </div>
+                        </div>
+
+                        <fieldset class="space-y-2">
+                            <legend class="text-sm font-medium">Permitted action classes</legend>
+                            <div class="flex flex-wrap gap-4">
+                                <label class="inline-flex items-center gap-2 text-sm">
+                                    <BbCheckbox @bind-Checked="allowPassive" /> Passive
+                                </label>
+                                <label class="inline-flex items-center gap-2 text-sm">
+                                    <BbCheckbox @bind-Checked="allowActiveRead" /> ActiveRead
+                                </label>
+                                <label class="inline-flex items-center gap-2 text-sm">
+                                    <BbCheckbox @bind-Checked="allowActiveIntrusive" /> ActiveIntrusive
+                                </label>
+                                <label class="inline-flex items-center gap-2 text-sm">
+                                    <BbCheckbox @bind-Checked="allowDestructive" /> Destructive
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <div class="grid gap-4 sm:grid-cols-3">
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-rate-name">Rate limit name</BbLabel>
+                                <BbInput Id="roe-rate-name" @bind-Value="rateName" maxlength="100" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-rate-max">Max actions</BbLabel>
+                                <BbInput Id="roe-rate-max" Type="InputType.Number" Value="@rateMax.ToString()"
+                                         ValueChanged="OnRateMaxChanged" min="1" />
+                            </div>
+                            <div class="space-y-1.5">
+                                <BbLabel For="roe-rate-window">Window (seconds)</BbLabel>
+                                <BbInput Id="roe-rate-window" Type="InputType.Number" Value="@rateWindowSeconds.ToString()"
+                                         ValueChanged="OnRateWindowChanged" min="1" />
+                            </div>
+                        </div>
+
+                        <BbButton OnClick="CreateRoeAsync" Disabled="@busy">Create RoE draft</BbButton>
+                    </BbCardContent>
+                </BbCard>
+
+                <div class="grid gap-6 lg:grid-cols-2">
+                    <BbCard aria-labelledby="scope-heading">
+                        <BbCardHeader>
+                            <BbCardTitle id="scope-heading">Check a target</BbCardTitle>
+                        </BbCardHeader>
+                        <BbCardContent class="space-y-4">
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div class="space-y-1.5">
+                                    <BbLabel For="scope-host">Host or IP</BbLabel>
+                                    <BbInput Id="scope-host" @bind-Value="scopeHost" />
+                                </div>
+                                <div class="space-y-1.5">
+                                    <BbLabel For="scope-port">Port</BbLabel>
+                                    <BbInput Id="scope-port" Type="InputType.Number" Value="@scopePort.ToString()"
+                                             ValueChanged="OnScopePortChanged" min="1" max="65535" />
+                                </div>
+                            </div>
+                            <BbButton Variant="ButtonVariant.Secondary" OnClick="EvaluateScopeAsync" Disabled="@busy">
+                                Evaluate scope
+                            </BbButton>
+                            @if (scopeDecision is not null)
+                            {
+                                <BbAlert Variant="@(scopeDecision.IsAllowed ? AlertVariant.Success : AlertVariant.Danger)" role="status">
+                                    <BbAlertTitle>@(scopeDecision.IsAllowed ? "Allowed" : "Denied")</BbAlertTitle>
+                                    <BbAlertDescription>
+                                        <p>@scopeDecision.Reason</p>
+                                        <p class="text-xs mt-1">Resolved: @string.Join(", ", scopeDecision.ResolvedAddresses)</p>
+                                    </BbAlertDescription>
+                                </BbAlert>
+                            }
+                        </BbCardContent>
+                    </BbCard>
+
+                    <BbCard aria-labelledby="global-stop-heading">
+                        <BbCardHeader>
+                            <BbCardTitle id="global-stop-heading">Global stop</BbCardTitle>
+                            <BbCardDescription>A global stop halts all tenants and engagements.</BbCardDescription>
+                        </BbCardHeader>
+                        <BbCardContent class="space-y-4">
+                            <div class="space-y-1.5">
+                                <BbLabel For="global-stop-reason">Global stop reason</BbLabel>
+                                <BbInput Id="global-stop-reason" @bind-Value="globalStopReason" maxlength="1000" />
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <BbButton Variant="ButtonVariant.Destructive" OnClick="PromptGlobalStop" Disabled="@busy">
+                                    Stop all work
+                                </BbButton>
+                                <BbButton Variant="ButtonVariant.Secondary" OnClick="PromptClearGlobalStop" Disabled="@busy">
+                                    Clear global stop
+                                </BbButton>
+                            </div>
+                        </BbCardContent>
+                    </BbCard>
+                </div>
+
+                <BbCard aria-labelledby="audit-heading">
+                    <BbCardHeader>
+                        <BbCardTitle id="audit-heading">Recent audited decisions</BbCardTitle>
+                        <BbCardDescription>Newest audit records first</BbCardDescription>
+                    </BbCardHeader>
+                    <BbCardContent>
+                        @if (audits.Count == 0)
+                        {
+                            <p class="text-sm text-muted-foreground">No audit records yet.</p>
+                        }
+                        else
+                        {
+                            <BbDataTable TData="AuditEntryView" Data="@audits" ShowToolbar="false" ShowPagination="false"
+                                         AriaLabel="Newest audit records first">
+                                <Columns>
+                                    <BbDataTableColumn TData="AuditEntryView" TValue="DateTimeOffset" Property="@(e => e.OccurredAtUtc)" Header="Time (UTC)">
+                                        <CellTemplate Context="entry">@entry.OccurredAtUtc.ToString("u")</CellTemplate>
+                                    </BbDataTableColumn>
+                                    <BbDataTableColumn TData="AuditEntryView" TValue="string" Property="@(e => e.ActorId)" Header="Actor">
+                                        <CellTemplate Context="entry">@entry.ActorId (@entry.ActorCategory)</CellTemplate>
+                                    </BbDataTableColumn>
+                                    <BbDataTableColumn TData="AuditEntryView" TValue="string" Property="@(e => e.Action)" Header="Action" />
+                                    <BbDataTableColumn TData="AuditEntryView" TValue="string" Property="@(e => e.Outcome)" Header="Outcome">
+                                        <CellTemplate Context="entry">
+                                            <StatusBadge Status="@entry.Outcome" />
+                                        </CellTemplate>
+                                    </BbDataTableColumn>
+                                    <BbDataTableColumn TData="AuditEntryView" TValue="string" Property="@(e => e.Reason ?? string.Empty)" Header="Reason">
+                                        <CellTemplate Context="entry">@(entry.Reason ?? "—")</CellTemplate>
+                                    </BbDataTableColumn>
+                                </Columns>
+                            </BbDataTable>
+                        }
+                    </BbCardContent>
+                </BbCard>
+            </BbTabsContent>
+
+            <BbTabsContent Value="broadcast" Class="pt-4">
+                <BbCard aria-labelledby="broadcast-heading">
+                    <BbCardHeader>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <BbCardTitle id="broadcast-heading">Broadcast</BbCardTitle>
+                            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Activity filters">
+                                @foreach (var filter in BroadcastFilters)
+                                {
+                                    <BbButton Variant="@(broadcastFilter == filter ? ButtonVariant.Default : ButtonVariant.Outline)"
+                                              Size="ButtonSize.Small"
+                                              OnClick="@(() => SetBroadcastFilterAsync(filter))">
+                                        @filter
+                                    </BbButton>
+                                }
+                                <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                          OnClick="LoadBroadcastAsync" Disabled="@broadcastLoading">
+                                    Refresh
+                                </BbButton>
+                            </div>
+                        </div>
+                    </BbCardHeader>
+                    <BbCardContent class="space-y-4">
+                        @if (broadcastLoading)
+                        {
+                            <PageSkeleton Rows="4" Label="Loading activity…" />
+                        }
+                        else if (broadcastError is not null)
+                        {
+                            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                                <BbAlertDescription>@broadcastError</BbAlertDescription>
+                            </BbAlert>
+                        }
+                        else if (!FilteredBroadcast.Any())
+                        {
+                            <p class="text-sm text-muted-foreground">No activity yet.</p>
+                        }
+                        else
+                        {
+                            <ol class="space-y-3">
+                                @foreach (var item in FilteredBroadcast)
+                                {
+                                    <li @key="item.Id" class="flex items-start gap-3 rounded-md border border-border p-3">
+                                        <BbBadge Variant="BadgeVariant.Outline">@item.Kind</BbBadge>
+                                        <div class="min-w-0 flex-1 space-y-1">
+                                            <strong class="text-sm font-medium">@item.Title</strong>
+                                            <p class="text-sm">@item.Detail</p>
+                                            <p class="text-xs text-muted-foreground">@item.OccurredAtUtc.ToString("u") · @(item.Actor ?? "system")</p>
+                                        </div>
+                                    </li>
+                                }
+                            </ol>
+                            @if (broadcastCursor is not null)
+                            {
+                                <BbButton Variant="ButtonVariant.Secondary" OnClick="LoadMoreBroadcastAsync" Disabled="@broadcastLoading">
+                                    Load older
+                                </BbButton>
+                            }
+                        }
+                    </BbCardContent>
+                </BbCard>
+            </BbTabsContent>
+
+            <BbTabsContent Value="report" Class="pt-4">
+                <BbCard aria-labelledby="report-heading">
+                    <BbCardHeader>
+                        <BbCardTitle id="report-heading">Report</BbCardTitle>
+                    </BbCardHeader>
+                    <BbCardContent class="space-y-6">
+                        @if (reportLoading)
+                        {
+                            <PageSkeleton Cards="2" Rows="4" Label="Building report preview…" />
+                        }
+                        else if (reportError is not null)
+                        {
+                            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                                <BbAlertDescription>@reportError</BbAlertDescription>
+                            </BbAlert>
+                        }
+                        else if (report is not null)
+                        {
+                            <div class="grid gap-6 lg:grid-cols-2">
+                                <BbCard>
+                                    <BbCardHeader>
+                                        <BbCardTitle>@report.EngagementName</BbCardTitle>
+                                        <BbCardDescription>
+                                            State @report.State · Generated @report.GeneratedAtUtc.ToString("u")
+                                        </BbCardDescription>
+                                    </BbCardHeader>
+                                    <BbCardContent class="space-y-3">
+                                        <p class="text-xs text-muted-foreground">
+                                            RoE @(report.RoeReference ?? "none")
+                                            @if (report.RoeValidFromUtc is not null)
+                                            {
+                                                <span> · @report.RoeValidFromUtc?.ToString("u") – @report.RoeValidUntilUtc?.ToString("u")</span>
+                                            }
+                                        </p>
+                                        <h3 class="text-sm font-semibold">Scope</h3>
+                                        @if (report.ScopeRules.Count == 0)
+                                        {
+                                            <p class="text-sm text-muted-foreground">No approved scope rules.</p>
+                                        }
+                                        else
+                                        {
+                                            <ul class="space-y-1 text-sm">
+                                                @foreach (var rule in report.ScopeRules)
+                                                {
+                                                    <li><code>@rule</code></li>
+                                                }
+                                            </ul>
+                                        }
+                                    </BbCardContent>
+                                </BbCard>
+
+                                <BbCard>
+                                    <BbCardHeader>
+                                        <BbCardTitle>Downloads</BbCardTitle>
+                                        <BbCardDescription>
+                                            Downloads are generated server-side and require report/export authorization.
+                                        </BbCardDescription>
+                                    </BbCardHeader>
+                                    <BbCardContent>
+                                        <div class="flex flex-wrap gap-2">
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{Id}/report/pdf")">PDF</BbButton>
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{Id}/report/markdown")">Markdown</BbButton>
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{Id}/report/html")">HTML</BbButton>
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{Id}/findings-export/json")">JSON</BbButton>
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{Id}/findings-export/sarif")">SARIF</BbButton>
+                                        </div>
+                                    </BbCardContent>
+                                </BbCard>
+                            </div>
+
+                            <div class="space-y-2">
+                                <h3 class="text-sm font-semibold">Findings (@report.Findings.Count)</h3>
+                                @if (report.Findings.Count == 0)
+                                {
+                                    <p class="text-sm text-muted-foreground">No findings recorded.</p>
+                                }
+                                else
+                                {
+                                    <BbDataTable TData="ReportFinding" Data="@report.Findings" ShowToolbar="false" ShowPagination="false"
+                                                 AriaLabel="Report findings">
+                                        <Columns>
+                                            <BbDataTableColumn TData="ReportFinding" TValue="string" Property="@(f => f.Title)" Header="Title" />
+                                            <BbDataTableColumn TData="ReportFinding" TValue="FindingStatus" Property="@(f => f.Status)" Header="Status">
+                                                <CellTemplate Context="finding">
+                                                    <StatusBadge Status="@finding.Status" />
+                                                </CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="ReportFinding" TValue="decimal" Property="@(f => f.CvssScore)" Header="CVSS">
+                                                <CellTemplate Context="finding">@finding.CvssScore.ToString("0.0")</CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="ReportFinding" TValue="string" Property="@(f => f.AffectedHost)" Header="Target">
+                                                <CellTemplate Context="finding">@finding.AffectedHost:@finding.AffectedPort</CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="ReportFinding" TValue="string" Property="@(f => f.CweId ?? string.Empty)" Header="CWE">
+                                                <CellTemplate Context="finding">@(finding.CweId ?? "—")</CellTemplate>
+                                            </BbDataTableColumn>
+                                            <BbDataTableColumn TData="ReportFinding" TValue="string" Property="@(f => f.LatestRetest ?? string.Empty)" Header="Latest retest">
+                                                <CellTemplate Context="finding">@(finding.LatestRetest ?? "—")</CellTemplate>
+                                            </BbDataTableColumn>
+                                        </Columns>
+                                    </BbDataTable>
+                                }
+                            </div>
+                        }
+                    </BbCardContent>
+                </BbCard>
+            </BbTabsContent>
+
+            <BbTabsContent Value="exploration-graph" Class="pt-4">
+                <ExplorationGraphTab EngagementId="Id" />
+            </BbTabsContent>
+            <BbTabsContent Value="asset-coverage" Class="pt-4">
+                <AssetCoverageTab EngagementId="Id" />
+            </BbTabsContent>
+            <BbTabsContent Value="findings" Class="pt-4">
+                <EngagementFindingsTab EngagementId="Id" />
+            </BbTabsContent>
+            <BbTabsContent Value="retests" Class="pt-4">
+                <RetestsTab EngagementId="Id" />
+            </BbTabsContent>
+            <BbTabsContent Value="test-assets" Class="pt-4">
+                <TestAssetsTab EngagementId="Id" />
+            </BbTabsContent>
+            <BbTabsContent Value="credentials" Class="pt-4">
+                <CredentialsTab EngagementId="Id" />
+            </BbTabsContent>
+            <BbTabsContent Value="interception-approval" Class="pt-4">
+                <InterceptionApprovalTab EngagementId="Id" OnChanged="LoadAsync" />
+            </BbTabsContent>
+
+            <BbTabsContent Value="sessions" Class="pt-4">
+                <BbCard aria-labelledby="sessions-heading">
+                    <BbCardHeader>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <BbCardTitle id="sessions-heading">Sessions</BbCardTitle>
+                                <BbCardDescription>
+                                    Auto-refreshes every 5 seconds while this tab is open.
+                                    @if (sessions is not null)
+                                    {
+                                        <span> Last update @sessions.GeneratedAtUtc.ToString("u").</span>
+                                    }
+                                </BbCardDescription>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Session stream">
+                                @foreach (var stream in SessionStreams)
+                                {
+                                    <BbButton Variant="@(sessionStream == stream.Slug ? ButtonVariant.Default : ButtonVariant.Outline)"
+                                              Size="ButtonSize.Small"
+                                              OnClick="@(() => SetSessionStream(stream.Slug))">
+                                        @stream.Label
+                                    </BbButton>
+                                }
+                                <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                          OnClick="LoadSessionsAsync" Disabled="@sessionsLoading">
+                                    Refresh
+                                </BbButton>
+                            </div>
+                        </div>
+                    </BbCardHeader>
+                    <BbCardContent class="space-y-4">
+                        @if (sessionsLoading && sessions is null)
+                        {
+                            <PageSkeleton Rows="4" Label="Loading session streams…" />
+                        }
+                        else if (sessionsError is not null)
+                        {
+                            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                                <BbAlertDescription>@sessionsError</BbAlertDescription>
+                            </BbAlert>
+                        }
+                        else if (sessions is not null)
+                        {
+                            @if (sessionStream == "worker")
+                            {
+                                <div class="max-w-xs space-y-1.5">
+                                    <BbLabel For="worker-select">Worker</BbLabel>
+                                    <BbSelect TValue="string" Value="@SelectedWorkerValue" ValueChanged="OnWorkerSelected"
+                                              AriaLabel="Worker">
+                                        @if (sessions.Workers.Count == 0)
+                                        {
+                                            <BbSelectItem Value="@string.Empty" Text="No workers" />
+                                        }
+                                        @foreach (var worker in sessions.Workers)
+                                        {
+                                            <BbSelectItem Value="@worker.WorkerId"
+                                                          Text="@($"{worker.WorkerId} ({worker.EventCount} events)")" />
+                                        }
+                                    </BbSelect>
+                                </div>
+                            }
+                            @if (!CurrentSessionEvents().Any())
+                            {
+                                <p class="text-sm text-muted-foreground">No events in this stream yet.</p>
+                            }
+                            else
+                            {
+                                <ol class="space-y-3">
+                                    @foreach (var item in CurrentSessionEvents())
+                                    {
+                                        <li @key="item.Id" class="flex items-start gap-3 rounded-md border border-border p-3">
+                                            <BbBadge Variant="BadgeVariant.Outline">@item.Kind</BbBadge>
+                                            <div class="min-w-0 flex-1 space-y-1">
+                                                <strong class="text-sm font-medium">@item.Title</strong>
+                                                <p class="text-sm">@item.Detail</p>
+                                                <p class="text-xs text-muted-foreground">
+                                                    @item.OccurredAtUtc.ToString("u") ·
+                                                    @(item.Actor ?? "system")
+                                                    @if (item.WorkerId is not null)
+                                                    {
+                                                        <span> · @item.WorkerId</span>
+                                                    }
+                                                </p>
+                                            </div>
+                                        </li>
+                                    }
+                                </ol>
+                            }
+                        }
+                    </BbCardContent>
+                </BbCard>
+            </BbTabsContent>
+        </BbTabs>
     }
-}
+</div>
+
+<ConfirmActionDialog @bind-Open="confirmDialogOpen"
+                     Title="@confirmTitle"
+                     Description="@confirmDescription"
+                     ConfirmLabel="@confirmLabel"
+                     IsDestructive="@confirmDestructive"
+                     Busy="@busy"
+                     OnConfirm="ExecuteConfirmedActionAsync" />
+
 @code {
     [Parameter]
     public Guid Id { get; set; }
@@ -829,11 +981,17 @@ else
     private string? loadError;
     private string? actionError;
     private string? statusMessage;
-    private string? confirmingAction;
     private string transitionReason = string.Empty;
     private string stopReason = "Operator stop.";
     private string globalStopReason = "Platform incident.";
     private string approvalDecisionReason = string.Empty;
+
+    private bool confirmDialogOpen;
+    private string confirmTitle = "Confirm action";
+    private string confirmDescription = string.Empty;
+    private string confirmLabel = "Confirm";
+    private bool confirmDestructive;
+    private Func<Task>? pendingConfirmedAction;
 
     private string authorizingParty = string.Empty;
     private string documentHash = string.Empty;
@@ -861,16 +1019,12 @@ else
         [ActionClass.Destructive] = ApprovalMode.RequireApproval
     };
 
-    private string CurrentTabLabel =>
-        WorkspaceTabs.FirstOrDefault(tab => tab.Slug == activeTab).Label ?? "Workspace";
-
     private IEnumerable<BroadcastItem> FilteredBroadcast => broadcastFilter switch
     {
         "Planner" => broadcastItems.Where(item => item.Kind == "intent"),
         "Worker" => broadcastItems.Where(item => item.Kind == "trace"),
         "Governance" => broadcastItems.Where(item => item.Kind == "audit"),
-        "Guardrail" => broadcastItems.Where(item =>
-            item.Kind == "audit"
+        "Guardrail" => broadcastItems.Where(item => item.Kind == "audit"
             && (item.Title.Contains("stop", StringComparison.OrdinalIgnoreCase)
                 || item.Title.Contains("deny", StringComparison.OrdinalIgnoreCase)
                 || item.Title.Contains("block", StringComparison.OrdinalIgnoreCase)
@@ -954,31 +1108,98 @@ else
         }
     }
 
+    private void OnRateMaxChanged(string value)
+    {
+        if (int.TryParse(value, out var parsed))
+        {
+            rateMax = parsed;
+        }
+    }
+
+    private void OnRateWindowChanged(string value)
+    {
+        if (int.TryParse(value, out var parsed))
+        {
+            rateWindowSeconds = parsed;
+        }
+    }
+
+    private void OnScopePortChanged(string value)
+    {
+        if (int.TryParse(value, out var parsed))
+        {
+            scopePort = parsed;
+        }
+    }
+
     private async Task RequestActionAsync(string action, bool confirm)
     {
         actionError = null;
         statusMessage = null;
 
-        if (confirm && confirmingAction != action)
+        if (confirm)
         {
-            confirmingAction = action;
-            statusMessage = $"Press {action} again to confirm.";
+            confirmTitle = $"Confirm '{action}'?";
+            confirmDescription = $"This submits an audited {action} lifecycle transition for '{detail?.Name}'.";
+            confirmLabel = $"Confirm {action}";
+            confirmDestructive = action == "abort";
+            pendingConfirmedAction = () => ExecuteTransitionAsync(action);
+            confirmDialogOpen = true;
             return;
         }
 
-        confirmingAction = null;
+        await ExecuteTransitionAsync(action);
+    }
+
+    private async Task ExecuteTransitionAsync(string action)
+    {
         await ExecuteAsync(async () =>
         {
             await Api.TransitionAsync(Id, action, new TransitionRequest(transitionReason));
             statusMessage = $"Transition '{action}' accepted.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
 
-    private void CancelConfirmation()
+    private void PromptArchive()
     {
-        confirmingAction = null;
-        statusMessage = "Action cancelled.";
+        confirmTitle = $"Archive '{detail?.Name}'?";
+        confirmDescription = "Archiving creates an encrypted archive snapshot and removes the engagement from active lists.";
+        confirmLabel = "Archive engagement";
+        confirmDestructive = false;
+        pendingConfirmedAction = ArchiveAsync;
+        confirmDialogOpen = true;
+    }
+
+    private void PromptGlobalStop()
+    {
+        confirmTitle = "Activate global stop?";
+        confirmDescription = $"All running work across all tenants will halt. Reason: {globalStopReason}";
+        confirmLabel = "Stop all work";
+        confirmDestructive = true;
+        pendingConfirmedAction = StopGlobalAsync;
+        confirmDialogOpen = true;
+    }
+
+    private void PromptClearGlobalStop()
+    {
+        confirmTitle = "Clear global stop?";
+        confirmDescription = "Clearing global stop allows approved engagements to resume when restarted by an operator.";
+        confirmLabel = "Clear global stop";
+        confirmDestructive = false;
+        pendingConfirmedAction = ClearGlobalStopAsync;
+        confirmDialogOpen = true;
+    }
+
+    private async Task ExecuteConfirmedActionAsync()
+    {
+        if (pendingConfirmedAction is not null)
+        {
+            var action = pendingConfirmedAction;
+            pendingConfirmedAction = null;
+            await action();
+        }
     }
 
     private async Task ApproveRoeAsync(int version)
@@ -987,6 +1208,7 @@ else
         {
             await Api.ApproveRoeAsync(Id, version);
             statusMessage = $"RoE v{version} approved.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
@@ -1030,6 +1252,7 @@ else
 
             var created = await Api.CreateRoeAsync(Id, request);
             statusMessage = $"RoE v{created.Version} draft created. Another human must approve it.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
@@ -1042,6 +1265,7 @@ else
                 Id,
                 new ConfigureActionPolicyRequest(new Dictionary<ActionClass, ApprovalMode>(policyModes)));
             statusMessage = "Action policy saved.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
@@ -1052,6 +1276,7 @@ else
         {
             await Api.ApproveApprovalAsync(approvalId, new DecisionRequest(approvalDecisionReason));
             statusMessage = "Approval recorded.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
@@ -1062,6 +1287,7 @@ else
         {
             await Api.DenyApprovalAsync(approvalId, new DecisionRequest(approvalDecisionReason));
             statusMessage = "Approval denied.";
+            Toasts.Info(statusMessage);
             await LoadAsync();
         });
     }
@@ -1072,6 +1298,7 @@ else
         {
             await Api.StopEngagementAsync(Id, new StopRequest(stopReason));
             statusMessage = "Engagement stopped. Active work is cancelled.";
+            Toasts.Warning(statusMessage);
             await LoadAsync();
         });
     }
@@ -1082,6 +1309,7 @@ else
         {
             await Api.ClearEngagementStopAsync(Id);
             statusMessage = "Engagement stop cleared.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
@@ -1092,6 +1320,7 @@ else
         {
             await Api.StopGlobalAsync(new StopRequest(globalStopReason));
             statusMessage = "Global stop activated. All work is cancelled.";
+            Toasts.Warning(statusMessage);
             await LoadAsync();
         });
     }
@@ -1102,6 +1331,7 @@ else
         {
             await Api.ClearGlobalStopAsync();
             statusMessage = "Global stop cleared.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
@@ -1139,14 +1369,6 @@ else
 
     private static DateTimeOffset Utc(DateTime value) =>
         new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
-
-    private static string StateClass(EngagementState state) => state switch
-    {
-        EngagementState.Running => "badge ok",
-        EngagementState.Paused => "badge warn",
-        EngagementState.Aborted => "badge danger",
-        _ => "badge"
-    };
 
     protected override void OnInitialized()
     {
@@ -1187,8 +1409,8 @@ else
         }
     }
 
-    private void OnWorkerChanged(ChangeEventArgs args) =>
-        selectedWorker = args.Value?.ToString() ?? string.Empty;
+    private void OnWorkerSelected(string value) =>
+        selectedWorker = value ?? string.Empty;
 
     private async Task LoadSessionsAsync()
     {
@@ -1231,8 +1453,6 @@ else
             await LoadReportAsync();
         }
     }
-
-    private void SetBroadcastFilter(string filter) => broadcastFilter = filter;
 
     private Task SetBroadcastFilterAsync(string filter)
     {
@@ -1308,18 +1528,11 @@ else
 
     private async Task ArchiveAsync()
     {
-        if (confirmingAction != "archive")
-        {
-            confirmingAction = "archive";
-            statusMessage = "Press Archive again to confirm.";
-            return;
-        }
-
-        confirmingAction = null;
         await ExecuteAsync(async () =>
         {
             await Api.ArchiveEngagementAsync(Id);
             statusMessage = "Engagement archived.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         });
     }
