@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Trex.Application.Engagements;
 using Trex.Application.Identity;
 using Trex.Domain.Audit;
+using Trex.Domain.Tools;
 
 namespace Trex.Application.Mcp;
 
@@ -84,6 +85,72 @@ public interface IMcpToolSet
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>A single MCP tool. Each tool enforces its own capability and tenant scoping.</summary>
+public interface IMcpTool
+{
+    string Name { get; }
+
+    string Description { get; }
+
+    JsonElement InputSchema { get; }
+
+    Task<CallToolResult> InvokeAsync(
+        McpRequestContext context,
+        JsonElement arguments,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Aggregates registered <see cref="IMcpTool"/> handlers into an <see cref="IMcpToolSet"/>.</summary>
+public sealed class McpToolSet(IEnumerable<IMcpTool> tools) : IMcpToolSet
+{
+    private readonly IReadOnlyDictionary<string, IMcpTool> _tools =
+        tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+
+    public Task<IReadOnlyList<McpServerToolDescriptor>> ListToolsAsync(
+        McpRequestContext context,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<McpServerToolDescriptor>>(
+            _tools.Values
+                .OrderBy(tool => tool.Name, StringComparer.Ordinal)
+                .Select(tool => new McpServerToolDescriptor(tool.Name, tool.Description, tool.InputSchema))
+                .ToArray());
+
+    public async Task<CallToolResult> CallAsync(
+        McpRequestContext context,
+        string name,
+        JsonElement arguments,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_tools.TryGetValue(name, out var tool))
+        {
+            throw new McpToolNotFoundException(name);
+        }
+
+        try
+        {
+            JsonSchemaValidator.ValidateArguments(tool.InputSchema, arguments);
+        }
+        catch (ToolSchemaException exception)
+        {
+            return McpResult.Error(exception.Message);
+        }
+
+        return await tool.InvokeAsync(context, arguments, cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Builds <see cref="CallToolResult"/> values from tool output.</summary>
+public static class McpResult
+{
+    public static CallToolResult Ok(object? value) => new(
+        [new McpContent("text", JsonSerializer.Serialize(value, McpJson.Options))],
+        false);
+
+    public static CallToolResult Error(string message) => new(
+        [new McpContent("text", message)],
+        true);
+}
+
 /// <summary>Transport-agnostic port for the resources an MCP server exposes.</summary>
 public interface IMcpResourceSet
 {
@@ -136,8 +203,11 @@ public sealed class McpResourceNotFoundException(string uri) : Exception($"Unkno
 
 public sealed class McpInvalidParamsException(string message) : Exception(message);
 
-/// <summary>Shared JSON-RPC/MCP serialization options (camelCase, case-insensitive).</summary>
+/// <summary>Shared JSON-RPC/MCP serialization options (camelCase, case-insensitive, string enums).</summary>
 public static class McpJson
 {
-    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
 }
