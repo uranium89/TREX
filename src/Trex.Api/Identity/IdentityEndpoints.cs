@@ -230,6 +230,16 @@ public static class IdentityEndpoints
             });
 
         app.MapGet(
+                "/auth/config",
+                (IConfiguration configuration) => Results.Ok(new
+                {
+                    localAccountsEnabled = configuration.GetValue("Auth:LocalAccountsEnabled", true),
+                    oidcEnabled = !string.IsNullOrWhiteSpace(configuration["Oidc:Authority"]),
+                    headerFallbackEnabled = configuration.GetValue("Auth:AllowHeaderFallback", false)
+                }))
+            .AllowAnonymous();
+
+        app.MapGet(
             "/auth/me",
             (HttpContext context) =>
             {

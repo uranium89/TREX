@@ -12,6 +12,7 @@ using Trex.Api.Llm;
 using Trex.Api.Mcp;
 using Trex.Api.Ops;
 using Trex.Api.Registry;
+using Trex.Api.Security;
 using Trex.Application.Security;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Archive;
@@ -154,6 +155,26 @@ else
 builder.Services.AddTrexAgentRuntime();
 builder.Services.AddTrexTraces();
 builder.Services.AddHealthChecks();
+
+// Allowlist-only CORS for the decoupled SPA (ADR 0046). When no origins are
+// configured no CORS policy is registered or applied, so no CORS headers are
+// emitted (fail closed). Origins are never combined with a wildcard.
+var spaOrigins = SpaCorsOrigins.GetAllowedOrigins(builder.Configuration);
+if (spaOrigins.Count > 0)
+{
+    builder.Services.AddCors(cors =>
+    {
+        cors.AddPolicy(
+            "TrexSpa",
+            policy => policy
+                .WithOrigins([.. spaOrigins])
+                .AllowCredentials()
+                .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                .WithHeaders("Content-Type", "X-Actor-Id", "X-Tenant-Id", "X-Requested-With")
+                .WithExposedHeaders("Content-Disposition"));
+    });
+}
+
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GovernanceExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -166,6 +187,12 @@ var app = builder.Build();
 await app.Services.MigrateTrexDatabaseAsync();
 
 app.UseExceptionHandler();
+if (spaOrigins.Count > 0)
+{
+    app.UseCors("TrexSpa");
+}
+
+app.UseMiddleware<SpaOriginGuardMiddleware>();
 app.UseMiddleware<IdentitySessionMiddleware>();
 app.Use(async (context, next) =>
 {

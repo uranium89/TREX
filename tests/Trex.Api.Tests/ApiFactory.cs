@@ -18,6 +18,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private const string TestKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 
+    private readonly IReadOnlyDictionary<string, string>? _additionalSettings;
+
+    public ApiFactory()
+        : this(null)
+    {
+    }
+
+    internal ApiFactory(IReadOnlyDictionary<string, string>? additionalSettings)
+    {
+        _additionalSettings = additionalSettings;
+    }
+
     private readonly string _archiveRoot =
         Path.Combine(Path.GetTempPath(), "trex-api-tests", Guid.NewGuid().ToString("N"));
 
@@ -71,9 +83,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Evidence:EncryptionKeyId", "test-evidence-v1");
         builder.UseSetting("Archive:RootDirectory", _archiveRoot);
         builder.UseSetting("Workspace:RootDirectory", WorkspaceRoot);
+        if (_additionalSettings is not null)
+        {
+            foreach (var (key, value) in _additionalSettings)
+            {
+                builder.UseSetting(key, value);
+            }
+        }
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Trex"] = _container.GetConnectionString(),
                 ["Database:AutoMigrate"] = "true",
@@ -84,7 +103,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Evidence:EncryptionKeyId"] = "test-evidence-v1",
                 ["Archive:RootDirectory"] = _archiveRoot,
                 ["Workspace:RootDirectory"] = WorkspaceRoot
-            });
+            };
+            if (_additionalSettings is not null)
+            {
+                foreach (var (key, value) in _additionalSettings)
+                {
+                    settings[key] = value;
+                }
+            }
+
+            configuration.AddInMemoryCollection(settings);
         });
         builder.ConfigureTestServices(services =>
         {
