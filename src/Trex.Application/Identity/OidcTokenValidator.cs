@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 
+using Trex.Domain.Identity;
 namespace Trex.Application.Identity;
 
 public sealed record OidcOptions

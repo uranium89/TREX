@@ -1,5 +1,6 @@
 using Trex.Application.Identity;
 
+using Trex.Domain.Identity;
 namespace Trex.Api.Tests;
 
 /// <summary>Deterministic OIDC validator for API tests; no external IdP or network.</summary>

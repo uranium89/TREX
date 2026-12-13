@@ -15,8 +15,8 @@ using Trex.Domain.Engagements;
 using Trex.Domain.Evidence;
 using Trex.Domain.Findings;
 using Trex.Domain.Graph;
+using Trex.Domain.Identity;
 using Trex.Infrastructure.Archive;
-
 namespace Trex.Infrastructure.Tests.Archive;
 
 public sealed class ArchiveServiceTests

@@ -20,8 +20,8 @@ using Trex.Domain.Audit;
 using Trex.Domain.Engagements;
 using Trex.Domain.Findings;
 using Trex.Domain.Governance;
+using Trex.Domain.Identity;
 using Trex.Domain.Scope;
-
 namespace Trex.Api.Governance;
 
 /// <summary>HTTP boundary for engagement governance operations.</summary>
@@ -373,7 +373,7 @@ internal static class GovernanceEndpoints
         Trex.Application.Identity.AuthenticatedUser.Create(
             caller.Actor.Id,
             caller.TenantId,
-            [Trex.Application.Identity.TrexRole.EngagementLead]);
+            [Trex.Domain.Identity.TrexRole.EngagementLead]);
 
     private static EngagementArchiveSummary ToArchiveSummary(
         Trex.Application.Archive.EngagementArchive record) =>

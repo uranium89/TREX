@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Trex.Application.Time;
 
+using Trex.Domain.Identity;
 namespace Trex.Application.Identity;
 
 public sealed record AuthSession

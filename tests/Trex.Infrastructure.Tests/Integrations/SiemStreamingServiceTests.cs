@@ -4,6 +4,7 @@ using Trex.Application.Integrations.Siem;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Integrations;
 
 public sealed class SiemStreamingServiceTests

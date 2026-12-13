@@ -111,6 +111,8 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<AssetInterceptionRuleRecord> AssetInterceptionRules => Set<AssetInterceptionRuleRecord>();
 
+    public DbSet<AccountRecord> Accounts => Set<AccountRecord>();
+
     public DbSet<ChatConversationRecord> ChatConversations => Set<ChatConversationRecord>();
 
     public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
@@ -179,6 +181,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureRecordedHttpFlows(modelBuilder);
         ConfigureEngagementCredentials(modelBuilder);
         ConfigureInterceptionRules(modelBuilder);
+        ConfigureAccounts(modelBuilder);
         ConfigureChat(modelBuilder);
         ConfigureSystemRegistry(modelBuilder);
         ConfigureLlmAdmin(modelBuilder);
@@ -370,6 +373,31 @@ public sealed class TrexDbContext : DbContext
         message.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
         message.HasIndex(item => new { item.TenantId, item.ConversationId, item.CreatedAtUtc })
             .HasDatabaseName("ix_chat_messages_tenant_conversation_time");
+    }
+
+    private static void ConfigureAccounts(ModelBuilder modelBuilder)
+    {
+        var account = modelBuilder.Entity<AccountRecord>();
+        account.ToTable("accounts");
+        account.HasKey(item => new { item.TenantId, item.Id });
+        account.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        account.Property(item => item.Id).HasColumnName("id");
+        account.Property(item => item.Email).HasColumnName("email").HasMaxLength(320);
+        account.Property(item => item.NormalizedEmail).HasColumnName("normalized_email").HasMaxLength(320);
+        account.Property(item => item.DisplayName).HasColumnName("display_name").HasMaxLength(200);
+        account.Property(item => item.RolesJson).HasColumnName("roles_json").HasMaxLength(512);
+        account.Property(item => item.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+        account.Property(item => item.PasswordHash).HasColumnName("password_hash").HasMaxLength(512);
+        account.Property(item => item.FailedLoginCount).HasColumnName("failed_login_count");
+        account.Property(item => item.LockoutEndUtc).HasColumnName("lockout_end_utc");
+        account.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        account.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
+        account.Property(item => item.Revision).HasColumnName("revision").IsConcurrencyToken();
+        account.HasIndex(item => item.NormalizedEmail)
+            .HasDatabaseName("ix_accounts_normalized_email")
+            .IsUnique();
+        account.HasIndex(item => new { item.TenantId, item.Status })
+            .HasDatabaseName("ix_accounts_tenant_status");
     }
 
     private static void ConfigureSystemRegistry(ModelBuilder modelBuilder)

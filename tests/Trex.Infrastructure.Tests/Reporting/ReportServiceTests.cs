@@ -10,8 +10,8 @@ using Trex.Domain.Engagements;
 using Trex.Domain.Evidence;
 using Trex.Domain.Findings;
 using Trex.Domain.Governance;
+using Trex.Domain.Identity;
 using Trex.Infrastructure.Reporting;
-
 namespace Trex.Infrastructure.Tests.Reporting;
 
 public sealed class ReportServiceTests

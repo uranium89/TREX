@@ -7,6 +7,7 @@ using Trex.Application.Time;
 using Trex.Domain.Evidence;
 using Trex.Domain.Findings;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Export;
 
 public sealed class FindingExportServiceTests

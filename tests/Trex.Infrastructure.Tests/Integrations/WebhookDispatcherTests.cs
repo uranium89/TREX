@@ -4,6 +4,7 @@ using Trex.Application.Integrations.Webhooks;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Integrations;
 
 public sealed class WebhookDispatcherTests
