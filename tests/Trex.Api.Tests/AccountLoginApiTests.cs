@@ -28,7 +28,12 @@ public sealed class AccountLoginApiTests(ApiFactory factory)
         var response = await client.PostAsJsonAsync(
             "/auth/accounts/login", new { email, password = Password }, JsonOptions);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("trex_session", response.Headers.GetValues("Set-Cookie").First());
+        var setCookie = response.Headers.GetValues("Set-Cookie").First();
+        Assert.Contains("trex_session", setCookie);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("password", await response.Content.ReadAsStringAsync());
 
         var me = await client.GetAsync("/auth/me");
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
