@@ -26,3 +26,21 @@ export interface SessionUser {
 export interface LoginResponse extends SessionUser {
   expiresAtUtc?: string;
 }
+
+/** One tenant-scoped quick-search hit from `GET /api/governance/search`. */
+export interface GlobalSearchResultItem {
+  kind: string;
+  id: string;
+  title: string;
+  subtitle: string;
+  route: string;
+}
+
+export interface GlobalSearchResponse {
+  items: GlobalSearchResultItem[];
+}
+
+/** Payload of `GET /api/governance/approvals/pending-count`. */
+export interface PendingApprovalCount {
+  pendingCount: number;
+}

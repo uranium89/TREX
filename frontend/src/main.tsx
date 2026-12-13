@@ -1,10 +1,13 @@
 import { StrictMode } from 'react';
 
 import { App as AntdApp, ConfigProvider } from 'antd';
+import 'antd/dist/reset.css';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 
-import App from './App';
+import { AuthProvider } from './auth/AuthContext';
+import AppRouter from './router';
+import './styles.css';
 import { ThemeProvider, useThemeMode } from './theme/ThemeContext';
 import { getTrexTheme } from './theme/trexTheme';
 
@@ -15,7 +18,9 @@ function ThemedApp() {
     <ConfigProvider theme={getTrexTheme(mode === 'dark')}>
       <AntdApp>
         <BrowserRouter>
-          <App />
+          <AuthProvider>
+            <AppRouter />
+          </AuthProvider>
         </BrowserRouter>
       </AntdApp>
     </ConfigProvider>
