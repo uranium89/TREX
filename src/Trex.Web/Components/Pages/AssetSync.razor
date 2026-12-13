@@ -18,92 +18,114 @@
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="tabs" role="tablist">
-    <button type="button" class="@(source == "file" ? "tab active" : "tab")" @onclick='() => source = "file"'>JSON / CSV import</button>
-    <button type="button" class="@(source == "connector" ? "tab active" : "tab")" @onclick='() => source = "connector"'>ScopeSentry API</button>
-</div>
+<BbTabs Value="@source" ValueChanged="OnSourceChanged">
+    <BbTabsList>
+        <BbTabsTrigger Value="file">JSON / CSV import</BbTabsTrigger>
+        <BbTabsTrigger Value="connector">ScopeSentry API</BbTabsTrigger>
+    </BbTabsList>
 
-<section class="panel">
-    @if (source == "connector")
-    {
-        <div class="field">
-            <label for="sync-url">Connector URL (JSON asset export)</label>
-            <input id="sync-url" @bind="connectorUrl" placeholder="https://asm.example.com/export" />
-        </div>
-        <p class="help">Loopback, private, and metadata addresses are rejected before any request.</p>
-    }
-    else
-    {
-        <div class="field">
-            <label for="sync-payload">Payload (JSON array or CSV <code>type,value</code>)</label>
-            <textarea id="sync-payload" rows="8" @bind="payload"></textarea>
-        </div>
-    }
-    <div class="actions">
-        <button type="button" @onclick="PreviewAsync" disabled="@busy">Preview import</button>
-    </div>
-</section>
+    <BbTabsContent Value="file">
+        <BbCard>
+            <BbCardContent>
+                <div class="field">
+                    <label for="sync-payload">Payload (JSON array or CSV <code>type,value</code>)</label>
+                    <BbTextarea Id="sync-payload" rows="8" @bind-Value="payload" />
+                </div>
+                <div class="actions">
+                    <BbButton OnClick="PreviewAsync" Disabled="@busy" Loading="@busy">Preview import</BbButton>
+                </div>
+            </BbCardContent>
+        </BbCard>
+    </BbTabsContent>
+
+    <BbTabsContent Value="connector">
+        <BbCard>
+            <BbCardContent>
+                <div class="field">
+                    <label for="sync-url">Connector URL (JSON asset export)</label>
+                    <BbInput Id="sync-url" @bind-Value="connectorUrl" Placeholder="https://asm.example.com/export" />
+                </div>
+                <p class="help">Loopback, private, and metadata addresses are rejected before any request.</p>
+                <div class="actions">
+                    <BbButton OnClick="PreviewAsync" Disabled="@busy" Loading="@busy">Preview import</BbButton>
+                </div>
+            </BbCardContent>
+        </BbCard>
+    </BbTabsContent>
+</BbTabs>
 
 @if (preview is not null)
 {
-    <section class="panel" aria-labelledby="preview-heading">
-        <h2 id="preview-heading">Preview</h2>
-        <p class="meta">@preview.NewAssetsCount new · @preview.DuplicateSkippedCount already exist</p>
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th scope="col">Kind</th><th scope="col">Value</th><th scope="col">State</th></tr></thead>
-                <tbody>
-                    @foreach (var item in preview.Items)
-                    {
-                        <tr>
-                            <td><span class="badge">@item.Kind</span></td>
-                            <td>@item.Value</td>
-                            <td><span class="@(item.IsNew ? "badge ok" : "badge")">@(item.IsNew ? "New" : "Already exists")</span></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        <div class="actions">
-            <button type="button" @onclick="ImportAsync" disabled="@busy">Import to Asset Graph</button>
-        </div>
-    </section>
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>Preview</BbCardTitle>
+            <BbCardDescription>@preview.NewAssetsCount new · @preview.DuplicateSkippedCount already exist</BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent>
+            <BbDataTable TData="AssetSyncItem" Data="@preview.Items" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Import preview">
+                <Columns>
+                    <BbDataTableColumn TData="AssetSyncItem" TValue="string" Property="@(i => i.Kind)" Header="Kind">
+                        <CellTemplate Context="item"><BbBadge Variant="BadgeVariant.Secondary">@item.Kind</BbBadge></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="AssetSyncItem" TValue="string" Property="@(i => i.Value)" Header="Value" />
+                    <BbDataTableColumn TData="AssetSyncItem" TValue="bool" Property="@(i => i.IsNew)" Header="State">
+                        <CellTemplate Context="item">
+                            <StatusBadge Status="@(item.IsNew ? "Active" : "Disabled")"
+                                         Label="@(item.IsNew ? "New" : "Already exists")" />
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+            <div class="actions">
+                <BbButton OnClick="ImportAsync" Disabled="@busy" Loading="@busy">Import to Asset Graph</BbButton>
+            </div>
+        </BbCardContent>
+    </BbCard>
 }
 
 @if (preview is not null && preview.NewAssetsCount > 0)
 {
-    <section class="panel" aria-labelledby="stage-heading">
-        <h2 id="stage-heading">Stage selected assets into a Draft RoE</h2>
-        <div class="toolbar-grid">
-            <div class="field">
-                <label for="stage-engagement">Engagement</label>
-                <select id="stage-engagement" value="@engagementId" @onchange="OnEngagementChanged">
-                    <option value="">Select engagement</option>
-                    @foreach (var engagement in engagements)
-                    {
-                        <option value="@engagement.Id">@engagement.Name</option>
-                    }
-                </select>
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>Stage selected assets into a Draft RoE</BbCardTitle>
+            <BbCardDescription>Staging creates a Draft RoE only; it still requires independent human approval.</BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent>
+            <div class="grid gap-4 md:grid-cols-2">
+                <div class="field">
+                    <label for="stage-engagement">Engagement</label>
+                    <BbSelect TValue="string" Value="@engagementId" ValueChanged="OnEngagementChanged" AriaLabel="Engagement">
+                        <BbSelectItem Value="@AllFilterValue" Text="Select engagement" />
+                        @foreach (var engagement in engagements)
+                        {
+                            <BbSelectItem Value="@engagement.Id.ToString()" Text="@engagement.Name" />
+                        }
+                    </BbSelect>
+                </div>
+                <div class="field">
+                    <label for="stage-party">Authorizing party</label>
+                    <BbInput Id="stage-party" @bind-Value="authorizingParty" maxlength="300" />
+                </div>
             </div>
-            <div class="field">
-                <label for="stage-party">Authorizing party</label>
-                <input id="stage-party" @bind="authorizingParty" maxlength="300" />
+            <div class="actions">
+                <BbButton Variant="ButtonVariant.Outline" OnClick="StageAsync" Disabled="@busy" Loading="@busy">Create Draft RoE</BbButton>
             </div>
-        </div>
-        <div class="actions">
-            <button type="button" class="secondary" @onclick="StageAsync" disabled="@busy">Create Draft RoE</button>
-        </div>
-    </section>
+        </BbCardContent>
+    </BbCard>
 }
 
 @code {
+    private const string AllFilterValue = "__all__";
     private string source = "file";
     private string payload = "[\n  {\"type\":\"host\",\"value\":\"app.lab.example\"},\n  {\"type\":\"ip\",\"value\":\"203.0.113.10\"}\n]";
     private string connectorUrl = string.Empty;
-    private string engagementId = string.Empty;
+    private string engagementId = AllFilterValue;
     private string authorizingParty = "Asset sync staging";
     private AssetSyncPreviewResult? preview;
     private IReadOnlyList<EngagementListItem> engagements = [];
@@ -123,8 +145,9 @@
         }
     }
 
-    private void OnEngagementChanged(ChangeEventArgs args) =>
-        engagementId = args.Value?.ToString() ?? string.Empty;
+    private void OnSourceChanged(string value) => source = value;
+
+    private void OnEngagementChanged(string value) => engagementId = value;
 
     private async Task PreviewAsync()
     {

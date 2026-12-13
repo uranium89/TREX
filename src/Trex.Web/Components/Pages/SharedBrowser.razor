@@ -14,53 +14,57 @@
 
 @if (status is null)
 {
-    <p role="status">Checking Shared Browser configuration…</p>
+    <PageSkeleton Rows="3" Label="Checking Shared Browser configuration…" />
 }
 else if (!status.Enabled)
 {
-    <div class="alert info" role="alert">
-        <strong>Disabled by configuration.</strong>
-        Set <code>Trex:SharedBrowser:Enabled=true</code> only where operator takeover is approved.
-        Session and takeover endpoints fail closed with 503.
-    </div>
+    <BbAlert Variant="AlertVariant.Info" role="alert">
+        <BbAlertTitle>Disabled by configuration.</BbAlertTitle>
+        <BbAlertDescription>
+            Set <code>Trex:SharedBrowser:Enabled=true</code> only where operator takeover is approved.
+            Session and takeover endpoints fail closed with 503.
+        </BbAlertDescription>
+    </BbAlert>
 }
 else
 {
     @if (error is not null)
     {
-        <p class="alert error" role="alert">@error</p>
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
     }
     <div class="actions">
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
     @if (sessions.Count == 0)
     {
-        <p class="muted">No active browser sessions.</p>
+        <BbAlert Variant="AlertVariant.Info">
+            <BbAlertDescription>No active browser sessions.</BbAlertDescription>
+        </BbAlert>
     }
     else
     {
-        <div class="table-wrap panel">
-            <table>
-                <caption>Active browser sessions</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Engagement</th>
-                        <th scope="col">Target</th>
-                        <th scope="col">Started by</th>
-                        <th scope="col">State</th>
-                        <th scope="col">Lock</th>
-                        <th scope="col">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var session in sessions)
-                    {
-                        <tr @key="session.Id">
-                            <td>@session.EngagementId.ToString("D")[..8]</td>
-                            <td>@session.TargetHost:@session.TargetPort</td>
-                            <td>@session.StartedBy</td>
-                            <td><span class="badge">@session.State</span></td>
-                            <td>
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Active browser sessions</BbCardTitle>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="SharedBrowserSessionView" Data="@sessions" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Active browser sessions">
+                    <Columns>
+                        <BbDataTableColumn TData="SharedBrowserSessionView" TValue="string" Property="@(s => s.EngagementId.ToString("D")[..8])" Header="Engagement">
+                            <CellTemplate Context="session">@session.EngagementId.ToString("D")[..8]</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="SharedBrowserSessionView" TValue="string" Property="@(s => $"{s.TargetHost}:{s.TargetPort}")" Header="Target">
+                            <CellTemplate Context="session">@session.TargetHost:@session.TargetPort</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="SharedBrowserSessionView" TValue="string" Property="@(s => s.StartedBy)" Header="Started by" />
+                        <BbDataTableColumn TData="SharedBrowserSessionView" TValue="string" Property="@(s => s.State)" Header="State">
+                            <CellTemplate Context="session"><StatusBadge Status="@session.State" /></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="SharedBrowserSessionView" TValue="string" Property="@(s => s.LockedBy ?? string.Empty)" Header="Lock">
+                            <CellTemplate Context="session">
                                 @if (session.LockedBy is null)
                                 {
                                     <span class="muted">Unlocked</span>
@@ -69,22 +73,24 @@ else
                                 {
                                     <span>@session.LockedBy until @session.LockExpiresAtUtc?.ToString("u")</span>
                                 }
-                            </td>
-                            <td>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="SharedBrowserSessionView" TValue="Guid" Property="@(s => s.Id)" Header="Action">
+                            <CellTemplate Context="session">
                                 @if (session.LockedBy is null)
                                 {
-                                    <button type="button" class="secondary small" @onclick="() => TakeoverAsync(session)">Take over</button>
+                                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => TakeoverAsync(session)">Take over</BbButton>
                                 }
                                 else
                                 {
-                                    <button type="button" class="secondary small" @onclick="() => HandbackAsync(session)">Hand back</button>
+                                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => HandbackAsync(session)">Hand back</BbButton>
                                 }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
     }
 }
 

@@ -1,6 +1,7 @@
 @page "/assets"
 @rendermode InteractiveServer
 @using Trex.Application.Graph
+@using Trex.Domain.Graph
 @inject Trex.Web.Governance.GovernanceApiClient Api
 
 <PageTitle>Assets · TREX</PageTitle>
@@ -15,93 +16,103 @@
         </p>
     </div>
     <div class="actions">
-        <button type="button" class="@(viewMode == "hierarchy" ? "active" : "secondary")"
-                @onclick='() => viewMode = "hierarchy"'>Hierarchy</button>
-        <button type="button" class="@(viewMode == "table" ? "active" : "secondary")"
-                @onclick='() => viewMode = "table"'>Table</button>
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 
-<section class="panel" aria-label="Asset filters">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="asset-search">Structured search</label>
-            <input id="asset-search" value="@searchText" @onchange="OnSearchChangedAsync"
-                   placeholder="type:host value:*.lab.example" />
+<BbCard>
+    <BbCardHeader>
+        <BbCardTitle>Asset filters</BbCardTitle>
+    </BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-3">
+            <div class="field">
+                <label for="asset-search">Structured search</label>
+                <BbInput Id="asset-search" Value="@searchText" ValueChanged="OnSearchChangedAsync"
+                         Placeholder="type:host value:*.lab.example" />
+            </div>
+            <div class="field">
+                <label>Matches</label>
+                <p class="toolbar-count">@total assets</p>
+            </div>
+            <div class="field">
+                <label>Parsed filter</label>
+                <p class="meta">@(result?.ParsedFilter ?? "none")</p>
+            </div>
         </div>
-        <div class="field">
-            <label>Matches</label>
-            <p class="toolbar-count">@total assets</p>
-        </div>
-        <div class="field">
-            <label>Parsed filter</label>
-            <p class="meta">@(result?.ParsedFilter ?? "none")</p>
-        </div>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
 
 @if (loading)
 {
-    <p role="status">Loading assets…</p>
+    <PageSkeleton Rows="6" Label="Loading assets…" />
 }
 else if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 else if (items.Count == 0)
 {
-    <p class="muted">No assets match this tenant and filter.</p>
-}
-else if (viewMode == "table")
-{
-    <div class="table-wrap panel">
-        <table>
-            <caption>Tenant @Api.TenantId assets</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Type</th>
-                    <th scope="col">Value</th>
-                    <th scope="col">Engagement</th>
-                    <th scope="col">Source</th>
-                    <th scope="col">Edges</th>
-                    <th scope="col">Discovered (UTC)</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var asset in items)
-                {
-                    <tr @key="asset.Id">
-                        <td><span class="badge">@asset.Type</span></td>
-                        <td>@asset.Value</td>
-                        <td><a href="@($"/engagements/{asset.EngagementId}?tab=test-assets")">@(string.IsNullOrEmpty(asset.EngagementName) ? asset.EngagementId.ToString("D")[..8] : asset.EngagementName)</a></td>
-                        <td>@asset.Source</td>
-                        <td>@asset.EdgeCount</td>
-                        <td>@asset.DiscoveredAtUtc.ToString("u")</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <div class="pagination">
-            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
-            <div class="actions">
-                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)" @onclick="PreviousPageAsync">Previous</button>
-                <button type="button" class="secondary small" disabled="@(page * pageSize >= total || loading)" @onclick="NextPageAsync">Next</button>
-            </div>
-        </div>
-    </div>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No assets match this tenant and filter.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="panel">
-        <p class="meta">Companies / roots appear first when a Contains relationship exists; otherwise assets render flat.</p>
-        <ul class="asset-tree">
-            @foreach (var root in Roots())
-            {
-                @RenderNode(root, 0)
-            }
-        </ul>
-    </div>
+    <BbTabs Value="@viewMode" ValueChanged="OnViewChanged">
+        <BbTabsList>
+            <BbTabsTrigger Value="hierarchy">
+                <LucideIcon Name="network" Size="16" /> Hierarchy
+            </BbTabsTrigger>
+            <BbTabsTrigger Value="table">
+                <LucideIcon Name="table" Size="16" /> Table
+            </BbTabsTrigger>
+        </BbTabsList>
+
+        <BbTabsContent Value="hierarchy">
+            <BbCard>
+                <BbCardContent>
+                    <p class="meta">Companies / roots appear first when a Contains relationship exists; otherwise assets render flat.</p>
+                    <ul class="asset-tree">
+                        @foreach (var root in Roots())
+                        {
+                            @RenderNode(root, 0)
+                        }
+                    </ul>
+                </BbCardContent>
+            </BbCard>
+        </BbTabsContent>
+
+        <BbTabsContent Value="table">
+            <BbCard>
+                <BbCardContent>
+                    <BbDataTable TData="GlobalAssetItem" Data="@items" ShowToolbar="false" ShowPagination="false"
+                                 AriaLabel="@($"Tenant {Api.TenantId} assets")">
+                        <Columns>
+                            <BbDataTableColumn TData="GlobalAssetItem" TValue="AssetType" Property="@(a => a.Type)" Header="Type">
+                                <CellTemplate Context="asset"><BbBadge Variant="BadgeVariant.Secondary">@asset.Type</BbBadge></CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="GlobalAssetItem" TValue="string" Property="@(a => a.Value)" Header="Value" />
+                            <BbDataTableColumn TData="GlobalAssetItem" TValue="string" Property="@(a => a.EngagementName)" Header="Engagement">
+                                <CellTemplate Context="asset">
+                                    <a href="@($"/engagements/{asset.EngagementId}?tab=test-assets")">@(string.IsNullOrEmpty(asset.EngagementName) ? asset.EngagementId.ToString("D")[..8] : asset.EngagementName)</a>
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="GlobalAssetItem" TValue="string" Property="@(a => a.Source)" Header="Source" />
+                            <BbDataTableColumn TData="GlobalAssetItem" TValue="int" Property="@(a => a.EdgeCount)" Header="Edges" />
+                            <BbDataTableColumn TData="GlobalAssetItem" TValue="DateTimeOffset" Property="@(a => a.DiscoveredAtUtc)" Header="Discovered (UTC)">
+                                <CellTemplate Context="asset">@asset.DiscoveredAtUtc.ToString("u")</CellTemplate>
+                            </BbDataTableColumn>
+                        </Columns>
+                    </BbDataTable>
+                    <PaginationBar Page="@currentPage" PageSize="@pageSize" TotalCount="@total" Disabled="@loading"
+                                   OnPageChanged="OnPageChangedAsync" OnPageSizeChanged="OnPageSizeChangedAsync" />
+                </BbCardContent>
+            </BbCard>
+        </BbTabsContent>
+    </BbTabs>
 }
 
 @code {
@@ -109,7 +120,7 @@ else
     private AssetSearchPage? result;
     private string searchText = string.Empty;
     private string viewMode = "hierarchy";
-    private int page = 1;
+    private int currentPage = 1;
     private int pageSize = 50;
     private int total;
     private bool loading = true;
@@ -123,7 +134,7 @@ else
         error = null;
         try
         {
-            result = await Api.SearchAssetsAsync(searchText, page, pageSize);
+            result = await Api.SearchAssetsAsync(searchText, currentPage, pageSize);
             items = result.Items;
             total = result.Total;
         }
@@ -138,29 +149,26 @@ else
         }
     }
 
-    private async Task OnSearchChangedAsync(ChangeEventArgs args)
+    private Task OnSearchChangedAsync(string value)
     {
-        searchText = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        searchText = value;
+        currentPage = 1;
+        return LoadAsync();
+    }
+
+    private void OnViewChanged(string value) => viewMode = value;
+
+    private async Task OnPageChangedAsync(int nextPage)
+    {
+        currentPage = nextPage;
         await LoadAsync();
     }
 
-    private async Task PreviousPageAsync()
+    private async Task OnPageSizeChangedAsync(int nextSize)
     {
-        if (page > 1)
-        {
-            page--;
-            await LoadAsync();
-        }
-    }
-
-    private async Task NextPageAsync()
-    {
-        if (page * pageSize < total)
-        {
-            page++;
-            await LoadAsync();
-        }
+        pageSize = nextSize;
+        currentPage = 1;
+        await LoadAsync();
     }
 
     private IEnumerable<GlobalAssetItem> Roots()
@@ -172,7 +180,7 @@ else
     }
 
     private RenderFragment RenderNode(GlobalAssetItem asset, int depth) => @<li style="@($"padding-left:{depth * 1.1}rem")">
-        <span class="badge">@asset.Type</span>
+        <BbBadge Variant="BadgeVariant.Secondary">@asset.Type</BbBadge>
         <strong>@asset.Value</strong>
         <span class="meta"> · @(string.IsNullOrEmpty(asset.EngagementName) ? asset.EngagementId.ToString("D")[..8] : asset.EngagementName)</span>
         @foreach (var child in items.Where(item => item.ParentAssetId == asset.Id).OrderBy(item => item.Value))
