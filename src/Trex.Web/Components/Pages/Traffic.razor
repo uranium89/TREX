@@ -17,258 +17,286 @@
     <div class="actions">
         @if (status is not null)
         {
-            <span class="status-pill @(status.Recording ? "status-running" : "status-draft")">
-                @(status.Recording ? "Recording" : "Not recording")
-            </span>
+            <StatusBadge Status="@(status.Recording ? "Active" : "Disabled")"
+                         Label="@(status.Recording ? "Recording" : "Not recording")" />
             <span class="meta">@status.TotalRecords records · port @status.Port</span>
         }
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (actionError is not null)
 {
-    <div class="alert error" role="alert">@actionError</div>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@actionError</BbAlertDescription>
+    </BbAlert>
 }
 
-<section class="panel" aria-label="Traffic filters">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="traffic-host">Host</label>
-            <input id="traffic-host" value="@hostFilter" @onchange="OnHostChangedAsync" placeholder="app.lab.example" />
+<BbCard>
+    <BbCardHeader>
+        <BbCardTitle>Filters</BbCardTitle>
+    </BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-4">
+            <div class="field">
+                <label for="traffic-host">Host</label>
+                <BbInput Id="traffic-host" Value="@hostFilter" ValueChanged="OnHostChangedAsync" Placeholder="app.lab.example" />
+            </div>
+            <div class="field">
+                <label for="traffic-method">Method</label>
+                <BbSelect TValue="string" Value="@MethodFilterValue" ValueChanged="OnMethodChangedAsync" AriaLabel="HTTP method">
+                    <BbSelectItem Value="@AllFilterValue" Text="All" />
+                    @foreach (var method in MethodValues)
+                    {
+                        <BbSelectItem Value="@method" Text="@method" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="traffic-path">Path</label>
+                <BbInput Id="traffic-path" Value="@pathFilter" ValueChanged="OnPathChangedAsync" Placeholder="/api/" />
+            </div>
+            <div class="field">
+                <label for="traffic-status">Status</label>
+                <BbSelect TValue="string" Value="@StatusClassFilterValue" ValueChanged="OnStatusChangedAsync" AriaLabel="Status class">
+                    <BbSelectItem Value="@AllFilterValue" Text="All" />
+                    @foreach (var statusClass in StatusClassValues)
+                    {
+                        <BbSelectItem Value="@statusClass" Text="@statusClass" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="traffic-body">Response content</label>
+                <BbInput Id="traffic-body" Value="@bodyKeyword" ValueChanged="OnBodyChangedAsync" Placeholder="keyword" />
+            </div>
+            <div class="field">
+                <label for="traffic-min">Size min (B)</label>
+                <BbInput Id="traffic-min" Type="InputType.Number" Value="@minBytesText" ValueChanged="OnMinBytesChangedAsync" />
+            </div>
+            <div class="field">
+                <label for="traffic-max">Size max (B)</label>
+                <BbInput Id="traffic-max" Type="InputType.Number" Value="@maxBytesText" ValueChanged="OnMaxBytesChangedAsync" />
+            </div>
         </div>
-        <div class="field">
-            <label for="traffic-method">Method</label>
-            <select id="traffic-method" value="@methodFilter" @onchange="OnMethodChangedAsync">
-                <option value="">All</option>
-                <option>GET</option><option>POST</option><option>PUT</option>
-                <option>DELETE</option><option>PATCH</option>
-            </select>
+        <div class="actions">
+            <BbButton Variant="ButtonVariant.Destructive" OnClick="OpenDeleteConfirm">Delete this target</BbButton>
+            <BbButton Variant="ButtonVariant.Destructive" OnClick="OpenPurgeConfirm">Purge all</BbButton>
+            <span class="meta">Purge and delete fail when an active legal hold covers a flow.</span>
         </div>
-        <div class="field">
-            <label for="traffic-path">Path</label>
-            <input id="traffic-path" value="@pathFilter" @onchange="OnPathChangedAsync" placeholder="/api/" />
-        </div>
-        <div class="field">
-            <label for="traffic-status">Status</label>
-            <select id="traffic-status" value="@statusClassFilter" @onchange="OnStatusChangedAsync">
-                <option value="">All</option>
-                <option>2xx</option><option>3xx</option><option>4xx</option><option>5xx</option>
-            </select>
-        </div>
-        <div class="field">
-            <label for="traffic-body">Response content</label>
-            <input id="traffic-body" value="@bodyKeyword" @onchange="OnBodyChangedAsync" placeholder="keyword" />
-        </div>
-        <div class="field">
-            <label for="traffic-min">Size min (B)</label>
-            <input id="traffic-min" type="number" min="0" @bind="minBytes" @bind:after="LoadAsync" />
-        </div>
-        <div class="field">
-            <label for="traffic-max">Size max (B)</label>
-            <input id="traffic-max" type="number" min="0" @bind="maxBytes" @bind:after="LoadAsync" />
-        </div>
-    </div>
-    <div class="actions">
-        <button type="button" class="danger small" @onclick="DeleteHostAsync">
-            @(confirmingAction == "delete-host" ? "Confirm delete target" : "Delete this target")
-        </button>
-        <button type="button" class="danger small" @onclick="PurgeAsync">
-            @(confirmingAction == "purge" ? "Confirm purge all" : "Purge all")
-        </button>
-        <span class="meta">Purge and delete fail when an active legal hold covers a flow.</span>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
+
+<ConfirmActionDialog @bind-Open="_confirmDeleteOpen"
+                     Title="Delete flows for host"
+                     Description="@($"Remove all recorded flows for host '{hostFilter}'. This fails when an active legal hold covers a flow.")"
+                     ConfirmLabel="Delete flows"
+                     IsDestructive="true"
+                     Busy="@busy"
+                     OnConfirm="DeleteHostAsync" />
+
+<ConfirmActionDialog @bind-Open="_confirmPurgeOpen"
+                     Title="Purge all traffic"
+                     Description="Delete every recorded traffic flow for this tenant. This fails when an active legal hold covers a flow."
+                     ConfirmLabel="Purge all"
+                     IsDestructive="true"
+                     Busy="@busy"
+                     OnConfirm="PurgeAsync" />
 
 @if (selected.Count > 0)
 {
-    <div class="bulk-bar" role="status">
-        <strong>@selected.Count flows selected</strong>
-        <button type="button" class="small" @onclick="OpenLinkModal">Link to finding</button>
-        <button type="button" class="ghost small" @onclick="ClearSelection">Clear</button>
-    </div>
+    <BbCard role="status">
+        <BbCardContent>
+            <strong>@selected.Count flows selected</strong>
+            <BbButton Size="ButtonSize.Small" OnClick="OpenLinkModal">Link to finding</BbButton>
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="ClearSelection">Clear</BbButton>
+        </BbCardContent>
+    </BbCard>
 }
 
 @if (loading)
 {
-    <p role="status" aria-live="polite">Loading traffic…</p>
+    <PageSkeleton Rows="6" Label="Loading traffic…" />
 }
 else if (error is not null)
 {
-    <div class="alert error" role="alert">
-        <p>@error</p>
-        <button type="button" @onclick="LoadAsync">Retry</button>
-    </div>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync">Retry</BbButton>
+    </BbAlert>
 }
 else if (flows.Count == 0)
 {
-    <div class="alert info">No traffic flows match these filters.</div>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No traffic flows match these filters.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="table-wrap panel">
-        <table>
-            <caption>Tenant @Api.TenantId HTTP flows</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><span class="sr-only">Select</span></th>
-                    <th scope="col">Time (UTC)</th>
-                    <th scope="col">Host</th>
-                    <th scope="col">Method</th>
-                    <th scope="col">URL</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Content-Type</th>
-                    <th scope="col">Size (B)</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var flow in flows)
-                {
-                    <tr @key="flow.Id">
-                        <td>
-                            <input type="checkbox" checked="@selected.Contains(flow.Id)"
-                                   aria-label="@($"Select {flow.Method} {flow.Url}")"
-                                   @onchange="args => ToggleSelection(flow.Id, args)" />
-                        </td>
-                        <td>@flow.TimestampUtc.ToString("u")</td>
-                        <td>@flow.Host</td>
-                        <td><span class="badge">@flow.Method</span></td>
-                        <td>
-                            <button type="button" class="link-button"
-                                    @onclick="() => ToggleDetailAsync(flow.Id)">
-                                @flow.Path
-                            </button>
-                        </td>
-                        <td><span class="@StatusClass(flow.StatusCode)">@flow.StatusCode</span></td>
-                        <td>@(string.IsNullOrWhiteSpace(flow.ContentType) ? "—" : flow.ContentType)</td>
-                        <td>@flow.ResponseSizeBytes</td>
-                    </tr>
-                    @if (expandedFlow?.Flow.Id == flow.Id)
-                    {
-                        <tr>
-                            <td colspan="8">
-                                <div class="traffic-detail">
-                                    <div class="detail-header">
-                                        <h3>@expandedFlow.Flow.Method @expandedFlow.Flow.Url</h3>
-                                        <button type="button" class="ghost small" @onclick="() => expandedFlow = null">Close</button>
-                                    </div>
-                                    <p class="meta">
-                                        @expandedFlow.Flow.Source · SHA-256 @expandedFlow.Flow.Sha256Hash[..12]…
-                                        @if (expandedFlow.Flow.EvidenceId is not null)
-                                        {
-                                            <span> · evidence @expandedFlow.Flow.EvidenceId.Value.ToString("D")[..8]</span>
-                                        }
-                                    </p>
-                                    @if (rawError is not null)
-                                    {
-                                        <p class="alert error" role="alert">@rawError</p>
-                                    }
-                                    <div class="field">
-                                        <button type="button" class="secondary small" @onclick="RevealRawAsync" disabled="@rawLoading">
-                                            @(rawLoading ? "Checking…" : "Reveal raw (audited)")
-                                        </button>
-                                        <span class="help">Requires ReadRawEvidence; raw payloads are not retained.</span>
-                                    </div>
-                                    <div class="grid two">
-                                        <div>
-                                            <h4>Request headers</h4>
-                                            <pre>@expandedFlow.RequestHeaders</pre>
-                                            <h4>Request body preview</h4>
-                                            <pre>@expandedFlow.RequestBody</pre>
-                                        </div>
-                                        <div>
-                                            <h4>Response headers</h4>
-                                            <pre>@expandedFlow.ResponseHeaders</pre>
-                                            <h4>Response body preview</h4>
-                                            <pre>@expandedFlow.ResponseBody</pre>
-                                        </div>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                }
-            </tbody>
-        </table>
-        <div class="pagination">
-            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
-            <div class="actions">
-                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)"
-                        @onclick="PreviousPageAsync">Previous</button>
-                <button type="button" class="secondary small"
-                        disabled="@(page * pageSize >= total || loading)"
-                        @onclick="NextPageAsync">Next</button>
-                <select aria-label="Page size" value="@pageSize" @onchange="OnPageSizeChangedAsync">
-                    <option value="50">50 per page</option>
-                    <option value="100">100 per page</option>
-                </select>
-            </div>
-        </div>
-    </div>
+    <BbCard>
+        <BbCardContent>
+            <BbDataTable TData="RecordedHttpFlow" Data="@flows" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="@($"Tenant {Api.TenantId} HTTP flows")">
+                <Columns>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="Guid" Property="@(f => f.Id)" Header="Select">
+                        <CellTemplate Context="flow">
+                            <BbCheckbox Value="@selected.Contains(flow.Id)"
+                                        AriaLabel="@($"Select {flow.Method} {flow.Url}")"
+                                        ValueChanged="value => ToggleSelection(flow.Id, value)" />
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="DateTimeOffset" Property="@(f => f.TimestampUtc)" Header="Time (UTC)">
+                        <CellTemplate Context="flow">@flow.TimestampUtc.ToString("u")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="string" Property="@(f => f.Host)" Header="Host" />
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="string" Property="@(f => f.Method)" Header="Method">
+                        <CellTemplate Context="flow"><BbBadge Variant="BadgeVariant.Secondary">@flow.Method</BbBadge></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="string" Property="@(f => f.Path)" Header="URL">
+                        <CellTemplate Context="flow">
+                            <BbButton Variant="ButtonVariant.Link" Size="ButtonSize.Small"
+                                      OnClick="() => ToggleDetailAsync(flow.Id)">@flow.Path</BbButton>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="int" Property="@(f => f.StatusCode)" Header="Status">
+                        <CellTemplate Context="flow">
+                            <BbBadge Variant="@StatusVariant(flow.StatusCode)">@flow.StatusCode</BbBadge>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="string" Property="@(f => f.ContentType ?? string.Empty)" Header="Content-Type">
+                        <CellTemplate Context="flow">@(string.IsNullOrWhiteSpace(flow.ContentType) ? "—" : flow.ContentType)</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="RecordedHttpFlow" TValue="long" Property="@(f => f.ResponseSizeBytes)" Header="Size (B)" />
+                </Columns>
+            </BbDataTable>
+            <PaginationBar Page="@currentPage" PageSize="@pageSize" TotalCount="@total" Disabled="@loading"
+                           PageSizes="@PageSizeValues"
+                           OnPageChanged="OnPageChangedAsync" OnPageSizeChanged="OnPageSizeChangedAsync" />
+        </BbCardContent>
+    </BbCard>
 }
 
-@if (linkModalOpen)
+@if (expandedFlow is not null)
 {
-    <div class="modal-backdrop" @onclick="CloseLinkModal">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="link-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="link-heading">Link @selected.Count flows to a finding</h2>
-            <p class="lede">The selected flow preview becomes verifiable evidence for the finding.</p>
-            <div class="field">
-                <label for="link-finding">Finding</label>
-                <select id="link-finding" @bind="linkFindingId">
-                    <option value="">Select a finding</option>
-                    @foreach (var finding in linkFindings)
-                    {
-                        <option value="@finding.Id">@finding.Title (@finding.Severity)</option>
-                    }
-                </select>
-            </div>
-            <div class="field">
-                <label for="link-quote">Quote (optional; defaults to the response preview)</label>
-                <textarea id="link-quote" @bind="linkQuote" maxlength="2000"></textarea>
-            </div>
-            @if (linkError is not null)
+    <BbCard>
+        <BbCardHeader>
+            <BbCardTitle>@expandedFlow.Flow.Method @expandedFlow.Flow.Url</BbCardTitle>
+            <BbCardDescription>
+                @expandedFlow.Flow.Source · SHA-256 @expandedFlow.Flow.Sha256Hash[..12]…
+                @if (expandedFlow.Flow.EvidenceId is not null)
+                {
+                    <span> · evidence @expandedFlow.Flow.EvidenceId.Value.ToString("D")[..8]</span>
+                }
+            </BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent>
+            @if (rawError is not null)
             {
-                <p class="alert error" role="alert">@linkError</p>
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@rawError</BbAlertDescription>
+                </BbAlert>
             }
-            <div class="actions">
-                <button type="button" @onclick="LinkToFindingAsync" disabled="@busy">Link</button>
-                <button type="button" class="ghost" @onclick="CloseLinkModal">Cancel</button>
+            <div class="field">
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="RevealRawAsync" Disabled="@rawLoading">
+                    @(rawLoading ? "Checking…" : "Reveal raw (audited)")
+                </BbButton>
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="CloseDetail">Close</BbButton>
+                <span class="help">Requires ReadRawEvidence; raw payloads are not retained.</span>
             </div>
-        </div>
-    </div>
+            <div class="grid two">
+                <div>
+                    <h4>Request headers</h4>
+                    <pre>@expandedFlow.RequestHeaders</pre>
+                    <h4>Request body preview</h4>
+                    <pre>@expandedFlow.RequestBody</pre>
+                </div>
+                <div>
+                    <h4>Response headers</h4>
+                    <pre>@expandedFlow.ResponseHeaders</pre>
+                    <h4>Response body preview</h4>
+                    <pre>@expandedFlow.ResponseBody</pre>
+                </div>
+            </div>
+        </BbCardContent>
+    </BbCard>
 }
+
+<BbDialog @bind-Open="linkModalOpen">
+    <BbDialogContent Class="sm:max-w-lg">
+        <BbDialogHeader>
+            <BbDialogTitle>Link @selected.Count flows to a finding</BbDialogTitle>
+            <BbDialogDescription>
+                The selected flow preview becomes verifiable evidence for the finding.
+            </BbDialogDescription>
+        </BbDialogHeader>
+        <div class="field">
+            <label for="link-finding">Finding</label>
+            <BbSelect TValue="string" Value="@linkFindingId" ValueChanged="OnLinkFindingChanged" AriaLabel="Finding">
+                <BbSelectItem Value="@AllFilterValue" Text="Select a finding" />
+                @foreach (var finding in linkFindings)
+                {
+                    <BbSelectItem Value="@finding.Id.ToString()" Text="@($"{finding.Title} ({finding.Severity})")" />
+                }
+            </BbSelect>
+        </div>
+        <div class="field">
+            <label for="link-quote">Quote (optional; defaults to the response preview)</label>
+            <BbTextarea Id="link-quote" @bind-Value="linkQuote" maxlength="2000" rows="4" />
+        </div>
+        @if (linkError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <BbAlertDescription>@linkError</BbAlertDescription>
+            </BbAlert>
+        }
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="CloseLinkModal">Cancel</BbButton>
+            <BbButton OnClick="LinkToFindingAsync" Disabled="@busy" Loading="@busy">Link</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
 
 @code {
+    private const string AllFilterValue = "__all__";
+    private static readonly string[] MethodValues = ["GET", "POST", "PUT", "DELETE", "PATCH"];
+    private static readonly string[] StatusClassValues = ["2xx", "3xx", "4xx", "5xx"];
+    private static readonly int[] PageSizeValues = [50, 100];
+
     private IReadOnlyList<RecordedHttpFlow> flows = [];
     private TrafficStatusView? status;
     private TrafficDetailView? expandedFlow;
     private readonly HashSet<Guid> selected = [];
     private IReadOnlyList<FindingListItem> linkFindings = [];
     private string hostFilter = string.Empty;
-    private string methodFilter = string.Empty;
+    private string methodFilter = AllFilterValue;
     private string pathFilter = string.Empty;
-    private string statusClassFilter = string.Empty;
+    private string statusClassFilter = AllFilterValue;
     private string bodyKeyword = string.Empty;
+    private string minBytesText = string.Empty;
+    private string maxBytesText = string.Empty;
     private long? minBytes;
     private long? maxBytes;
-    private int page = 1;
+    private int currentPage = 1;
     private int pageSize = 50;
     private int total;
     private bool loading = true;
     private bool busy;
     private bool rawLoading;
     private bool linkModalOpen;
+    private bool _confirmDeleteOpen;
+    private bool _confirmPurgeOpen;
     private string? error;
     private string? actionError;
     private string? rawError;
     private string? linkError;
     private string? statusMessage;
-    private string? confirmingAction;
-    private string linkFindingId = string.Empty;
+    private string linkFindingId = AllFilterValue;
     private string linkQuote = string.Empty;
+
+    private string MethodFilterValue => string.IsNullOrWhiteSpace(methodFilter) ? AllFilterValue : methodFilter;
+
+    private string StatusClassFilterValue => string.IsNullOrWhiteSpace(statusClassFilter) ? AllFilterValue : statusClassFilter;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -281,13 +309,13 @@ else
             status = await Api.GetTrafficStatusAsync();
             var result = await Api.ListTrafficAsync(new TrafficFlowQuery(
                 Host: hostFilter,
-                Method: methodFilter,
+                Method: methodFilter == AllFilterValue ? string.Empty : methodFilter,
                 Path: pathFilter,
                 BodyKeyword: bodyKeyword,
-                StatusClass: statusClassFilter,
+                StatusClass: statusClassFilter == AllFilterValue ? string.Empty : statusClassFilter,
                 MinBytes: minBytes,
                 MaxBytes: maxBytes,
-                Page: page,
+                Page: currentPage,
                 PageSize: pageSize));
             flows = result.Items;
             total = result.Total;
@@ -303,72 +331,76 @@ else
         }
     }
 
-    private async Task OnHostChangedAsync(ChangeEventArgs args)
+    private async Task OnHostChangedAsync(string value)
     {
-        hostFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        hostFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnMethodChangedAsync(ChangeEventArgs args)
+    private async Task OnMethodChangedAsync(string value)
     {
-        methodFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        methodFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnPathChangedAsync(ChangeEventArgs args)
+    private async Task OnPathChangedAsync(string value)
     {
-        pathFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        pathFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    private async Task OnStatusChangedAsync(string value)
     {
-        statusClassFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        statusClassFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnBodyChangedAsync(ChangeEventArgs args)
+    private async Task OnBodyChangedAsync(string value)
     {
-        bodyKeyword = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        bodyKeyword = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnPageSizeChangedAsync(ChangeEventArgs args)
+    private async Task OnMinBytesChangedAsync(string value)
     {
-        if (int.TryParse(args.Value?.ToString(), out var size) && size is 50 or 100)
+        minBytesText = value;
+        minBytes = long.TryParse(value, out var parsed) && parsed >= 0 ? parsed : null;
+        currentPage = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnMaxBytesChangedAsync(string value)
+    {
+        maxBytesText = value;
+        maxBytes = long.TryParse(value, out var parsed) && parsed >= 0 ? parsed : null;
+        currentPage = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChangedAsync(int nextPage)
+    {
+        currentPage = nextPage;
+        await LoadAsync();
+    }
+
+    private async Task OnPageSizeChangedAsync(int nextSize)
+    {
+        if (nextSize is 50 or 100)
         {
-            pageSize = size;
-            page = 1;
+            pageSize = nextSize;
+            currentPage = 1;
             await LoadAsync();
         }
     }
 
-    private async Task PreviousPageAsync()
+    private void ToggleSelection(Guid id, bool value)
     {
-        if (page > 1)
-        {
-            page--;
-            await LoadAsync();
-        }
-    }
-
-    private async Task NextPageAsync()
-    {
-        if (page * pageSize < total)
-        {
-            page++;
-            await LoadAsync();
-        }
-    }
-
-    private void ToggleSelection(Guid id, ChangeEventArgs args)
-    {
-        if (args.Value is true)
+        if (value)
         {
             selected.Add(id);
         }
@@ -379,6 +411,14 @@ else
     }
 
     private void ClearSelection() => selected.Clear();
+
+    private void CloseDetail() => expandedFlow = null;
+
+    private void OpenDeleteConfirm() => _confirmDeleteOpen = true;
+
+    private void OpenPurgeConfirm() => _confirmPurgeOpen = true;
+
+    private void OnLinkFindingChanged(string value) => linkFindingId = value;
 
     private async Task ToggleDetailAsync(Guid id)
     {
@@ -429,16 +469,16 @@ else
     {
         linkError = null;
         linkQuote = string.Empty;
-        linkFindingId = string.Empty;
+        linkFindingId = AllFilterValue;
         linkModalOpen = true;
         try
         {
             var first = flows.FirstOrDefault(flow => selected.Contains(flow.Id));
             if (first is not null)
             {
-                var page = await Api.ListFindingsAsync(new FindingSearchQuery(
+                var findingsPage = await Api.ListFindingsAsync(new FindingSearchQuery(
                     EngagementId: first.EngagementId, PageSize: 100));
-                linkFindings = page.Items;
+                linkFindings = findingsPage.Items;
             }
         }
         catch (Exception exception) when (
@@ -484,14 +524,6 @@ else
 
     private async Task DeleteHostAsync()
     {
-        if (confirmingAction != "delete-host")
-        {
-            confirmingAction = "delete-host";
-            statusMessage = "Press delete again to remove all flows for this host.";
-            return;
-        }
-
-        confirmingAction = null;
         busy = true;
         try
         {
@@ -513,14 +545,6 @@ else
 
     private async Task PurgeAsync()
     {
-        if (confirmingAction != "purge")
-        {
-            confirmingAction = "purge";
-            statusMessage = "Press purge again to delete every traffic flow for this tenant.";
-            return;
-        }
-
-        confirmingAction = null;
         busy = true;
         try
         {
@@ -540,12 +564,12 @@ else
         }
     }
 
-    private static string StatusClass(int status) => status switch
+    private static BadgeVariant StatusVariant(int status) => status switch
     {
-        >= 200 and < 300 => "badge ok",
-        >= 300 and < 400 => "badge",
-        >= 400 and < 500 => "badge warn",
-        >= 500 => "badge danger",
-        _ => "badge"
+        >= 200 and < 300 => BadgeVariant.Success,
+        >= 300 and < 400 => BadgeVariant.Secondary,
+        >= 400 and < 500 => BadgeVariant.Warning,
+        >= 500 => BadgeVariant.Destructive,
+        _ => BadgeVariant.Secondary
     };
 }

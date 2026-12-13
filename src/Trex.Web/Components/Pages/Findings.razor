@@ -15,246 +15,254 @@
         </p>
     </div>
     <div class="actions">
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (actionError is not null)
 {
-    <div class="alert error" role="alert">@actionError</div>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@actionError</BbAlertDescription>
+    </BbAlert>
 }
 
-<section class="panel" aria-label="Finding filters">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="finding-search">Search</label>
-            <input id="finding-search" type="search" placeholder="Title, summary, host, CWE"
-                   value="@searchText" @oninput="OnSearchInputAsync" />
+<BbCard>
+    <BbCardHeader>
+        <BbCardTitle>Filters</BbCardTitle>
+    </BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-4">
+            <div class="field">
+                <label for="finding-search">Search</label>
+                <BbInput Id="finding-search" Type="InputType.Search" Placeholder="Title, summary, host, CWE"
+                         Value="@searchText" ValueChanged="OnSearchInputAsync" />
+            </div>
+            <div class="field">
+                <label for="finding-status">Status</label>
+                <BbSelect TValue="string" Value="@statusFilter" ValueChanged="OnStatusChangedAsync" AriaLabel="Finding status">
+                    <BbSelectItem Value="@AllFilterValue" Text="All statuses" />
+                    @foreach (var status in Enum.GetValues<FindingStatus>())
+                    {
+                        <BbSelectItem Value="@status.ToString()" Text="@status.ToString()" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="finding-severity">Severity</label>
+                <BbSelect TValue="string" Value="@severityFilter" ValueChanged="OnSeverityChangedAsync" AriaLabel="Finding severity">
+                    <BbSelectItem Value="@AllFilterValue" Text="All severities" />
+                    @foreach (var severity in SeverityValues)
+                    {
+                        <BbSelectItem Value="@severity" Text="@severity" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label>Matches</label>
+                <p class="toolbar-count">@total findings</p>
+            </div>
         </div>
-        <div class="field">
-            <label for="finding-status">Status</label>
-            <select id="finding-status" value="@statusFilter" @onchange="OnStatusChangedAsync">
-                <option value="">All statuses</option>
-                @foreach (var status in Enum.GetValues<FindingStatus>())
-                {
-                    <option value="@status">@status</option>
-                }
-            </select>
-        </div>
-        <div class="field">
-            <label for="finding-severity">Severity</label>
-            <select id="finding-severity" value="@severityFilter" @onchange="OnSeverityChangedAsync">
-                <option value="">All severities</option>
-                <option value="Critical">Critical</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-                <option value="Info">Info</option>
-            </select>
-        </div>
-        <div class="field">
-            <label>Matches</label>
-            <p class="toolbar-count">@total findings</p>
-        </div>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
 
 @if (loading)
 {
-    <p role="status" aria-live="polite">Loading findings…</p>
+    <PageSkeleton Rows="6" Label="Loading findings…" />
 }
 else if (error is not null)
 {
-    <div class="alert error" role="alert">
-        <p>@error</p>
-        <button type="button" @onclick="LoadAsync">Retry</button>
-    </div>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync">Retry</BbButton>
+    </BbAlert>
 }
 else if (findings.Count == 0)
 {
-    <div class="alert info">No findings match these filters.</div>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No findings match these filters.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="table-wrap panel">
-        <table>
-            <caption>Tenant @Api.TenantId findings</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Title</th>
-                    <th scope="col">Engagement</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Target</th>
-                    <th scope="col">Evidence</th>
-                    <th scope="col">Retests</th>
-                    <th scope="col">Updated (UTC)</th>
-                    <th scope="col">Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var finding in findings)
-                {
-                    <tr @key="finding.Id">
-                        <td>
-                            <span class="@SeverityClass(finding.Severity)">@finding.Severity</span>
+    <BbCard>
+        <BbCardContent>
+            <BbDataTable TData="FindingListItem" Data="@findings" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="@($"Tenant {Api.TenantId} findings")">
+                <Columns>
+                    <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => f.Severity)" Header="Severity">
+                        <CellTemplate Context="finding">
+                            <StatusBadge Status="@finding.Severity" />
                             <span class="meta">@finding.CvssScore.ToString("0.0")</span>
-                        </td>
-                        <td>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => f.Title)" Header="Title">
+                        <CellTemplate Context="finding">
                             <strong>@finding.Title</strong>
                             @if (finding.CweId is not null)
                             {
                                 <span class="meta"> · @finding.CweId</span>
                             }
-                        </td>
-                        <td>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => f.EngagementName)" Header="Engagement">
+                        <CellTemplate Context="finding">
                             <a href="@($"/engagements/{finding.EngagementId}?tab=findings")">
                                 @(string.IsNullOrWhiteSpace(finding.EngagementName)
                                     ? finding.EngagementId.ToString("D")[..8]
                                     : finding.EngagementName)
                             </a>
-                        </td>
-                        <td><span class="badge">@finding.Status</span></td>
-                        <td>@finding.AffectedHost:@finding.AffectedPort</td>
-                        <td>@finding.EvidenceCount</td>
-                        <td>@finding.RetestCount (@(finding.LatestRetest ?? "—"))</td>
-                        <td>@finding.UpdatedAtUtc.ToString("u")</td>
-                        <td>
-                            <button type="button" class="secondary small"
-                                    @onclick="() => OpenDetailAsync(finding.Id)">Open</button>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <div class="pagination">
-            <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
-            <div class="actions">
-                <button type="button" class="secondary small" disabled="@(page <= 1 || loading)"
-                        @onclick="PreviousPageAsync">Previous</button>
-                <button type="button" class="secondary small"
-                        disabled="@(page * pageSize >= total || loading)"
-                        @onclick="NextPageAsync">Next</button>
-            </div>
-        </div>
-    </div>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="FindingListItem" TValue="FindingStatus" Property="@(f => f.Status)" Header="Status">
+                        <CellTemplate Context="finding">
+                            <StatusBadge Status="@finding.Status" />
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => $"{f.AffectedHost}:{f.AffectedPort}")" Header="Target" />
+                    <BbDataTableColumn TData="FindingListItem" TValue="int" Property="@(f => f.EvidenceCount)" Header="Evidence" />
+                    <BbDataTableColumn TData="FindingListItem" TValue="int" Property="@(f => f.RetestCount)" Header="Retests">
+                        <CellTemplate Context="finding">
+                            @finding.RetestCount (@(finding.LatestRetest ?? "—"))
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="FindingListItem" TValue="DateTimeOffset" Property="@(f => f.UpdatedAtUtc)" Header="Updated (UTC)">
+                        <CellTemplate Context="finding">@finding.UpdatedAtUtc.ToString("u")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="FindingListItem" TValue="Guid" Property="@(f => f.Id)" Header="Action">
+                        <CellTemplate Context="finding">
+                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small"
+                                      OnClick="() => OpenDetailAsync(finding.Id)">Open</BbButton>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+            <PaginationBar Page="@currentPage" PageSize="@pageSize" TotalCount="@total" Disabled="@loading"
+                           OnPageChanged="OnPageChangedAsync" OnPageSizeChanged="OnPageSizeChangedAsync" />
+        </BbCardContent>
+    </BbCard>
 }
 
-@if (detail is not null)
-{
-    <div class="modal-backdrop" @onclick="CloseDetail">
-        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="finding-detail-heading"
-               @onclick:stopPropagation="true">
-            <div class="detail-header">
-                <h2 id="finding-detail-heading">@detail.Finding.Title</h2>
-                <button type="button" class="ghost" @onclick="CloseDetail">Close</button>
+<BbSheet @bind-Open="_detailOpen" Side="SheetSide.Right">
+    <BbSheetContent Class="sm:max-w-xl overflow-y-auto">
+        <BbSheetHeader>
+            <BbSheetTitle>@(detail?.Finding.Title ?? "Finding detail")</BbSheetTitle>
+            <BbSheetDescription>
+                Finding detail, evidence, transitions, and retests for @Api.TenantId.
+            </BbSheetDescription>
+        </BbSheetHeader>
+
+        @if (detailLoading)
+        {
+            <PageSkeleton Rows="4" Label="Loading finding…" />
+        }
+        else if (detailError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <BbAlertDescription>@detailError</BbAlertDescription>
+            </BbAlert>
+        }
+        else if (detail is not null)
+        {
+            <p>
+                <StatusBadge Status="@detail.Finding.Severity" />
+                <StatusBadge Status="@detail.Finding.Status" />
+                <span class="meta">CVSS @detail.Finding.CvssScore.ToString("0.0") · @detail.Finding.AffectedHost:@detail.Finding.AffectedPort</span>
+            </p>
+            <p>@detail.Summary</p>
+            <p class="meta">Original claim: @detail.OriginalClaim</p>
+            <p class="meta">
+                Vector @detail.CvssV4Vector · source @detail.SourceKind · created by
+                @detail.CreatedBy at @detail.CreatedAtUtc.ToString("u")
+            </p>
+
+            <h3>Severity review</h3>
+            <div class="field">
+                <label for="review-vector">CVSS v4 vector</label>
+                <BbInput Id="review-vector" @bind-Value="reviewVector" maxlength="200" />
             </div>
-            @if (detailLoading)
+            <div class="field">
+                <label for="review-score">CVSS score</label>
+                <BbInput Id="review-score" Type="InputType.Number" @bind-Value="reviewScoreText" />
+            </div>
+            <div class="actions">
+                <BbButton OnClick="ReviewSeverityAsync" Disabled="@busy" Loading="@busy">
+                    Record human review
+                </BbButton>
+            </div>
+
+            <h3>Evidence (@detail.Evidence.Count)</h3>
+            @if (detail.Evidence.Count == 0)
             {
-                <p role="status">Loading finding…</p>
-            }
-            else if (detailError is not null)
-            {
-                <p class="alert error" role="alert">@detailError</p>
+                <p class="muted">No evidence references yet.</p>
             }
             else
             {
-                <p>
-                    <span class="@SeverityClass(detail.Finding.Severity)">@detail.Finding.Severity</span>
-                    <span class="badge">@detail.Finding.Status</span>
-                    <span class="meta">CVSS @detail.Finding.CvssScore.ToString("0.0") · @detail.Finding.AffectedHost:@detail.Finding.AffectedPort</span>
-                </p>
-                <p>@detail.Summary</p>
-                <p class="meta">Original claim: @detail.OriginalClaim</p>
-                <p class="meta">
-                    Vector @detail.CvssV4Vector · source @detail.SourceKind · created by
-                    @detail.CreatedBy at @detail.CreatedAtUtc.ToString("u")
-                </p>
-
-                <h3>Severity review</h3>
-                <div class="field">
-                    <label for="review-vector">CVSS v4 vector</label>
-                    <input id="review-vector" @bind="reviewVector" maxlength="200" />
-                </div>
-                <div class="field">
-                    <label for="review-score">CVSS score</label>
-                    <input id="review-score" type="number" min="0" max="10" step="0.1" @bind="reviewScore" />
-                </div>
-                <div class="actions">
-                    <button type="button" @onclick="ReviewSeverityAsync" disabled="@busy">
-                        Record human review
-                    </button>
-                </div>
-
-                <h3>Evidence (@detail.Evidence.Count)</h3>
-                @if (detail.Evidence.Count == 0)
-                {
-                    <p class="muted">No evidence references yet.</p>
-                }
-                else
-                {
-                    <ul class="list-plain">
-                        @foreach (var evidence in detail.Evidence)
-                        {
-                            <li>
-                                <span class="mono">@evidence.EvidenceId.ToString("D")[..8]</span>
-                                @evidence.Direction · SHA-256 @evidence.Sha256[..12]…
-                            </li>
-                        }
-                    </ul>
-                }
-
-                <h3>Transitions</h3>
-                <div class="table-wrap">
-                    <table>
-                        <thead>
-                            <tr><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Actor</th><th scope="col">Time</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var transition in detail.Transitions)
-                            {
-                                <tr>
-                                    <td>@transition.Kind</td>
-                                    <td>@transition.FromStatus → @transition.ToStatus</td>
-                                    <td>@transition.ActorId</td>
-                                    <td>@transition.OccurredAtUtc.ToString("u")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-
-                <h3>Retests (@detail.Retests.Count)</h3>
-                @if (detail.Retests.Count == 0)
-                {
-                    <p class="muted">No retests recorded.</p>
-                }
-                else
-                {
-                    <ul class="list-plain">
-                        @foreach (var retest in detail.Retests)
-                        {
-                            <li>
-                                <strong>@retest.Result</strong> · @retest.Method v@retest.ToolVersion ·
-                                @retest.RetestedAtUtc.ToString("u")
-                                <span class="meta"> · RoE @retest.RoeReference</span>
-                            </li>
-                        }
-                    </ul>
-                }
+                <ul class="list-plain">
+                    @foreach (var evidence in detail.Evidence)
+                    {
+                        <li>
+                            <span class="mono">@evidence.EvidenceId.ToString("D")[..8]</span>
+                            @evidence.Direction · SHA-256 @evidence.Sha256[..12]…
+                        </li>
+                    }
+                </ul>
             }
-        </aside>
-    </div>
-}
+
+            <h3>Transitions</h3>
+            @if (detail.Transitions.Count == 0)
+            {
+                <p class="muted">No transitions recorded.</p>
+            }
+            else
+            {
+                <BbDataTable TData="FindingTransitionView" Data="@detail.Transitions" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Finding transitions">
+                    <Columns>
+                        <BbDataTableColumn TData="FindingTransitionView" TValue="string" Property="@(t => t.Kind)" Header="Kind" />
+                        <BbDataTableColumn TData="FindingTransitionView" TValue="string" Property="@(t => $"{t.FromStatus} → {t.ToStatus}")" Header="Status">
+                            <CellTemplate Context="transition">@transition.FromStatus → @transition.ToStatus</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="FindingTransitionView" TValue="string" Property="@(t => t.ActorId)" Header="Actor" />
+                        <BbDataTableColumn TData="FindingTransitionView" TValue="DateTimeOffset" Property="@(t => t.OccurredAtUtc)" Header="Time (UTC)">
+                            <CellTemplate Context="transition">@transition.OccurredAtUtc.ToString("u")</CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            }
+
+            <h3>Retests (@detail.Retests.Count)</h3>
+            @if (detail.Retests.Count == 0)
+            {
+                <p class="muted">No retests recorded.</p>
+            }
+            else
+            {
+                <ul class="list-plain">
+                    @foreach (var retest in detail.Retests)
+                    {
+                        <li>
+                            <strong>@retest.Result</strong> · @retest.Method v@retest.ToolVersion ·
+                            @retest.RetestedAtUtc.ToString("u")
+                            <span class="meta"> · RoE @retest.RoeReference</span>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </BbSheetContent>
+</BbSheet>
 
 @code {
     private IReadOnlyList<FindingListItem> findings = [];
     private FindingDetailView? detail;
+    private bool _detailOpen;
     private string searchText = string.Empty;
-    private string statusFilter = string.Empty;
-    private string severityFilter = string.Empty;
-    private int page = 1;
+    private const string AllFilterValue = "__all__";
+    private static readonly string[] SeverityValues = ["Critical", "High", "Medium", "Low", "Info"];
+    private string statusFilter = AllFilterValue;
+    private string severityFilter = AllFilterValue;
+    private int currentPage = 1;
     private int pageSize = 20;
     private int total;
     private bool loading = true;
@@ -265,7 +273,7 @@ else
     private string? actionError;
     private string? statusMessage;
     private string reviewVector = string.Empty;
-    private decimal reviewScore;
+    private string reviewScoreText = string.Empty;
     private CancellationTokenSource? searchCancellation;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -282,8 +290,8 @@ else
             var result = await Api.ListFindingsAsync(new FindingSearchQuery(
                 Q: searchText,
                 Status: status,
-                Severity: severityFilter,
-                Page: page,
+                Severity: severityFilter == AllFilterValue ? string.Empty : severityFilter,
+                Page: currentPage,
                 PageSize: pageSize));
             findings = result.Items;
             total = result.Total;
@@ -299,16 +307,16 @@ else
         }
     }
 
-    private async Task OnSearchInputAsync(ChangeEventArgs args)
+    private async Task OnSearchInputAsync(string value)
     {
-        searchText = args.Value?.ToString() ?? string.Empty;
+        searchText = value;
         searchCancellation?.Cancel();
         searchCancellation?.Dispose();
         searchCancellation = new CancellationTokenSource();
         try
         {
             await Task.Delay(250, searchCancellation.Token);
-            page = 1;
+            currentPage = 1;
             await LoadAsync();
         }
         catch (OperationCanceledException)
@@ -317,36 +325,31 @@ else
         }
     }
 
-    private async Task OnStatusChangedAsync(ChangeEventArgs args)
+    private async Task OnStatusChangedAsync(string value)
     {
-        statusFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        statusFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnSeverityChangedAsync(ChangeEventArgs args)
+    private async Task OnSeverityChangedAsync(string value)
     {
-        severityFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        severityFilter = value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task PreviousPageAsync()
+    private async Task OnPageChangedAsync(int nextPage)
     {
-        if (page > 1)
-        {
-            page--;
-            await LoadAsync();
-        }
+        currentPage = nextPage;
+        await LoadAsync();
     }
 
-    private async Task NextPageAsync()
+    private async Task OnPageSizeChangedAsync(int nextSize)
     {
-        if (page * pageSize < total)
-        {
-            page++;
-            await LoadAsync();
-        }
+        pageSize = nextSize;
+        currentPage = 1;
+        await LoadAsync();
     }
 
     private async Task OpenDetailAsync(Guid findingId)
@@ -354,12 +357,13 @@ else
         detail = null;
         detailError = null;
         detailLoading = true;
+        _detailOpen = true;
         actionError = null;
         try
         {
             detail = await Api.GetFindingAsync(findingId);
             reviewVector = detail.CvssV4Vector;
-            reviewScore = detail.Finding.CvssScore;
+            reviewScoreText = detail.Finding.CvssScore.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         }
         catch (Exception exception) when (
             exception is GovernanceApiException or HttpRequestException)
@@ -372,7 +376,7 @@ else
         }
     }
 
-    private void CloseDetail() => detail = null;
+    private void CloseDetail() => _detailOpen = false;
 
     private async Task ReviewSeverityAsync()
     {
@@ -385,9 +389,14 @@ else
         actionError = null;
         try
         {
+            var score = decimal.TryParse(
+                reviewScoreText, System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                    ? parsed
+                    : detail.Finding.CvssScore;
             await Api.ReviewFindingSeverityAsync(
                 detail.Finding.Id,
-                new ReviewFindingSeverityRequest(reviewVector, reviewScore));
+                new ReviewFindingSeverityRequest(reviewVector, score));
             statusMessage = "Severity review recorded.";
             await OpenDetailAsync(detail.Finding.Id);
             await LoadAsync();
@@ -402,13 +411,4 @@ else
             busy = false;
         }
     }
-
-    private static string SeverityClass(string severity) => severity switch
-    {
-        "Critical" => "severity severity-critical",
-        "High" => "severity severity-high",
-        "Medium" => "severity severity-medium",
-        "Low" => "severity severity-low",
-        _ => "severity severity-info"
-    };
 }
