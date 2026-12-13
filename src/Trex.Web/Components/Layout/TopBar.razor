@@ -54,6 +54,7 @@
             <div class="user-menu-panel">
                 <p class="meta">Tenant: <strong>@session.TenantId</strong></p>
                 <p class="meta">Roles: @string.Join(", ", session.Roles)</p>
+                <p><a href="/account/password">Change password</a></p>
                 <form method="post" action="/logout">
                     <button type="submit" class="secondary">Sign out</button>
                 </form>

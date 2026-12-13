@@ -110,6 +110,69 @@ app.MapPost(
     .DisableAntiforgery();
 
 app.MapPost(
+        "/login/account",
+        async (HttpContext context, IHttpClientFactory clients) =>
+        {
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            var email = form["email"].ToString();
+            var password = form["password"].ToString();
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            {
+                return Results.Redirect("/login?error=Enter%20your%20email%20and%20password.");
+            }
+
+            var client = clients.CreateClient("TrexApi");
+            using var response = await client.PostAsJsonAsync(
+                "/auth/accounts/login",
+                new { email, password },
+                JsonSerializerOptions.Web,
+                context.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = response.StatusCode == System.Net.HttpStatusCode.TooManyRequests
+                    ? "Too many attempts. Try again later."
+                    : await ReadIdentityErrorAsync(response, context.RequestAborted);
+                return Results.Redirect($"/login?error={Uri.EscapeDataString(message)}");
+            }
+
+            RelaySessionCookie(context, response, sessionCookieName);
+            return Results.Redirect("/dashboard");
+        })
+    .DisableAntiforgery();
+
+app.MapPost(
+        "/account/password/change",
+        async (HttpContext context, IHttpClientFactory clients) =>
+        {
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            var currentPassword = form["currentPassword"].ToString();
+            var newPassword = form["newPassword"].ToString();
+            var confirmPassword = form["confirmPassword"].ToString();
+            if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+            {
+                return Results.Redirect(
+                    "/account/password?error=New%20passwords%20do%20not%20match.");
+            }
+
+            var client = clients.CreateClient("TrexApi");
+            using var response = await client.PostAsJsonAsync(
+                "/auth/accounts/change-password",
+                new { currentPassword, newPassword },
+                JsonSerializerOptions.Web,
+                context.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = await ReadIdentityErrorAsync(response, context.RequestAborted);
+                return Results.Redirect(
+                    $"/account/password?error={Uri.EscapeDataString(message)}");
+            }
+
+            RelaySessionCookie(context, response, sessionCookieName);
+            return Results.Redirect("/account/password?status=Password%20changed.");
+        })
+    .DisableAntiforgery();
+
+app.MapPost(
         "/logout",
         async (HttpContext context, IHttpClientFactory clients) =>
         {
@@ -170,6 +233,38 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+static void RelaySessionCookie(
+    HttpContext context,
+    HttpResponseMessage response,
+    string sessionCookieName)
+{
+    if (!response.Headers.TryGetValues("Set-Cookie", out var cookies))
+    {
+        return;
+    }
+
+    foreach (var cookie in cookies)
+    {
+        if (!cookie.StartsWith($"{sessionCookieName}=", StringComparison.Ordinal))
+        {
+            continue;
+        }
+
+        var value = cookie.Split(';', 2)[0][(sessionCookieName.Length + 1)..];
+        context.Response.Cookies.Append(
+            sessionCookieName,
+            value,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = context.Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                IsEssential = true
+            });
+    }
+}
 
 static async Task<string> ReadIdentityErrorAsync(
     HttpResponseMessage response,

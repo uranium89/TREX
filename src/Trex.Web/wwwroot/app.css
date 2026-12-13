@@ -1547,3 +1547,15 @@ input[type="color"] {
 @media (max-width: 800px) {
     .log-line { grid-template-columns: 1fr; }
 }
+
+
+.login-federated {
+    margin-top: 1.1rem;
+    border-top: 1px solid var(--line);
+    padding-top: 0.8rem;
+}
+
+.login-federated summary {
+    cursor: pointer;
+    font-weight: 700;
+}
