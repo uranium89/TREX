@@ -3,251 +3,296 @@
 @using Trex.Application.Governance.Contracts
 @using Trex.Domain.Engagements
 @inject Trex.Web.Governance.GovernanceApiClient Api
+@inject ToastService Toasts
 
 <PageTitle>Dashboard · TREX</PageTitle>
 
-<h1>Dashboard</h1>
-<p class="lede">
-    Tenant <strong>@Api.TenantId</strong> · cross-engagement posture, approvals, findings, and
-    budget telemetry. Counts never include another tenant.
-</p>
-
-<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
-
-@if (loading)
-{
-    <p role="status" aria-live="polite">Loading dashboard…</p>
-}
-else if (loadError is not null)
-{
-    <div class="alert error" role="alert">
-        <h2>Could not load the dashboard</h2>
-        <p>@loadError</p>
-        <button type="button" @onclick="LoadAsync">Retry</button>
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Dashboard</h1>
+        <p class="text-sm text-muted-foreground">
+            Tenant <strong>@Api.TenantId</strong> · cross-engagement posture, approvals, findings, and
+            budget telemetry. Counts never include another tenant.
+        </p>
     </div>
-}
-else if (summary is not null)
-{
-    @if (actionError is not null)
-    {
-        <div class="alert error" role="alert">@actionError</div>
-    }
 
-    @if (summary.GlobalStopActive)
+    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+
+    @if (loading)
     {
-        <div class="stop-banner" role="alert">
-            <h2>Global stop is active</h2>
-            <p>@(summary.GlobalStopReason ?? "All work is halted.")</p>
-            <div class="actions">
-                @if (confirmingAction == "clear-global-stop")
-                {
-                    <button type="button" class="secondary" @onclick="ClearGlobalStopAsync" disabled="@busy">
-                        Confirm clear global stop
-                    </button>
-                    <button type="button" class="ghost" @onclick="CancelConfirmation">Cancel</button>
-                }
-                else
-                {
-                    <button type="button" class="secondary" @onclick='() => Confirm("clear-global-stop")'
-                            disabled="@busy">
+        <PageSkeleton Cards="5" Rows="4" Label="Loading dashboard…" />
+    }
+    else if (loadError is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <ChildContent>
+                <LucideIcon Name="triangle-alert" Size="16" />
+                <BbAlertTitle>Could not load the dashboard</BbAlertTitle>
+                <BbAlertDescription>@loadError</BbAlertDescription>
+            </ChildContent>
+            <Actions>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync">Retry</BbButton>
+            </Actions>
+        </BbAlert>
+    }
+    else if (summary is not null)
+    {
+        @if (actionError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <LucideIcon Name="triangle-alert" Size="16" />
+                <BbAlertDescription>@actionError</BbAlertDescription>
+            </BbAlert>
+        }
+
+        @if (summary.GlobalStopActive)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <ChildContent>
+                    <LucideIcon Name="octagon-alert" Size="16" />
+                    <BbAlertTitle>Global stop is active</BbAlertTitle>
+                    <BbAlertDescription>@(summary.GlobalStopReason ?? "All work is halted.")</BbAlertDescription>
+                </ChildContent>
+                <Actions>
+                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small"
+                              Disabled="@busy" OnClick="PromptClearGlobalStop">
                         Clear global stop
-                    </button>
-                }
-            </div>
+                    </BbButton>
+                </Actions>
+            </BbAlert>
+        }
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <BbCard>
+                <BbCardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <BbCardTitle class="text-sm font-medium">Active runs</BbCardTitle>
+                    <LucideIcon Name="activity" Size="16" Class="text-muted-foreground" />
+                </BbCardHeader>
+                <BbCardContent>
+                    <div class="text-2xl font-bold">@(summary.EngagementsByState.Running + summary.EngagementsByState.Paused)</div>
+                    <p class="text-xs text-muted-foreground">@summary.EngagementsByState.Running running · @summary.EngagementsByState.Paused paused</p>
+                </BbCardContent>
+            </BbCard>
+
+            <BbCard>
+                <BbCardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <BbCardTitle class="text-sm font-medium">Pending approvals</BbCardTitle>
+                    <LucideIcon Name="shield-check" Size="16" Class="text-muted-foreground" />
+                </BbCardHeader>
+                <BbCardContent>
+                    <div class="text-2xl font-bold">@summary.PendingApprovalsCount</div>
+                    <a class="text-xs text-primary underline-offset-4 hover:underline" href="/system/approvals">Review approvals</a>
+                </BbCardContent>
+            </BbCard>
+
+            <BbCard>
+                <BbCardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <BbCardTitle class="text-sm font-medium">Critical / High</BbCardTitle>
+                    <LucideIcon Name="triangle-alert" Size="16" Class="text-muted-foreground" />
+                </BbCardHeader>
+                <BbCardContent>
+                    <div class="text-2xl font-bold">@(summary.FindingsBySeverity.Critical + summary.FindingsBySeverity.High)</div>
+                    <a class="text-xs text-primary underline-offset-4 hover:underline" href="/findings">Open findings</a>
+                </BbCardContent>
+            </BbCard>
+
+            <BbCard>
+                <BbCardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <BbCardTitle class="text-sm font-medium">Total findings</BbCardTitle>
+                    <LucideIcon Name="file-warning" Size="16" Class="text-muted-foreground" />
+                </BbCardHeader>
+                <BbCardContent>
+                    <div class="text-2xl font-bold">@summary.FindingsBySeverity.Total</div>
+                    <p class="text-xs text-muted-foreground">@summary.FindingsBySeverity.VerifiedCount verified · @summary.FindingsBySeverity.PendingCount proposed</p>
+                </BbCardContent>
+            </BbCard>
+
+            <BbCard>
+                <BbCardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <BbCardTitle class="text-sm font-medium">Tokens consumed</BbCardTitle>
+                    <LucideIcon Name="cpu" Size="16" Class="text-muted-foreground" />
+                </BbCardHeader>
+                <BbCardContent>
+                    <div class="text-2xl font-bold">@summary.TotalTokensUsed.ToString("N0")</div>
+                    <p class="text-xs text-muted-foreground">@summary.TotalActiveWorkers active workers</p>
+                </BbCardContent>
+            </BbCard>
         </div>
-    }
 
-    <div class="kpi-grid">
-        <section class="card kpi">
-            <h2>Active runs</h2>
-            <p class="kpi-value">@(summary.EngagementsByState.Running + summary.EngagementsByState.Paused)</p>
-            <p class="meta">@summary.EngagementsByState.Running running · @summary.EngagementsByState.Paused paused</p>
-        </section>
-        <section class="card kpi">
-            <h2>Pending approvals</h2>
-            <p class="kpi-value">@summary.PendingApprovalsCount</p>
-            <a href="/system/approvals">Review approvals</a>
-        </section>
-        <section class="card kpi">
-            <h2>Critical / High</h2>
-            <p class="kpi-value">@(summary.FindingsBySeverity.Critical + summary.FindingsBySeverity.High)</p>
-            <a href="/findings">Open findings</a>
-        </section>
-        <section class="card kpi">
-            <h2>Total findings</h2>
-            <p class="kpi-value">@summary.FindingsBySeverity.Total</p>
-            <p class="meta">@summary.FindingsBySeverity.VerifiedCount verified · @summary.FindingsBySeverity.PendingCount proposed</p>
-        </section>
-        <section class="card kpi">
-            <h2>Tokens consumed</h2>
-            <p class="kpi-value">@summary.TotalTokensUsed.ToString("N0")</p>
-            <p class="meta">@summary.TotalActiveWorkers active workers</p>
-        </section>
-    </div>
-
-    <section class="panel" aria-labelledby="active-heading">
-        <h2 id="active-heading">Active engagements</h2>
-        @if (summary.ActiveEngagements.Count == 0)
-        {
-            <p class="muted">
-                @if (summary.EngagementsByState.Total == 0)
+        <BbCard aria-labelledby="active-heading">
+            <BbCardHeader>
+                <BbCardTitle id="active-heading">Active engagements</BbCardTitle>
+            </BbCardHeader>
+            <BbCardContent>
+                @if (summary.ActiveEngagements.Count == 0)
                 {
-                    <span>No engagements yet. <a href="/engagements">Create the first task</a>.</span>
-                }
-                else
-                {
-                    <span>No engagements are currently running or awaiting approval.
-                        <a href="/engagements">Open tasks</a>.</span>
-                }
-            </p>
-        }
-        else
-        {
-            <div class="card-grid">
-                @foreach (var engagement in summary.ActiveEngagements)
-                {
-                    <article class="card" @key="engagement.Id">
-                        <div class="detail-header">
-                            <h3><a href="@($"/engagements/{engagement.Id}")">@engagement.Name</a></h3>
-                            <span class="@StateClass(engagement.State)">@engagement.State</span>
-                        </div>
-                        <p class="meta">Updated @engagement.UpdatedAtUtc.ToString("u")</p>
-                        <div class="actions">
-                            <a class="button-link" href="@($"/engagements/{engagement.Id}")">Open</a>
-                            @if (engagement.State == EngagementState.Running)
-                            {
-                                <button type="button" class="secondary"
-                                        disabled="@busy"
-                                        @onclick='() => RequestTransitionAsync(engagement.Id, "pause")'>
-                                    @(Confirming(engagement.Id, "pause") ? "Confirm pause" : "Pause")
-                                </button>
-                            }
-                            else if (engagement.State == EngagementState.Paused)
-                            {
-                                <button type="button" class="secondary"
-                                        disabled="@busy"
-                                        @onclick='() => RequestTransitionAsync(engagement.Id, "resume")'>
-                                    @(Confirming(engagement.Id, "resume") ? "Confirm resume" : "Resume")
-                                </button>
-                            }
-                        </div>
-                    </article>
-                }
-            </div>
-        }
-    </section>
-
-    <div class="grid two">
-        <section class="panel" aria-labelledby="severity-heading">
-            <h2 id="severity-heading">Findings by severity</h2>
-            @if (summary.FindingsBySeverity.Total == 0)
-            {
-                <p class="muted">No findings recorded for this tenant.</p>
-            }
-            else
-            {
-                <div class="table-wrap">
-                    <table>
-                        <caption>CVSS-based severity buckets</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Severity</th>
-                                <th scope="col">Count</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr><td><span class="severity severity-critical">Critical</span></td><td>@summary.FindingsBySeverity.Critical</td></tr>
-                            <tr><td><span class="severity severity-high">High</span></td><td>@summary.FindingsBySeverity.High</td></tr>
-                            <tr><td><span class="severity severity-medium">Medium</span></td><td>@summary.FindingsBySeverity.Medium</td></tr>
-                            <tr><td><span class="severity severity-low">Low</span></td><td>@summary.FindingsBySeverity.Low</td></tr>
-                            <tr><td><span class="severity severity-info">Info</span></td><td>@summary.FindingsBySeverity.Info</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </section>
-
-        <section class="panel" aria-labelledby="stop-heading">
-            <h2 id="stop-heading">Global stop</h2>
-            <p class="muted">
-                A global stop halts all tenants and engagements. It requires a reason and a second
-                confirmation, and is audited.
-            </p>
-            <div class="field">
-                <label for="global-stop-reason">Reason</label>
-                <input id="global-stop-reason" @bind="globalStopReason" maxlength="1000" />
-            </div>
-            <div class="actions">
-                @if (confirmingAction == "stop-global")
-                {
-                    <button type="button" class="danger" @onclick="StopGlobalAsync" disabled="@busy">
-                        Confirm stop all work
-                    </button>
-                    <button type="button" class="ghost" @onclick="CancelConfirmation">Cancel</button>
-                }
-                else
-                {
-                    <button type="button" class="danger" @onclick='() => Confirm("stop-global")'
-                            disabled="@busy">
-                        Stop all work
-                    </button>
-                }
-            </div>
-            @if (stopError is not null)
-            {
-                <p class="alert error" role="alert">@stopError</p>
-            }
-        </section>
-    </div>
-
-    <section class="panel" aria-labelledby="audit-heading">
-        <h2 id="audit-heading">Recent audit events</h2>
-        @if (summary.RecentAudit.Count == 0)
-        {
-            <p class="muted">No audit events yet.</p>
-        }
-        else
-        {
-            <div class="table-wrap">
-                <table>
-                    <caption>Newest ten events</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Time (UTC)</th>
-                            <th scope="col">Actor</th>
-                            <th scope="col">Action</th>
-                            <th scope="col">Engagement</th>
-                            <th scope="col">Outcome</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var entry in summary.RecentAudit)
+                    <p class="text-sm text-muted-foreground">
+                        @if (summary.EngagementsByState.Total == 0)
                         {
-                            <tr @key="@($"{entry.OccurredAtUtc:O}-{entry.Action}-{entry.ActorId}")">
-                                <td>@entry.OccurredAtUtc.ToString("u")</td>
-                                <td>@entry.ActorId</td>
-                                <td>@entry.Action</td>
-                                <td>
+                            <span>No engagements yet. <a class="text-primary underline-offset-4 hover:underline" href="/engagements">Create the first task</a>.</span>
+                        }
+                        else
+                        {
+                            <span>
+                                No engagements are currently running or awaiting approval.
+                                <a class="text-primary underline-offset-4 hover:underline" href="/engagements">Open tasks</a>.
+                            </span>
+                        }
+                    </p>
+                }
+                else
+                {
+                    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        @foreach (var engagement in summary.ActiveEngagements)
+                        {
+                            <BbCard @key="engagement.Id">
+                                <BbCardHeader class="space-y-2">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <BbCardTitle class="text-base">
+                                            <a class="hover:underline" href="@($"/engagements/{engagement.Id}")">@engagement.Name</a>
+                                        </BbCardTitle>
+                                        <StatusBadge Status="@engagement.State" />
+                                    </div>
+                                    <BbCardDescription>Updated @engagement.UpdatedAtUtc.ToString("u")</BbCardDescription>
+                                </BbCardHeader>
+                                <BbCardFooter class="gap-2">
+                                    <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{engagement.Id}")">
+                                        Open
+                                    </BbButton>
+                                    @if (engagement.State == EngagementState.Running)
+                                    {
+                                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                                  Disabled="@busy"
+                                                  OnClick="@(() => PromptEngagementTransition(engagement, "pause"))">
+                                            Pause
+                                        </BbButton>
+                                    }
+                                    else if (engagement.State == EngagementState.Paused)
+                                    {
+                                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small"
+                                                  Disabled="@busy"
+                                                  OnClick="@(() => PromptEngagementTransition(engagement, "resume"))">
+                                            Resume
+                                        </BbButton>
+                                    }
+                                </BbCardFooter>
+                            </BbCard>
+                        }
+                    </div>
+                }
+            </BbCardContent>
+        </BbCard>
+
+        <div class="grid gap-6 lg:grid-cols-2">
+            <BbCard aria-labelledby="severity-heading">
+                <BbCardHeader>
+                    <BbCardTitle id="severity-heading">Findings by severity</BbCardTitle>
+                    <BbCardDescription>CVSS-based severity buckets</BbCardDescription>
+                </BbCardHeader>
+                <BbCardContent>
+                    @if (summary.FindingsBySeverity.Total == 0)
+                    {
+                        <p class="text-sm text-muted-foreground">No findings recorded for this tenant.</p>
+                    }
+                    else
+                    {
+                        <BbDataTable TData="SeverityBucketRow" Data="@SeverityRows" ShowToolbar="false" ShowPagination="false"
+                                     AriaLabel="CVSS-based severity buckets">
+                            <Columns>
+                                <BbDataTableColumn TData="SeverityBucketRow" TValue="string" Property="@(r => r.Severity)" Header="Severity">
+                                    <CellTemplate Context="row">
+                                        <StatusBadge Status="@row.Severity" />
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="SeverityBucketRow" TValue="int" Property="@(r => r.Count)" Header="Count" />
+                            </Columns>
+                        </BbDataTable>
+                    }
+                </BbCardContent>
+            </BbCard>
+
+            <BbCard aria-labelledby="stop-heading">
+                <BbCardHeader>
+                    <BbCardTitle id="stop-heading">Global stop</BbCardTitle>
+                    <BbCardDescription>
+                        A global stop halts all tenants and engagements. It requires a reason and explicit
+                        confirmation, and is audited.
+                    </BbCardDescription>
+                </BbCardHeader>
+                <BbCardContent class="space-y-4">
+                    <div class="space-y-1.5">
+                        <BbLabel For="global-stop-reason">Reason</BbLabel>
+                        <BbInput Id="global-stop-reason" @bind-Value="globalStopReason" maxlength="1000" />
+                    </div>
+                    <BbButton Variant="ButtonVariant.Destructive" Disabled="@busy" OnClick="PromptStopGlobal">
+                        Stop all work
+                    </BbButton>
+                    @if (stopError is not null)
+                    {
+                        <BbAlert Variant="AlertVariant.Danger" role="alert">
+                            <BbAlertDescription>@stopError</BbAlertDescription>
+                        </BbAlert>
+                    }
+                </BbCardContent>
+            </BbCard>
+        </div>
+
+        <BbCard aria-labelledby="audit-heading">
+            <BbCardHeader>
+                <BbCardTitle id="audit-heading">Recent audit events</BbCardTitle>
+                <BbCardDescription>Newest ten events</BbCardDescription>
+            </BbCardHeader>
+            <BbCardContent>
+                @if (summary.RecentAudit.Count == 0)
+                {
+                    <p class="text-sm text-muted-foreground">No audit events yet.</p>
+                }
+                else
+                {
+                    <BbDataTable TData="DashboardAuditRecord" Data="@summary.RecentAudit" ShowToolbar="false" ShowPagination="false"
+                                 AriaLabel="Recent audit events">
+                        <Columns>
+                            <BbDataTableColumn TData="DashboardAuditRecord" TValue="DateTimeOffset" Property="@(e => e.OccurredAtUtc)" Header="Time (UTC)">
+                                <CellTemplate Context="entry">@entry.OccurredAtUtc.ToString("u")</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="DashboardAuditRecord" TValue="string" Property="@(e => e.ActorId)" Header="Actor" />
+                            <BbDataTableColumn TData="DashboardAuditRecord" TValue="string" Property="@(e => e.Action)" Header="Action" />
+                            <BbDataTableColumn TData="DashboardAuditRecord" TValue="string" Property="@(e => e.EngagementId ?? string.Empty)" Header="Engagement">
+                                <CellTemplate Context="entry">
                                     @if (entry.EngagementId is null)
                                     {
-                                        <span class="muted">—</span>
+                                        <span class="text-muted-foreground">—</span>
                                     }
                                     else
                                     {
-                                        <span class="mono">@ShortId(entry.EngagementId)</span>
+                                        <span class="font-mono text-xs">@ShortId(entry.EngagementId)</span>
                                     }
-                                </td>
-                                <td><span class="badge">@entry.Outcome</span></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
-}
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="DashboardAuditRecord" TValue="string" Property="@(e => e.Outcome)" Header="Outcome">
+                                <CellTemplate Context="entry">
+                                    <StatusBadge Status="@entry.Outcome" />
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                        </Columns>
+                    </BbDataTable>
+                }
+            </BbCardContent>
+        </BbCard>
+    }
+</div>
+
+<ConfirmActionDialog @bind-Open="confirmDialogOpen"
+                     Title="@confirmTitle"
+                     Description="@confirmDescription"
+                     ConfirmLabel="@confirmLabel"
+                     IsDestructive="@confirmDestructive"
+                     Busy="@busy"
+                     OnConfirm="ExecuteConfirmedActionAsync" />
 
 @code {
+    private sealed record SeverityBucketRow(string Severity, int Count);
+
     private DashboardSummaryView? summary;
     private bool loading = true;
     private bool busy;
@@ -255,8 +300,24 @@ else if (summary is not null)
     private string? actionError;
     private string? stopError;
     private string? statusMessage;
-    private string? confirmingAction;
     private string globalStopReason = "Platform incident.";
+
+    private bool confirmDialogOpen;
+    private string confirmTitle = "Confirm action";
+    private string confirmDescription = string.Empty;
+    private string confirmLabel = "Confirm";
+    private bool confirmDestructive;
+    private Func<Task>? pendingConfirmedAction;
+
+    private IReadOnlyList<SeverityBucketRow> SeverityRows => summary is null
+        ? []
+        : [
+            new("Critical", summary.FindingsBySeverity.Critical),
+            new("High", summary.FindingsBySeverity.High),
+            new("Medium", summary.FindingsBySeverity.Medium),
+            new("Low", summary.FindingsBySeverity.Low),
+            new("Info", summary.FindingsBySeverity.Info)
+        ];
 
     protected override async Task OnInitializedAsync()
     {
@@ -282,37 +343,64 @@ else if (summary is not null)
         }
     }
 
-    private bool Confirming(Guid id, string action) =>
-        confirmingAction == $"{id:D}:{action}";
-
-    private void Confirm(string action)
+    private void PromptEngagementTransition(ActiveEngagementCard engagement, string action)
     {
-        confirmingAction = action;
-        statusMessage = "Press the confirm button to continue.";
+        confirmTitle = action == "pause"
+            ? $"Pause {engagement.Name}?"
+            : $"Resume {engagement.Name}?";
+        confirmDescription = $"This submits an audited {action} transition for engagement {ShortId(engagement.Id.ToString("D"))}.";
+        confirmLabel = action == "pause" ? "Pause engagement" : "Resume engagement";
+        confirmDestructive = false;
+        pendingConfirmedAction = () => ExecuteTransitionAsync(engagement.Id, action);
+        confirmDialogOpen = true;
     }
 
-    private void CancelConfirmation()
+    private void PromptStopGlobal()
     {
-        confirmingAction = null;
-        statusMessage = "Action cancelled.";
-    }
-
-    private async Task RequestTransitionAsync(Guid id, string action)
-    {
-        var key = $"{id:D}:{action}";
-        if (confirmingAction != key)
+        stopError = null;
+        if (string.IsNullOrWhiteSpace(globalStopReason))
         {
-            Confirm(key);
+            stopError = "Enter a reason before stopping all work.";
             return;
         }
 
-        confirmingAction = null;
+        confirmTitle = "Activate global stop?";
+        confirmDescription = $"All running work across all tenants will halt. Reason: {globalStopReason.Trim()}";
+        confirmLabel = "Confirm stop all work";
+        confirmDestructive = true;
+        pendingConfirmedAction = StopGlobalAsync;
+        confirmDialogOpen = true;
+    }
+
+    private void PromptClearGlobalStop()
+    {
+        confirmTitle = "Clear global stop?";
+        confirmDescription = "Clearing the global stop allows approved engagements to resume when operators restart them.";
+        confirmLabel = "Confirm clear global stop";
+        confirmDestructive = false;
+        pendingConfirmedAction = ClearGlobalStopAsync;
+        confirmDialogOpen = true;
+    }
+
+    private async Task ExecuteConfirmedActionAsync()
+    {
+        if (pendingConfirmedAction is not null)
+        {
+            var action = pendingConfirmedAction;
+            pendingConfirmedAction = null;
+            await action();
+        }
+    }
+
+    private async Task ExecuteTransitionAsync(Guid id, string action)
+    {
         busy = true;
         actionError = null;
         try
         {
             await Api.TransitionAsync(id, action, new TransitionRequest());
             statusMessage = $"Engagement {action} accepted.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -329,18 +417,12 @@ else if (summary is not null)
     private async Task StopGlobalAsync()
     {
         stopError = null;
-        if (string.IsNullOrWhiteSpace(globalStopReason))
-        {
-            stopError = "Enter a reason before stopping all work.";
-            return;
-        }
-
-        confirmingAction = null;
         busy = true;
         try
         {
             await Api.StopGlobalAsync(new StopRequest(globalStopReason.Trim()));
             statusMessage = "Global stop activated.";
+            Toasts.Warning(statusMessage);
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -356,12 +438,13 @@ else if (summary is not null)
 
     private async Task ClearGlobalStopAsync()
     {
-        confirmingAction = null;
         busy = true;
+        actionError = null;
         try
         {
             await Api.ClearGlobalStopAsync();
             statusMessage = "Global stop cleared.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -377,14 +460,4 @@ else if (summary is not null)
 
     private static string ShortId(string id) =>
         id.Length >= 8 ? id[..8] : id;
-
-    private static string StateClass(EngagementState state) => state switch
-    {
-        EngagementState.Running => "status-pill status-running",
-        EngagementState.Paused => "status-pill status-paused",
-        EngagementState.PendingApproval => "status-pill status-pendingapproval",
-        EngagementState.Aborted => "status-pill status-aborted",
-        EngagementState.Completed => "status-pill status-completed",
-        _ => "status-pill status-draft"
-    };
 }

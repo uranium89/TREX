@@ -4,393 +4,466 @@
 @using Trex.Domain.Engagements
 @inject Trex.Web.Governance.GovernanceApiClient Api
 @inject NavigationManager Navigation
+@inject ToastService Toasts
 
 <PageTitle>Tasks · TREX</PageTitle>
 
-<div class="page-heading">
-    <div>
-        <h1>Tasks</h1>
-        <p class="lede">
-            Every engagement starts as a Draft. Work cannot start until an approved Rules of
-            Engagement exists and policy and scope checks pass.
-        </p>
+<div class="space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-semibold tracking-tight">Tasks</h1>
+            <p class="text-sm text-muted-foreground">
+                Every engagement starts as a Draft. Work cannot start until an approved Rules of
+                Engagement exists and policy and scope checks pass.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <BbButton Variant="ButtonVariant.Outline" OnClick="OpenConcurrencyAsync">Concurrency</BbButton>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="OpenCategoriesAsync">Category management</BbButton>
+            <BbButton Variant="ButtonVariant.Default" OnClick="OpenDrawer">
+                <LucideIcon Name="plus" Size="15" />
+                <span>New task</span>
+            </BbButton>
+        </div>
     </div>
-    <div class="actions">
-        <button type="button" class="secondary" @onclick="OpenConcurrencyAsync">Concurrency</button>
-        <button type="button" class="secondary" @onclick="OpenCategoriesAsync">Category management</button>
-        <button type="button" @onclick="OpenDrawer">+ New task</button>
-    </div>
+
+    <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
+    @if (actionError is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@actionError</BbAlertDescription>
+        </BbAlert>
+    }
+
+    <BbTabs Value="@tab" ValueChanged="SwitchTabAsync">
+        <BbTabsList>
+            <BbTabsTrigger Value="current">
+                <span>Current tasks</span>
+                <BbBadge Variant="BadgeVariant.Secondary" Class="ml-2">@(tab == "current" ? total : currentTotal)</BbBadge>
+            </BbTabsTrigger>
+            <BbTabsTrigger Value="archived">
+                <span>Archived</span>
+                <BbBadge Variant="BadgeVariant.Secondary" Class="ml-2">@(tab == "archived" ? total : archives.Count)</BbBadge>
+            </BbTabsTrigger>
+        </BbTabsList>
+
+        <BbTabsContent Value="current" Class="space-y-4 pt-4">
+            <BbCard aria-label="Task filters">
+                <BbCardContent class="pt-6">
+                    <div class="grid gap-4 md:grid-cols-4">
+                        <div class="space-y-1.5">
+                            <BbLabel For="task-search">Search</BbLabel>
+                            <BbInput Id="task-search" Type="InputType.Search" Placeholder="Name, goal, description, or ID"
+                                     Value="@searchText" ValueChanged="OnSearchChangedAsync"
+                                     UpdateTiming="UpdateTiming.Debounced" DebounceInterval="250" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <BbLabel For="task-status">Status</BbLabel>
+                            <BbSelect TValue="string" Value="@SelectedStatusValue" ValueChanged="OnStatusChangedAsync"
+                                      AriaLabel="Status">
+                                <BbSelectItem Value="@AllFilterValue" Text="All statuses" />
+                                @foreach (var status in Enum.GetValues<EngagementState>())
+                                {
+                                    <BbSelectItem Value="@status.ToString()" Text="@status.ToString()" />
+                                }
+                            </BbSelect>
+                        </div>
+                        <div class="space-y-1.5">
+                            <BbLabel For="task-category">Category</BbLabel>
+                            <BbSelect TValue="string" Value="@SelectedCategoryValue" ValueChanged="OnCategoryChangedAsync"
+                                      AriaLabel="Category">
+                                <BbSelectItem Value="@AllFilterValue" Text="All categories" />
+                                @foreach (var category in categories)
+                                {
+                                    <BbSelectItem Value="@category.Id.ToString()" Text="@category.Name" />
+                                }
+                            </BbSelect>
+                        </div>
+                        <div class="space-y-1.5">
+                            <BbLabel>Match</BbLabel>
+                            <p class="text-sm font-medium pt-2">@total matching tasks</p>
+                        </div>
+                    </div>
+                </BbCardContent>
+            </BbCard>
+
+            @if (loading)
+            {
+                <PageSkeleton Rows="5" Label="Loading tasks…" />
+            }
+            else if (loadError is not null)
+            {
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <ChildContent>
+                        <LucideIcon Name="triangle-alert" Size="16" />
+                        <BbAlertTitle>Could not load tasks</BbAlertTitle>
+                        <BbAlertDescription>@loadError</BbAlertDescription>
+                    </ChildContent>
+                    <Actions>
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadCurrentAsync">Retry</BbButton>
+                    </Actions>
+                </BbAlert>
+            }
+            else if (rows.Count == 0)
+            {
+                <BbAlert Variant="AlertVariant.Info">
+                    <ChildContent>
+                        <LucideIcon Name="circle-alert" Size="16" />
+                        <BbAlertDescription>No tasks match these filters.</BbAlertDescription>
+                    </ChildContent>
+                    <Actions>
+                        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="OpenDrawer">Create a task</BbButton>
+                    </Actions>
+                </BbAlert>
+            }
+            else
+            {
+                <BbCard>
+                    <BbCardContent class="pt-6 space-y-4">
+                        <BbDataTable TData="EngagementWorkspaceRow"
+                                     Data="@rows"
+                                     SelectionMode="DataTableSelectionMode.Multiple"
+                                     @bind-SelectedItems="selectedRows"
+                                     ShowToolbar="false"
+                                     ShowPagination="false"
+                                     AriaLabel="@($"Tenant {Api.TenantId} tasks")">
+                            <Columns>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="Guid" Property="@(r => r.Id)" Header="ID">
+                                    <CellTemplate Context="row">
+                                        <span class="font-mono text-xs">@ShortId(row.Id)</span>
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="string" Property="@(r => r.Name)" Header="Name">
+                                    <CellTemplate Context="row">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.IconSmall"
+                                                      AriaLabel="@($"{(row.IsStarred ? "Unstar" : "Star")} {row.Name}")"
+                                                      OnClick="@(() => ToggleStarAsync(row))">
+                                                @(row.IsStarred ? "★" : "☆")
+                                            </BbButton>
+                                            <a class="font-medium hover:underline" href="@($"/engagements/{row.Id}")">@row.Name</a>
+                                            @if (row.CategoryName is not null)
+                                            {
+                                                <BbBadge Variant="BadgeVariant.Outline">@row.CategoryName</BbBadge>
+                                            }
+                                        </div>
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="string" Property="@(r => r.Description ?? string.Empty)" Header="Description">
+                                    <CellTemplate Context="row">@(row.Description ?? "—")</CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="string" Property="@(r => r.Goal ?? string.Empty)" Header="Goal">
+                                    <CellTemplate Context="row">@(row.Goal ?? "—")</CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="EngagementState" Property="@(r => r.State)" Header="Status">
+                                    <CellTemplate Context="row">
+                                        <StatusBadge Status="@row.State" />
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="int" Property="@(r => r.CompletedGoals)" Header="Goal progress">
+                                    <CellTemplate Context="row">@row.CompletedGoals / @row.TotalGoals</CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="int" Property="@(r => r.CriticalCount)" Header="Findings C/H/M/L">
+                                    <CellTemplate Context="row">
+                                        <div class="flex flex-wrap gap-1">
+                                            <StatusBadge Status="@("Critical")" Label="@row.CriticalCount.ToString()" />
+                                            <StatusBadge Status="@("High")" Label="@row.HighCount.ToString()" />
+                                            <StatusBadge Status="@("Medium")" Label="@row.MediumCount.ToString()" />
+                                            <StatusBadge Status="@("Low")" Label="@row.LowCount.ToString()" />
+                                        </div>
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementWorkspaceRow" TValue="Guid" Property="@(r => r.Id)" Header="Actions">
+                                    <CellTemplate Context="row">
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="@($"/engagements/{row.Id}")">
+                                                View
+                                            </BbButton>
+                                            @if (row.State == EngagementState.Running)
+                                            {
+                                                <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                                          OnClick="@(() => PromptTransition(row, "pause"))">
+                                                    Pause
+                                                </BbButton>
+                                            }
+                                            else if (row.State == EngagementState.Paused)
+                                            {
+                                                <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                                          OnClick="@(() => PromptTransition(row, "resume"))">
+                                                    Resume
+                                                </BbButton>
+                                            }
+                                            @if (row.State is EngagementState.Completed or EngagementState.Aborted)
+                                            {
+                                                <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                                          OnClick="@(() => PromptArchive(row))">
+                                                    Archive
+                                                </BbButton>
+                                            }
+                                            @if (row.State is not (EngagementState.Completed or EngagementState.Aborted))
+                                            {
+                                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy"
+                                                          OnClick="@(() => PromptTransition(row, "abort"))">
+                                                    Abort
+                                                </BbButton>
+                                            }
+                                        </div>
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                            </Columns>
+                        </BbDataTable>
+
+                        <PaginationBar Page="@currentPage"
+                                       PageSize="@pageSize"
+                                       TotalCount="@total"
+                                       Disabled="@loading"
+                                       PageSizes="@TaskPageSizes"
+                                       OnPageChanged="OnPageChangedAsync"
+                                       OnPageSizeChanged="OnPageSizeChangedAsync" />
+                    </BbCardContent>
+                </BbCard>
+            }
+        </BbTabsContent>
+
+        <BbTabsContent Value="archived" Class="space-y-4 pt-4">
+            @if (loading)
+            {
+                <PageSkeleton Rows="4" Label="Loading archives…" />
+            }
+            else if (archives.Count == 0)
+            {
+                <BbAlert Variant="AlertVariant.Info">
+                    <LucideIcon Name="circle-alert" Size="16" />
+                    <BbAlertDescription>No archived engagements yet.</BbAlertDescription>
+                </BbAlert>
+            }
+            else
+            {
+                <BbCard>
+                    <BbCardContent class="pt-6">
+                        <BbDataTable TData="EngagementArchiveSummary"
+                                     Data="@archives"
+                                     ShowToolbar="false"
+                                     ShowPagination="false"
+                                     AriaLabel="Encrypted engagement archives">
+                            <Columns>
+                                <BbDataTableColumn TData="EngagementArchiveSummary" TValue="Guid" Property="@(a => a.Id)" Header="Archive">
+                                    <CellTemplate Context="archive">
+                                        <span class="font-mono text-xs">@ShortId(archive.Id)</span>
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementArchiveSummary" TValue="Guid" Property="@(a => a.EngagementId)" Header="Engagement">
+                                    <CellTemplate Context="archive">
+                                        <a class="font-mono text-xs hover:underline" href="@($"/engagements/{archive.EngagementId}")">
+                                            @ShortId(archive.EngagementId)
+                                        </a>
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementArchiveSummary" TValue="string" Property="@(a => a.Status)" Header="Status">
+                                    <CellTemplate Context="archive">
+                                        <StatusBadge Status="@archive.Status" />
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementArchiveSummary" TValue="DateTimeOffset" Property="@(a => a.CreatedAtUtc)" Header="Created (UTC)">
+                                    <CellTemplate Context="archive">@archive.CreatedAtUtc.ToString("u")</CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementArchiveSummary" TValue="string" Property="@(a => a.RestoredEngagementId?.ToString() ?? string.Empty)" Header="Restored">
+                                    <CellTemplate Context="archive">
+                                        @(archive.RestoredEngagementId is null ? "—" : ShortId(archive.RestoredEngagementId.Value))
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                                <BbDataTableColumn TData="EngagementArchiveSummary" TValue="Guid" Property="@(a => a.Id)" Header="Action">
+                                    <CellTemplate Context="archive">
+                                        @if (archive.Status == "Verified" && archive.RestoredEngagementId is null)
+                                        {
+                                            <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" Disabled="@busy"
+                                                      OnClick="@(() => PromptRestore(archive))">
+                                                Restore as Draft
+                                            </BbButton>
+                                        }
+                                        else if (archive.FailureReason is not null)
+                                        {
+                                            <span class="text-xs text-muted-foreground">@archive.FailureReason</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-xs text-muted-foreground">Restored</span>
+                                        }
+                                    </CellTemplate>
+                                </BbDataTableColumn>
+                            </Columns>
+                        </BbDataTable>
+                    </BbCardContent>
+                </BbCard>
+            }
+        </BbTabsContent>
+    </BbTabs>
 </div>
 
-<div class="tabs" role="tablist" aria-label="Task views">
-    <button type="button" role="tab" aria-selected="@(tab == "current")"
-            class="@(tab == "current" ? "tab active" : "tab")"
-            @onclick='() => SwitchTabAsync("current")'>
-        Current tasks
-        <span class="tab-count">@(tab == "current" ? total : currentTotal)</span>
-    </button>
-    <button type="button" role="tab" aria-selected="@(tab == "archived")"
-            class="@(tab == "archived" ? "tab active" : "tab")"
-            @onclick='() => SwitchTabAsync("archived")'>
-        Archived
-        <span class="tab-count">@(tab == "archived" ? total : archives.Count)</span>
-    </button>
-</div>
+<BbSheet @bind-Open="drawerOpen" Side="SheetSide.Right">
+    <BbSheetContent Class="sm:max-w-lg overflow-y-auto">
+        <BbSheetHeader>
+            <BbSheetTitle>New task</BbSheetTitle>
+            <BbSheetDescription>
+                The task is always created as a Draft. No work starts automatically.
+            </BbSheetDescription>
+        </BbSheetHeader>
 
-<p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
-@if (actionError is not null)
-{
-    <div class="alert error" role="alert">@actionError</div>
-}
-
-@if (tab == "current")
-{
-    <section class="panel" aria-label="Task filters">
-        <div class="toolbar-grid">
-            <div class="field">
-                <label for="task-search">Search</label>
-                <input id="task-search" type="search" placeholder="Name, goal, description, or ID"
-                       value="@searchText" @oninput="OnSearchInputAsync" />
+        <div class="space-y-4 py-4">
+            <div class="space-y-1.5">
+                <BbLabel For="drawer-name">Name</BbLabel>
+                <BbInput Id="drawer-name" @bind-Value="newName" maxlength="200" autocomplete="off" />
             </div>
-            <div class="field">
-                <label for="task-status">Status</label>
-                <select id="task-status" value="@statusFilter" @onchange="OnStatusChangedAsync">
-                    <option value="">All statuses</option>
-                    @foreach (var status in Enum.GetValues<EngagementState>())
-                    {
-                        <option value="@status">@status</option>
-                    }
-                </select>
+            <div class="space-y-1.5">
+                <BbLabel For="drawer-description">Description (optional)</BbLabel>
+                <BbTextarea Id="drawer-description" @bind-Value="newDescription" maxlength="500" />
             </div>
-            <div class="field">
-                <label for="task-category">Category</label>
-                <select id="task-category" value="@categoryFilter" @onchange="OnCategoryChangedAsync">
-                    <option value="">All categories</option>
+            <div class="space-y-1.5">
+                <BbLabel For="drawer-goal">Goal (optional)</BbLabel>
+                <BbTextarea Id="drawer-goal" @bind-Value="newGoal" maxlength="1000" />
+            </div>
+            <div class="space-y-1.5">
+                <BbLabel For="drawer-category">Category (optional)</BbLabel>
+                <BbSelect TValue="string" Value="@SelectedNewCategoryValue" ValueChanged="OnNewCategoryChanged"
+                          AriaLabel="Category">
+                    <BbSelectItem Value="@NoneValue" Text="No category" />
                     @foreach (var category in categories)
                     {
-                        <option value="@category.Id">@category.Name</option>
+                        <BbSelectItem Value="@category.Id.ToString()" Text="@category.Name" />
                     }
-                </select>
+                </BbSelect>
             </div>
-            <div class="field">
-                <label>Match</label>
-                <p class="toolbar-count">@total matching tasks</p>
-            </div>
-        </div>
-    </section>
-
-    @if (loading)
-    {
-        <p role="status" aria-live="polite">Loading tasks…</p>
-    }
-    else if (loadError is not null)
-    {
-        <div class="alert error" role="alert">
-            <h2>Could not load tasks</h2>
-            <p>@loadError</p>
-            <button type="button" @onclick="LoadCurrentAsync">Retry</button>
-        </div>
-    }
-    else if (rows.Count == 0)
-    {
-        <div class="alert info">
-            <p>No tasks match these filters. <button type="button" class="ghost" @onclick="OpenDrawer">Create a task</button></p>
-        </div>
-    }
-    else
-    {
-        <div class="table-wrap panel">
-            <table>
-                <caption>Tenant @Api.TenantId tasks</caption>
-                <thead>
-                    <tr>
-                        <th scope="col"><span class="sr-only">Select</span></th>
-                        <th scope="col">ID</th>
-                        <th scope="col">Name</th>
-                        <th scope="col">Description</th>
-                        <th scope="col">Goal</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Goal progress</th>
-                        <th scope="col">Findings C/H/M/L</th>
-                        <th scope="col">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in rows)
-                    {
-                        <tr @key="row.Id">
-                            <td><input type="checkbox" aria-label="@($"Select {row.Name}")" /></td>
-                            <td><span class="id-chip">@ShortId(row.Id)</span></td>
-                            <td>
-                                <button type="button" class="star-button"
-                                        aria-label="@(row.IsStarred ? "Unstar" : "Star") @row.Name"
-                                        @onclick="() => ToggleStarAsync(row)">
-                                    @(row.IsStarred ? "★" : "☆")
-                                </button>
-                                <a href="@($"/engagements/{row.Id}")">@row.Name</a>
-                                @if (row.CategoryName is not null)
-                                {
-                                    <span class="category-chip" style="@($"--chip:{row.CategoryColorHex}")">
-                                        @row.CategoryName
-                                    </span>
-                                }
-                            </td>
-                            <td>@(row.Description ?? "—")</td>
-                            <td>@(row.Goal ?? "—")</td>
-                            <td><span class="@StateClass(row.State)">@row.State</span></td>
-                            <td>@row.CompletedGoals / @row.TotalGoals</td>
-                            <td class="finding-counts">
-                                <span class="severity severity-critical">@row.CriticalCount</span>
-                                <span class="severity severity-high">@row.HighCount</span>
-                                <span class="severity severity-medium">@row.MediumCount</span>
-                                <span class="severity severity-low">@row.LowCount</span>
-                            </td>
-                            <td>
-                                <div class="row-actions">
-                                    <a class="button-link small" href="@($"/engagements/{row.Id}")">View</a>
-                                    @if (row.State == EngagementState.Running)
-                                    {
-                                        <button type="button" class="secondary small" disabled="@busy"
-                                                @onclick='() => RequestTransitionAsync(row, "pause")'>
-                                            @(Confirming(row.Id, "pause") ? "Confirm" : "Pause")
-                                        </button>
-                                    }
-                                    else if (row.State == EngagementState.Paused)
-                                    {
-                                        <button type="button" class="secondary small" disabled="@busy"
-                                                @onclick='() => RequestTransitionAsync(row, "resume")'>
-                                            @(Confirming(row.Id, "resume") ? "Confirm" : "Resume")
-                                        </button>
-                                    }
-                                    @if (row.State is EngagementState.Completed or EngagementState.Aborted)
-                                    {
-                                        <button type="button" class="secondary small" disabled="@busy"
-                                                @onclick="() => ArchiveAsync(row)">
-                                            @(Confirming(row.Id, "archive") ? "Confirm" : "Archive")
-                                        </button>
-                                    }
-                                    @if (row.State is not (EngagementState.Completed or EngagementState.Aborted))
-                                    {
-                                        <button type="button" class="danger small" disabled="@busy"
-                                                @onclick='() => RequestTransitionAsync(row, "abort")'>
-                                            @(Confirming(row.Id, "abort") ? "Confirm" : "Abort")
-                                        </button>
-                                    }
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            <div class="pagination">
-                <span class="meta">Page @(page) of @Math.Max(1, (int)Math.Ceiling(total / (double)pageSize))</span>
-                <div class="actions">
-                    <button type="button" class="secondary small" disabled="@(page <= 1 || loading)"
-                            @onclick="PreviousPageAsync">Previous</button>
-                    <button type="button" class="secondary small"
-                            disabled="@(page * pageSize >= total || loading)"
-                            @onclick="NextPageAsync">Next</button>
-                    <select aria-label="Page size" value="@pageSize" @onchange="OnPageSizeChangedAsync">
-                        <option value="20">20 per page</option>
-                        <option value="50">50 per page</option>
-                        <option value="100">100 per page</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-    }
-}
-else
-{
-    @if (loading)
-    {
-        <p role="status" aria-live="polite">Loading archives…</p>
-    }
-    else if (archives.Count == 0)
-    {
-        <div class="alert info">No archived engagements yet.</div>
-    }
-    else
-    {
-        <div class="table-wrap panel">
-            <table>
-                <caption>Encrypted engagement archives</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Archive</th>
-                        <th scope="col">Engagement</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Created (UTC)</th>
-                        <th scope="col">Restored</th>
-                        <th scope="col">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var archive in archives)
-                    {
-                        <tr @key="archive.Id">
-                            <td><span class="id-chip">@ShortId(archive.Id)</span></td>
-                            <td><a href="@($"/engagements/{archive.EngagementId}")">@ShortId(archive.EngagementId)</a></td>
-                            <td><span class="badge">@archive.Status</span></td>
-                            <td>@archive.CreatedAtUtc.ToString("u")</td>
-                            <td>@(archive.RestoredEngagementId is null ? "—" : ShortId(archive.RestoredEngagementId.Value))</td>
-                            <td>
-                                @if (archive.Status == "Verified" && archive.RestoredEngagementId is null)
-                                {
-                                    <button type="button" class="secondary small" disabled="@busy"
-                                            @onclick="() => RestoreAsync(archive)">
-                                        @(Confirming(archive.Id, "restore") ? "Confirm restore" : "Restore as Draft")
-                                    </button>
-                                }
-                                else if (archive.FailureReason is not null)
-                                {
-                                    <span class="muted">@archive.FailureReason</span>
-                                }
-                                else
-                                {
-                                    <span class="muted">Restored</span>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-}
-
-@if (drawerOpen)
-{
-    <div class="modal-backdrop" @onclick="CloseDrawer">
-        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-heading"
-               @onclick:stopPropagation="true">
-            <div class="detail-header">
-                <h2 id="drawer-heading">New task</h2>
-                <button type="button" class="ghost" @onclick="CloseDrawer">Close</button>
-            </div>
-            <p class="lede">The task is always created as a Draft. No work starts automatically.</p>
-            <div class="field">
-                <label for="drawer-name">Name</label>
-                <input id="drawer-name" @bind="newName" maxlength="200" autocomplete="off" />
-            </div>
-            <div class="field">
-                <label for="drawer-description">Description (optional)</label>
-                <textarea id="drawer-description" @bind="newDescription" maxlength="500"></textarea>
-            </div>
-            <div class="field">
-                <label for="drawer-goal">Goal (optional)</label>
-                <textarea id="drawer-goal" @bind="newGoal" maxlength="1000"></textarea>
-            </div>
-            <div class="field">
-                <label for="drawer-category">Category (optional)</label>
-                <select id="drawer-category" @bind="newCategoryId">
-                    <option value="">No category</option>
-                    @foreach (var category in categories)
-                    {
-                        <option value="@category.Id">@category.Name</option>
-                    }
-                </select>
-            </div>
-            <div class="field">
-                <label for="drawer-template">Template (optional)</label>
-                <select id="drawer-template" @bind="newTemplateId">
-                    <option value="">No template</option>
+            <div class="space-y-1.5">
+                <BbLabel For="drawer-template">Template (optional)</BbLabel>
+                <BbSelect TValue="string" Value="@SelectedNewTemplateValue" ValueChanged="OnNewTemplateChanged"
+                          AriaLabel="Template">
+                    <BbSelectItem Value="@NoneValue" Text="No template" />
                     @foreach (var template in templates)
                     {
-                        <option value="@template.Id">@template.Name (v@template.Version)</option>
+                        <BbSelectItem Value="@template.Id.ToString()" Text="@($"{template.Name} (v{template.Version})")" />
                     }
-                </select>
-                <span class="help">Templates never copy authorization, approvals, or credentials.</span>
+                </BbSelect>
+                <p class="text-xs text-muted-foreground">
+                    Templates never copy authorization, approvals, or credentials.
+                </p>
             </div>
             @if (createError is not null)
             {
-                <div class="alert error" role="alert">@createError</div>
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@createError</BbAlertDescription>
+                </BbAlert>
             }
-            <div class="actions">
-                <button type="button" @onclick="CreateAsync" disabled="@creating">
-                    @(creating ? "Creating…" : "Create draft")
-                </button>
-            </div>
-        </aside>
-    </div>
-}
+        </div>
 
-@if (concurrencyOpen)
-{
-    <div class="modal-backdrop" @onclick="CloseConcurrency">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="concurrency-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="concurrency-heading">Concurrent workers</h2>
-            <p class="lede">Tenant-wide cap for concurrently running workers. Between 1 and 100.</p>
-            <div class="field">
-                <label for="concurrency-value">Maximum concurrent workers</label>
-                <input id="concurrency-value" type="number" min="1" max="100" @bind="maxWorkers" />
+        <BbSheetFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="CloseDrawer">Cancel</BbButton>
+            <BbButton OnClick="CreateAsync" Disabled="@creating" Loading="@creating">
+                @(creating ? "Creating…" : "Create draft")
+            </BbButton>
+        </BbSheetFooter>
+    </BbSheetContent>
+</BbSheet>
+
+<BbDialog @bind-Open="concurrencyOpen">
+    <BbDialogContent>
+        <BbDialogHeader>
+            <BbDialogTitle>Concurrent workers</BbDialogTitle>
+            <BbDialogDescription>
+                Tenant-wide cap for concurrently running workers. Between 1 and 100.
+            </BbDialogDescription>
+        </BbDialogHeader>
+        <div class="space-y-4 py-2">
+            <div class="space-y-1.5">
+                <BbLabel For="concurrency-value">Maximum concurrent workers</BbLabel>
+                <BbInput Id="concurrency-value" Type="InputType.Number" Value="@maxWorkers.ToString()"
+                         ValueChanged="OnConcurrencyInputChanged" min="1" max="100" />
             </div>
             @if (modalError is not null)
             {
-                <div class="alert error" role="alert">@modalError</div>
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@modalError</BbAlertDescription>
+                </BbAlert>
             }
-            <div class="actions">
-                <button type="button" @onclick="SaveConcurrencyAsync" disabled="@busy">Save</button>
-                <button type="button" class="ghost" @onclick="CloseConcurrency">Cancel</button>
-            </div>
         </div>
-    </div>
-}
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="CloseConcurrency">Cancel</BbButton>
+            <BbButton OnClick="SaveConcurrencyAsync" Disabled="@busy" Loading="@busy">Save</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
 
-@if (categoriesOpen)
-{
-    <div class="modal-backdrop" @onclick="CloseCategories">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="categories-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="categories-heading">Category management</h2>
-            <div class="form-grid">
-                <div class="field">
-                    <label for="category-name">Name</label>
-                    <input id="category-name" @bind="categoryName" maxlength="80" />
+<BbDialog @bind-Open="categoriesOpen">
+    <BbDialogContent Class="sm:max-w-lg">
+        <BbDialogHeader>
+            <BbDialogTitle>Category management</BbDialogTitle>
+            <BbDialogDescription>Organize tasks within this tenant.</BbDialogDescription>
+        </BbDialogHeader>
+        <div class="space-y-4 py-2">
+            <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <div class="space-y-1.5">
+                    <BbLabel For="category-name">Name</BbLabel>
+                    <BbInput Id="category-name" @bind-Value="categoryName" maxlength="80" />
                 </div>
-                <div class="field">
-                    <label for="category-color">Color</label>
-                    <input id="category-color" type="color" @bind="categoryColor" />
+                <div class="space-y-1.5">
+                    <BbLabel For="category-color">Color</BbLabel>
+                    <input id="category-color" type="color" @bind="categoryColor"
+                           class="h-9 w-16 rounded-md border border-input bg-background px-1 py-1" />
                 </div>
             </div>
             @if (modalError is not null)
             {
-                <div class="alert error" role="alert">@modalError</div>
+                <BbAlert Variant="AlertVariant.Danger" role="alert">
+                    <BbAlertDescription>@modalError</BbAlertDescription>
+                </BbAlert>
             }
-            <div class="actions">
-                <button type="button" @onclick="CreateCategoryAsync" disabled="@busy">Add category</button>
+            <div>
+                <BbButton OnClick="CreateCategoryAsync" Disabled="@busy">Add category</BbButton>
             </div>
-            <table>
-                <caption>Categories</caption>
-                <thead>
-                    <tr><th scope="col">Name</th><th scope="col">Color</th><th scope="col">Action</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var category in categories)
-                    {
-                        <tr @key="category.Id">
-                            <td>@category.Name</td>
-                            <td><span class="color-dot" style="@($"--dot:{category.ColorHex}")"></span> @category.ColorHex</td>
-                            <td>
-                                <button type="button" class="danger small" disabled="@busy"
-                                        @onclick="() => DeleteCategoryAsync(category)">
-                                    @(Confirming(category.Id, "delete-category") ? "Confirm delete" : "Delete")
-                                </button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            <div class="actions">
-                <button type="button" class="ghost" @onclick="CloseCategories">Done</button>
-            </div>
+            <BbDataTable TData="EngagementCategoryView" Data="@categories" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Categories">
+                <Columns>
+                    <BbDataTableColumn TData="EngagementCategoryView" TValue="string" Property="@(c => c.Name)" Header="Name" />
+                    <BbDataTableColumn TData="EngagementCategoryView" TValue="string" Property="@(c => c.ColorHex)" Header="Color">
+                        <CellTemplate Context="category">
+                            <span class="inline-flex items-center gap-2 font-mono text-xs">
+                                <span class="inline-block size-3 rounded-full border border-border" style="@($"background:{category.ColorHex}")"></span>
+                                @category.ColorHex
+                            </span>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="EngagementCategoryView" TValue="Guid" Property="@(c => c.Id)" Header="Action">
+                        <CellTemplate Context="category">
+                            <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" Disabled="@busy"
+                                      OnClick="@(() => PromptDeleteCategory(category))">
+                                Delete
+                            </BbButton>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
         </div>
-    </div>
-}
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="CloseCategories">Done</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
+
+<ConfirmActionDialog @bind-Open="confirmDialogOpen"
+                     Title="@confirmTitle"
+                     Description="@confirmDescription"
+                     ConfirmLabel="@confirmLabel"
+                     IsDestructive="@confirmDestructive"
+                     Busy="@busy"
+                     OnConfirm="ExecuteConfirmedActionAsync" />
 
 @code {
+    private const string AllFilterValue = "__all__";
+    private const string NoneValue = "__none__";
+    private static readonly int[] TaskPageSizes = [20, 50, 100];
+
     private IReadOnlyList<EngagementWorkspaceRow> rows = [];
+    private IReadOnlyCollection<EngagementWorkspaceRow> selectedRows = [];
     private IReadOnlyList<EngagementCategoryView> categories = [];
     private IReadOnlyList<EngagementArchiveSummary> archives = [];
     private IReadOnlyList<TemplateListItem> templates = [];
@@ -398,7 +471,7 @@ else
     private string searchText = string.Empty;
     private string statusFilter = string.Empty;
     private string categoryFilter = string.Empty;
-    private int page = 1;
+    private int currentPage = 1;
     private int pageSize = 20;
     private int total;
     private int currentTotal;
@@ -413,7 +486,6 @@ else
     private string? createError;
     private string? modalError;
     private string? statusMessage;
-    private string? confirmingAction;
     private string newName = string.Empty;
     private string newDescription = string.Empty;
     private string newGoal = string.Empty;
@@ -422,7 +494,18 @@ else
     private int maxWorkers = 4;
     private string categoryName = string.Empty;
     private string categoryColor = "#5B6573";
-    private CancellationTokenSource? searchCancellation;
+
+    private bool confirmDialogOpen;
+    private string confirmTitle = "Confirm action";
+    private string confirmDescription = string.Empty;
+    private string confirmLabel = "Confirm";
+    private bool confirmDestructive;
+    private Func<Task>? pendingConfirmedAction;
+
+    private string SelectedStatusValue => string.IsNullOrEmpty(statusFilter) ? AllFilterValue : statusFilter;
+    private string SelectedCategoryValue => string.IsNullOrEmpty(categoryFilter) ? AllFilterValue : categoryFilter;
+    private string SelectedNewCategoryValue => string.IsNullOrEmpty(newCategoryId) ? NoneValue : newCategoryId;
+    private string SelectedNewTemplateValue => string.IsNullOrEmpty(newTemplateId) ? NoneValue : newTemplateId;
 
     protected override async Task OnInitializedAsync()
     {
@@ -468,9 +551,10 @@ else
                     Q: searchText,
                     Status: status,
                     CategoryId: categoryId,
-                    Page: page,
+                    Page: currentPage,
                     PageSize: pageSize));
                 rows = result.Items;
+                selectedRows = [];
                 total = result.Total;
                 currentTotal = result.Total;
             }
@@ -488,62 +572,39 @@ else
 
     private async Task LoadCurrentAsync() => await LoadAsync();
 
-    private async Task OnSearchInputAsync(ChangeEventArgs args)
+    private async Task OnSearchChangedAsync(string value)
     {
-        searchText = args.Value?.ToString() ?? string.Empty;
-        searchCancellation?.Cancel();
-        searchCancellation?.Dispose();
-        searchCancellation = new CancellationTokenSource();
-        try
-        {
-            await Task.Delay(250, searchCancellation.Token);
-            page = 1;
-            await LoadAsync();
-        }
-        catch (OperationCanceledException)
-        {
-            // A newer keystroke replaced this search.
-        }
-    }
-
-    private async Task OnStatusChangedAsync(ChangeEventArgs args)
-    {
-        statusFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        searchText = value ?? string.Empty;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnCategoryChangedAsync(ChangeEventArgs args)
+    private async Task OnStatusChangedAsync(string value)
     {
-        categoryFilter = args.Value?.ToString() ?? string.Empty;
-        page = 1;
+        statusFilter = value == AllFilterValue ? string.Empty : value;
+        currentPage = 1;
         await LoadAsync();
     }
 
-    private async Task OnPageSizeChangedAsync(ChangeEventArgs args)
+    private async Task OnCategoryChangedAsync(string value)
     {
-        if (int.TryParse(args.Value?.ToString(), out var size) && size is 20 or 50 or 100)
+        categoryFilter = value == AllFilterValue ? string.Empty : value;
+        currentPage = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnPageChangedAsync(int nextPage)
+    {
+        currentPage = nextPage;
+        await LoadAsync();
+    }
+
+    private async Task OnPageSizeChangedAsync(int size)
+    {
+        if (size is 20 or 50 or 100)
         {
             pageSize = size;
-            page = 1;
-            await LoadAsync();
-        }
-    }
-
-    private async Task PreviousPageAsync()
-    {
-        if (page > 1)
-        {
-            page--;
-            await LoadAsync();
-        }
-    }
-
-    private async Task NextPageAsync()
-    {
-        if (page * pageSize < total)
-        {
-            page++;
+            currentPage = 1;
             await LoadAsync();
         }
     }
@@ -551,7 +612,7 @@ else
     private async Task SwitchTabAsync(string value)
     {
         tab = value;
-        page = 1;
+        currentPage = 1;
         await LoadAsync();
     }
 
@@ -562,6 +623,20 @@ else
     }
 
     private void CloseDrawer() => drawerOpen = false;
+
+    private void OnNewCategoryChanged(string value) =>
+        newCategoryId = value == NoneValue ? string.Empty : value;
+
+    private void OnNewTemplateChanged(string value) =>
+        newTemplateId = value == NoneValue ? string.Empty : value;
+
+    private void OnConcurrencyInputChanged(string value)
+    {
+        if (int.TryParse(value, out var parsed))
+        {
+            maxWorkers = parsed;
+        }
+    }
 
     private async Task CreateAsync()
     {
@@ -589,6 +664,7 @@ else
                 templateId));
             drawerOpen = false;
             statusMessage = $"Draft '{created.Name}' created.";
+            Toasts.Success(statusMessage);
             newName = string.Empty;
             newDescription = string.Empty;
             newGoal = string.Empty;
@@ -634,6 +710,7 @@ else
             maxWorkers = settings.MaxConcurrentWorkers;
             concurrencyOpen = false;
             statusMessage = $"Concurrency set to {maxWorkers}.";
+            Toasts.Success(statusMessage);
         }
         catch (Exception exception) when (
             exception is GovernanceApiException or HttpRequestException)
@@ -664,6 +741,7 @@ else
             await Api.CreateCategoryAsync(new CreateCategoryRequest(categoryName, categoryColor));
             categories = await Api.ListCategoriesAsync();
             categoryName = string.Empty;
+            Toasts.Success("Category added.");
         }
         catch (Exception exception) when (
             exception is GovernanceApiException or HttpRequestException)
@@ -676,20 +754,24 @@ else
         }
     }
 
+    private void PromptDeleteCategory(EngagementCategoryView category)
+    {
+        confirmTitle = $"Delete category '{category.Name}'?";
+        confirmDescription = "Existing tasks keep their data, but the category assignment will be removed.";
+        confirmLabel = "Delete category";
+        confirmDestructive = true;
+        pendingConfirmedAction = () => DeleteCategoryAsync(category);
+        confirmDialogOpen = true;
+    }
+
     private async Task DeleteCategoryAsync(EngagementCategoryView category)
     {
-        if (!Confirming(category.Id, "delete-category"))
-        {
-            Confirm(category.Id, "delete-category");
-            return;
-        }
-
-        confirmingAction = null;
         busy = true;
         try
         {
             await Api.DeleteCategoryAsync(category.Id);
             categories = await Api.ListCategoriesAsync();
+            Toasts.Success($"Category '{category.Name}' deleted.");
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -703,29 +785,60 @@ else
         }
     }
 
-    private bool Confirming(Guid id, string action) => confirmingAction == $"{id:D}:{action}";
-
-    private void Confirm(Guid id, string action)
+    private void PromptTransition(EngagementWorkspaceRow row, string action)
     {
-        confirmingAction = $"{id:D}:{action}";
-        statusMessage = "Press the confirm button to continue.";
+        confirmTitle = action switch
+        {
+            "pause" => $"Pause '{row.Name}'?",
+            "resume" => $"Resume '{row.Name}'?",
+            _ => $"Abort '{row.Name}'?"
+        };
+        confirmDescription = $"This submits an audited {action} lifecycle transition for task {ShortId(row.Id)}.";
+        confirmLabel = $"Confirm {action}";
+        confirmDestructive = action == "abort";
+        pendingConfirmedAction = () => ExecuteTransitionAsync(row, action);
+        confirmDialogOpen = true;
     }
 
-    private async Task RequestTransitionAsync(EngagementWorkspaceRow row, string action)
+    private void PromptArchive(EngagementWorkspaceRow row)
     {
-        if (!Confirming(row.Id, action))
-        {
-            Confirm(row.Id, action);
-            return;
-        }
+        confirmTitle = $"Archive '{row.Name}'?";
+        confirmDescription = "Archiving creates an encrypted archive snapshot and removes the task from active lists.";
+        confirmLabel = "Archive task";
+        confirmDestructive = false;
+        pendingConfirmedAction = () => ArchiveAsync(row);
+        confirmDialogOpen = true;
+    }
 
-        confirmingAction = null;
+    private void PromptRestore(EngagementArchiveSummary archive)
+    {
+        confirmTitle = $"Restore archive {ShortId(archive.Id)}?";
+        confirmDescription = "Restoring creates a new Draft engagement that still requires Rules of Engagement approval.";
+        confirmLabel = "Restore as Draft";
+        confirmDestructive = false;
+        pendingConfirmedAction = () => RestoreAsync(archive);
+        confirmDialogOpen = true;
+    }
+
+    private async Task ExecuteConfirmedActionAsync()
+    {
+        if (pendingConfirmedAction is not null)
+        {
+            var action = pendingConfirmedAction;
+            pendingConfirmedAction = null;
+            await action();
+        }
+    }
+
+    private async Task ExecuteTransitionAsync(EngagementWorkspaceRow row, string action)
+    {
         busy = true;
         actionError = null;
         try
         {
             await Api.TransitionAsync(row.Id, action, new TransitionRequest());
             statusMessage = $"Task {action} accepted.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -761,19 +874,13 @@ else
 
     private async Task ArchiveAsync(EngagementWorkspaceRow row)
     {
-        if (!Confirming(row.Id, "archive"))
-        {
-            Confirm(row.Id, "archive");
-            return;
-        }
-
-        confirmingAction = null;
         busy = true;
         actionError = null;
         try
         {
             await Api.ArchiveEngagementAsync(row.Id);
             statusMessage = $"Task '{row.Name}' archived.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -789,19 +896,13 @@ else
 
     private async Task RestoreAsync(EngagementArchiveSummary archive)
     {
-        if (!Confirming(archive.Id, "restore"))
-        {
-            Confirm(archive.Id, "restore");
-            return;
-        }
-
-        confirmingAction = null;
         busy = true;
         actionError = null;
         try
         {
             var restored = await Api.RestoreArchiveAsync(archive.Id);
             statusMessage = $"Archive restored as draft {ShortId(restored.EngagementId)}.";
+            Toasts.Success(statusMessage);
             await LoadAsync();
         }
         catch (Exception exception) when (
@@ -816,14 +917,4 @@ else
     }
 
     private static string ShortId(Guid id) => id.ToString("D")[..8];
-
-    private static string StateClass(EngagementState state) => state switch
-    {
-        EngagementState.Running => "status-pill status-running",
-        EngagementState.Paused => "status-pill status-paused",
-        EngagementState.PendingApproval => "status-pill status-pendingapproval",
-        EngagementState.Aborted => "status-pill status-aborted",
-        EngagementState.Completed => "status-pill status-completed",
-        _ => "status-pill status-draft"
-    };
 }

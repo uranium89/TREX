@@ -1,95 +1,127 @@
 @page "/templates"
 @rendermode InteractiveServer
+@using Trex.Application.Governance.Contracts
 @using Trex.Web.Governance
 @inject Trex.Web.Governance.GovernanceApiClient Api
-@using Trex.Application.Governance.Contracts
 
-<PageTitle>Engagement templates</PageTitle>
+<PageTitle>Engagement templates · TREX</PageTitle>
 
-<h1>Engagement templates</h1>
-<p class="lede">
-    Templates store configuration only. Starting from one creates a Draft engagement that
-    still needs a newly authored and approved Rules of Engagement.
-</p>
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Engagement templates</h1>
+        <p class="text-sm text-muted-foreground">
+            Templates store configuration only. Starting from one creates a Draft engagement that
+            still needs a newly authored and approved Rules of Engagement.
+        </p>
+    </div>
 
-@if (loading)
-{
-    <p role="status" aria-live="polite">Loading templates…</p>
-}
-else if (error is not null)
-{
-    <div class="alert error" role="alert">
-        <p>@error</p>
-        <button type="button" @onclick="LoadAsync">Retry</button>
-    </div>
-}
-else if (templates.Count == 0)
-{
-    <div class="alert info">
-        <p>No templates are configured for this tenant.</p>
-    </div>
-}
-else
-{
-    <div class="table-wrap">
-        <table>
-            <caption>Non-authorizing templates</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Version</th>
-                    <th scope="col">Budget</th>
-                    <th scope="col">Rate limits</th>
-                    <th scope="col">Tool profiles</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var template in templates)
-                {
-                    <tr @key="template.Id">
-                        <td>@template.Name</td>
-                        <td>v@template.Version</td>
-                        <td>
-                            @if (template.BudgetMaxActions is null)
-                            {
-                                <span class="muted">Not set</span>
-                            }
-                            else
-                            {
-                                <span>@template.BudgetMaxActions actions / @template.BudgetMaxTokens tokens / @template.BudgetMaxDurationSeconds s</span>
-                            }
-                        </td>
-                        <td>
-                            @if (template.RateLimits.Count == 0)
-                            {
-                                <span class="muted">None</span>
-                            }
-                            else
-                            {
-                                <ul class="list-plain">
-                                    @foreach (var limit in template.RateLimits)
-                                    {
-                                        <li>@limit.Name: @limit.MaxActions / @limit.Window</li>
-                                    }
-                                </ul>
-                            }
-                        </td>
-                        <td>
-                            @if (template.ToolProfiles.Count == 0)
-                            {
-                                <span class="muted">None</span>
-                            }
-                            else
-                            {
-                                <span>@string.Join(", ", template.ToolProfiles)</span>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
+    <BbAlert Variant="AlertVariant.Info">
+        <LucideIcon Name="shield-alert" Size="16" />
+        <BbAlertTitle>Read-only non-authorizing configuration</BbAlertTitle>
+        <BbAlertDescription>
+            Templates never grant scope, credentials, or approval authority. Every engagement created
+            from a template starts in Draft.
+        </BbAlertDescription>
+    </BbAlert>
+
+    @if (loading)
+    {
+        <PageSkeleton Rows="4" Label="Loading templates…" />
+    }
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <ChildContent>
+                <LucideIcon Name="triangle-alert" Size="16" />
+                <BbAlertTitle>Could not load templates</BbAlertTitle>
+                <BbAlertDescription>@error</BbAlertDescription>
+            </ChildContent>
+            <Actions>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync">Retry</BbButton>
+            </Actions>
+        </BbAlert>
+    }
+    else if (templates.Count == 0)
+    {
+        <BbAlert Variant="AlertVariant.Info">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>No templates are configured for this tenant.</BbAlertDescription>
+        </BbAlert>
+    }
+    else
+    {
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Non-authorizing templates</BbCardTitle>
+                <BbCardDescription>@templates.Count template(s) available in tenant @Api.TenantId</BbCardDescription>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="TemplateListItem"
+                             Data="@templates"
+                             ShowToolbar="false"
+                             ShowPagination="false"
+                             AriaLabel="Non-authorizing templates">
+                    <Columns>
+                        <BbDataTableColumn TData="TemplateListItem" TValue="string" Property="@(t => t.Name)" Header="Name" />
+                        <BbDataTableColumn TData="TemplateListItem" TValue="int" Property="@(t => t.Version)" Header="Version">
+                            <CellTemplate Context="template">
+                                <BbBadge Variant="BadgeVariant.Outline">v@template.Version</BbBadge>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="TemplateListItem" TValue="int?" Property="@(t => t.BudgetMaxActions)" Header="Budget">
+                            <CellTemplate Context="template">
+                                @if (template.BudgetMaxActions is null)
+                                {
+                                    <span class="text-muted-foreground">Not set</span>
+                                }
+                                else
+                                {
+                                    <span>@template.BudgetMaxActions actions / @template.BudgetMaxTokens tokens / @template.BudgetMaxDurationSeconds s</span>
+                                }
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="TemplateListItem" TValue="Guid" Property="@(t => t.Id)" Header="Rate limits">
+                            <CellTemplate Context="template">
+                                @if (template.RateLimits.Count == 0)
+                                {
+                                    <span class="text-muted-foreground">None</span>
+                                }
+                                else
+                                {
+                                    <div class="flex flex-wrap gap-1">
+                                        @foreach (var limit in template.RateLimits)
+                                        {
+                                            <BbBadge Variant="BadgeVariant.Secondary">
+                                                @limit.Name: @limit.MaxActions / @limit.Window
+                                            </BbBadge>
+                                        }
+                                    </div>
+                                }
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="TemplateListItem" TValue="Guid" Property="@(t => t.Id)" Header="Tool profiles">
+                            <CellTemplate Context="template">
+                                @if (template.ToolProfiles.Count == 0)
+                                {
+                                    <span class="text-muted-foreground">None</span>
+                                }
+                                else
+                                {
+                                    <div class="flex flex-wrap gap-1">
+                                        @foreach (var profile in template.ToolProfiles)
+                                        {
+                                            <BbBadge Variant="BadgeVariant.Outline">@profile</BbBadge>
+                                        }
+                                    </div>
+                                }
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
+    }
+</div>
 
 @code {
     private IReadOnlyList<TemplateListItem> templates = [];
