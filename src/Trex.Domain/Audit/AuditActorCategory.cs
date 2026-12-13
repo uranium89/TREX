@@ -9,5 +9,6 @@ public enum AuditActorCategory
     Human,
     Rule,
     Model,
-    System
+    System,
+    ServiceAccount
 }

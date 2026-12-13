@@ -19,6 +19,8 @@ public static class IdentityServiceCollectionExtensions
         services.AddSingleton((sessionOptions ?? new SessionOptions()).Validate());
         services.AddScoped<SessionService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<IApiKeyRepository, EfApiKeyRepository>();
+        services.AddScoped<ApiKeyService>();
         services.AddSingleton<IAuthorizationService, RbacAuthorizationService>();
         return services;
     }
