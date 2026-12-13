@@ -4,6 +4,7 @@ using Trex.Application.Security;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Security;
 
 public sealed class SecretServiceTests

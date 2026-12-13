@@ -3,8 +3,8 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using Trex.Application.Identity;
+using Trex.Domain.Identity;
 using Trex.Infrastructure.Persistence;
-
 namespace Trex.Infrastructure.Identity;
 
 public sealed class AuthSessionRecord

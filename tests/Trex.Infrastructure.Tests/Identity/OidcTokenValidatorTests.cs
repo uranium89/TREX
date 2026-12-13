@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using Trex.Application.Identity;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Identity;
 
 public sealed class OidcTokenValidatorTests

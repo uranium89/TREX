@@ -1,17 +1,10 @@
 using Trex.Application.Engagements;
 using Trex.Domain.Audit;
 using Trex.Domain.Governance;
+using Trex.Domain.Identity;
 
 namespace Trex.Application.Identity;
 
-public enum TrexRole
-{
-    Admin,
-    EngagementLead,
-    Operator,
-    Reviewer,
-    Auditor
-}
 
 public enum Capability
 {

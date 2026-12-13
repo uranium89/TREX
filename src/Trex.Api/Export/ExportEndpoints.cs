@@ -3,6 +3,7 @@ using Trex.Api.Identity;
 using Trex.Application.Export;
 using Trex.Application.Identity;
 
+using Trex.Domain.Identity;
 namespace Trex.Api.Export;
 
 public static class ExportEndpoints

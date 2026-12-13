@@ -1,6 +1,7 @@
 using Trex.Application.Identity;
 using Trex.Application.Time;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Identity;
 
 public sealed class SessionServiceTests

@@ -7,6 +7,7 @@ using Trex.Domain.Audit;
 using Trex.Domain.Evidence;
 using Trex.Domain.Findings;
 
+using Trex.Domain.Identity;
 namespace Trex.Infrastructure.Tests.Integrations;
 
 public sealed class TicketSyncServiceTests
