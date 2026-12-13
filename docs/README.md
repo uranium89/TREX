@@ -1,14 +1,14 @@
 # TREX documentation
 
 This index covers every documentation area in the repository. Start with the
-[user wiki](wiki/) for task-oriented guides, or use the engineering references
+[user wiki](wiki/Home.md) for task-oriented guides, or use the engineering references
 below.
 
 ## User guides
 
-- [wiki/](wiki/) — persona-based "How to Use" guides (Getting Started, Configuration &
-  Deployment, Engagement Lifecycle & RoE, Analyst Workflow, System Administration, MCP
-  Agent Integration).
+- [wiki/Home.md](wiki/Home.md) — persona-based "How to Use" guides (Getting Started,
+  Configuration & Deployment, Engagement Lifecycle & RoE, Analyst Workflow, System
+  Administration, MCP Agent Integration).
 - [ui.md](ui.md) — operator console behavior, safety invariants, and verification commands.
 
 ## Engineering references

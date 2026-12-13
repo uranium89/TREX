@@ -15,7 +15,8 @@ actions always remain behind the same authorization, scope, approval, and audit
 boundaries — see [docs/architecture.md](docs/architecture.md) and
 [docs/adr/0046-decoupled-ant-design-frontend.md](docs/adr/0046-decoupled-ant-design-frontend.md).
 
-**Quick navigation:** [Quickstart](docs/operations/docker-compose.md) ·
+**Quick navigation:** [User wiki — How to Use](docs/wiki/Home.md) ·
+[Quickstart](docs/operations/docker-compose.md) ·
 [User guide](docs/ui.md) · [Architecture](docs/architecture.md) ·
 [Security](docs/security/README.md) · [Documentation index](docs/README.md)
 
