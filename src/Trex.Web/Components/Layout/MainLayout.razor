@@ -2,19 +2,18 @@
 
 <a class="skip-link" href="#main">Skip to main content</a>
 
-<div class="operator-shell" id="operator-shell">
+<BbSidebarProvider CollapsedMode="SidebarCollapsedMode.Icon" CookieKey="trex.sidebar.collapsed">
     <OperatorSidebar />
 
-    <div class="operator-main">
+    <div class="relative flex min-h-svh w-full flex-1 flex-col min-w-0 bg-background operator-main">
         <TopBar />
-        <main id="main" tabindex="-1" class="operator-content">
+        <main id="main" tabindex="-1" class="flex-1 p-6 operator-content">
             @Body
         </main>
     </div>
-</div>
+</BbSidebarProvider>
 
 <GlobalSearchModal />
-
 <BbPortalHost />
 <BbToastProvider />
 <BbDialogProvider />

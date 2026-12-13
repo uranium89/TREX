@@ -1,10 +1,9 @@
-// Operator shell behaviour: theme persistence, sidebar state, and the Cmd/Ctrl+K search bridge.
+// Operator shell behaviour: theme persistence and the Cmd/Ctrl+K search bridge.
 // Only UI preferences are stored; no tokens, evidence, RoE content, or credentials.
 (function () {
     "use strict";
 
     var themeKey = "trex.theme";
-    var sidebarKey = "trex.sidebar.collapsed";
     var searchRef = null;
 
     function currentTheme() {
@@ -24,36 +23,9 @@
         }
     }
 
-    function applySidebar() {
-        var shell = document.getElementById("operator-shell");
-        if (!shell) {
-            return;
-        }
-
-        var collapsed = false;
-        try {
-            collapsed = localStorage.getItem(sidebarKey) === "true";
-        } catch (error) {
-            collapsed = false;
-        }
-
-        shell.classList.toggle("sidebar-collapsed", collapsed);
-        var toggle = document.querySelector(".sidebar-toggle");
-        if (toggle) {
-            toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-        }
-    }
-
     function openSearch() {
         if (searchRef) {
             searchRef.invokeMethodAsync("OpenAsync");
-        }
-    }
-
-    function focusSearch() {
-        var input = document.getElementById("global-search-input");
-        if (input) {
-            input.focus();
         }
     }
 
@@ -61,14 +33,6 @@
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
             event.preventDefault();
             openSearch();
-            return;
-        }
-
-        if (event.key === "Escape" && searchRef) {
-            var input = document.getElementById("global-search-input");
-            if (input) {
-                searchRef.invokeMethodAsync("CloseAsync");
-            }
         }
     });
 
@@ -77,35 +41,8 @@
             searchRef = ref;
         },
         openSearch: openSearch,
-        focusSearch: focusSearch,
         toggleTheme: function () {
             applyTheme(currentTheme() === "dark" ? "light" : "dark");
-        },
-        toggleSidebar: function () {
-            var shell = document.getElementById("operator-shell");
-            if (!shell) {
-                return;
-            }
-
-            var collapsed = !shell.classList.contains("sidebar-collapsed");
-            if (window.matchMedia("(max-width: 900px)").matches) {
-                collapsed = false;
-                shell.classList.toggle("sidebar-open");
-            }
-
-            shell.classList.toggle("sidebar-collapsed", collapsed);
-            try {
-                localStorage.setItem(sidebarKey, collapsed ? "true" : "false");
-            } catch (error) {
-                // Ignore storage failures.
-            }
-
-            var toggle = document.querySelector(".sidebar-toggle");
-            if (toggle) {
-                toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-            }
         }
     };
-
-    applySidebar();
 })();
