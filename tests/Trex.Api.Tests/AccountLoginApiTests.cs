@@ -138,6 +138,72 @@ public sealed class AccountLoginApiTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Change_password_keeps_the_current_session_and_rotates_the_password()
+    {
+        var tenant = NewTenant();
+        var email = $"change-{Guid.NewGuid():N}@example.com";
+        await CreateAccountAsync(tenant, email);
+        var client = Client();
+        (await client.PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = Password }, JsonOptions))
+            .EnsureSuccessStatusCode();
+
+        var wrong = await client.PostAsJsonAsync(
+            "/auth/accounts/change-password",
+            new { currentPassword = "Wrong-Pass-9!", newPassword = "Trex-Harbor-Cobalt-8!" },
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+
+        var weak = await client.PostAsJsonAsync(
+            "/auth/accounts/change-password",
+            new { currentPassword = Password, newPassword = "short" },
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, weak.StatusCode);
+
+        var changed = await client.PostAsJsonAsync(
+            "/auth/accounts/change-password",
+            new { currentPassword = Password, newPassword = "Trex-Harbor-Cobalt-8!" },
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/auth/me")).StatusCode);
+
+        var oldLogin = await Client().PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = Password }, JsonOptions);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        var newLogin = await Client().PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = "Trex-Harbor-Cobalt-8!" }, JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reset_token_is_single_use_and_changes_the_password()
+    {
+        var tenant = NewTenant();
+        var email = $"reset-{Guid.NewGuid():N}@example.com";
+        var account = await CreateAccountAsync(tenant, email);
+        var token = await IssueResetTokenAsync(tenant, account.Id);
+
+        var reset = await Client().PostAsJsonAsync(
+            "/auth/accounts/reset-password",
+            new { token, newPassword = "Trex-Harbor-Cobalt-8!" },
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+
+        var oldLogin = await Client().PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = Password }, JsonOptions);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        var newLogin = await Client().PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = "Trex-Harbor-Cobalt-8!" }, JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+
+        var replay = await Client().PostAsJsonAsync(
+            "/auth/accounts/reset-password",
+            new { token, newPassword = "Trex-Harbor-Cobalt-7!" },
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+    }
+
+    [Fact]
     public async Task Local_login_can_be_disabled_without_affecting_oidc()
     {
         using var disabled = factory.WithWebHostBuilder(builder =>
@@ -153,6 +219,19 @@ public sealed class AccountLoginApiTests(ApiFactory factory)
 
         var oidc = await client.PostAsJsonAsync("/auth/oidc/exchange", new { idToken = "admin-token" });
         Assert.Equal(HttpStatusCode.OK, oidc.StatusCode);
+    }
+
+    private async Task<string> IssueResetTokenAsync(string tenant, Guid accountId)
+    {
+        using var scope = factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenant);
+        var (token, _) = await scope.ServiceProvider.GetRequiredService<AccountService>()
+            .IssuePasswordResetAsync(
+                tenant, accountId,
+                new Trex.Application.Engagements.ActorContext(
+                    "admin-1", Trex.Domain.Audit.AuditActorCategory.Human),
+                "test-reset");
+        return token;
     }
 
     private async Task<Account> CreateAccountAsync(string tenant, string email)

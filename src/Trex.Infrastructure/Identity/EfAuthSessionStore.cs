@@ -90,4 +90,18 @@ public sealed class EfAuthSessionStore(TrexDbContext dbContext) : IAuthSessionSt
         record.LastSeenAtUtc = session.LastSeenAtUtc;
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public Task<int> RevokeAllForSubjectAsync(
+        string tenantId,
+        string subject,
+        DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default) =>
+        dbContext.AuthSessions
+            .Where(session => session.TenantId == tenantId
+                && session.Subject == subject
+                && session.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    session => session.RevokedAtUtc, revokedAtUtc.ToUniversalTime()),
+                cancellationToken);
 }

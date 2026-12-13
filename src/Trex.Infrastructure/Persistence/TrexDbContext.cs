@@ -113,6 +113,8 @@ public sealed class TrexDbContext : DbContext
 
     public DbSet<AccountRecord> Accounts => Set<AccountRecord>();
 
+    public DbSet<PasswordResetTokenRecord> PasswordResetTokens => Set<PasswordResetTokenRecord>();
+
     public DbSet<ChatConversationRecord> ChatConversations => Set<ChatConversationRecord>();
 
     public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
@@ -182,6 +184,7 @@ public sealed class TrexDbContext : DbContext
         ConfigureEngagementCredentials(modelBuilder);
         ConfigureInterceptionRules(modelBuilder);
         ConfigureAccounts(modelBuilder);
+        ConfigurePasswordResetTokens(modelBuilder);
         ConfigureChat(modelBuilder);
         ConfigureSystemRegistry(modelBuilder);
         ConfigureLlmAdmin(modelBuilder);
@@ -373,6 +376,25 @@ public sealed class TrexDbContext : DbContext
         message.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
         message.HasIndex(item => new { item.TenantId, item.ConversationId, item.CreatedAtUtc })
             .HasDatabaseName("ix_chat_messages_tenant_conversation_time");
+    }
+
+    private static void ConfigurePasswordResetTokens(ModelBuilder modelBuilder)
+    {
+        var token = modelBuilder.Entity<PasswordResetTokenRecord>();
+        token.ToTable("account_reset_tokens");
+        token.HasKey(item => new { item.TenantId, item.Id });
+        token.Property(item => item.TenantId).HasColumnName("tenant_id").HasMaxLength(64);
+        token.Property(item => item.Id).HasColumnName("id");
+        token.Property(item => item.AccountId).HasColumnName("account_id");
+        token.Property(item => item.TokenHash).HasColumnName("token_hash").HasMaxLength(64);
+        token.Property(item => item.CreatedAtUtc).HasColumnName("created_at_utc");
+        token.Property(item => item.ExpiresAtUtc).HasColumnName("expires_at_utc");
+        token.Property(item => item.UsedAtUtc).HasColumnName("used_at_utc");
+        token.HasIndex(item => item.TokenHash)
+            .HasDatabaseName("ix_account_reset_tokens_hash")
+            .IsUnique();
+        token.HasIndex(item => new { item.TenantId, item.AccountId })
+            .HasDatabaseName("ix_account_reset_tokens_tenant_account");
     }
 
     private static void ConfigureAccounts(ModelBuilder modelBuilder)

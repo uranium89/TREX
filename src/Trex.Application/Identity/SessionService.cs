@@ -160,6 +160,12 @@ public interface IAuthSessionStore
     Task<AuthSession?> FindAsync(string sessionHash, CancellationToken cancellationToken = default);
 
     Task SaveAsync(AuthSession session, CancellationToken cancellationToken = default);
+
+    Task<int> RevokeAllForSubjectAsync(
+        string tenantId,
+        string subject,
+        DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class SessionService
@@ -249,6 +255,12 @@ public sealed class SessionService
         return true;
     }
 
+    public Task<int> RevokeAllAsync(
+        string tenantId,
+        string subject,
+        CancellationToken cancellationToken = default) =>
+        _store.RevokeAllForSubjectAsync(tenantId, subject, _clock.UtcNow, cancellationToken);
+
     public static string Hash(string token) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
@@ -291,6 +303,30 @@ public sealed class InMemoryAuthSessionStore : IAuthSessionStore
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<int> RevokeAllForSubjectAsync(
+        string tenantId,
+        string subject,
+        DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            var revoked = 0;
+            foreach (var (hash, session) in _sessions.ToArray())
+            {
+                if (session.TenantId == tenantId
+                    && session.Subject == subject
+                    && session.RevokedAtUtc is null)
+                {
+                    _sessions[hash] = session.Revoke(revokedAtUtc);
+                    revoked++;
+                }
+            }
+
+            return Task.FromResult(revoked);
+        }
     }
 }
 

@@ -11,6 +11,10 @@ public sealed record OidcExchangeRequest(string IdToken);
 
 public sealed record AccountLoginRequest(string Email, string Password);
 
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+public sealed record ResetPasswordRequest(string Token, string NewPassword);
+
 public static class IdentityEndpoints
 {
     public const string UserItemKey = "trex.identity.user";
@@ -113,6 +117,101 @@ public static class IdentityEndpoints
                     return Results.Problem(
                         title: "Invalid email or password.",
                         statusCode: StatusCodes.Status401Unauthorized);
+                }
+            });
+
+        app.MapPost(
+            "/auth/accounts/change-password",
+            async (
+                ChangePasswordRequest request,
+                HttpContext context,
+                AccountService accounts,
+                SessionService sessions,
+                SessionOptions options,
+                IHostEnvironment environment) =>
+            {
+                if (context.Items[UserItemKey] is not AuthenticatedUser user
+                    || !Guid.TryParse(user.Subject, out var accountId))
+                {
+                    return Results.Problem(
+                        title: "Authentication is required.",
+                        statusCode: StatusCodes.Status401Unauthorized);
+                }
+
+                try
+                {
+                    await accounts.ChangePasswordAsync(
+                        user.TenantId,
+                        accountId,
+                        request.CurrentPassword,
+                        request.NewPassword,
+                        user.Actor,
+                        Guid.NewGuid().ToString("N"),
+                        context.RequestAborted);
+                    var account = await accounts.FindAsync(
+                        user.TenantId, accountId, context.RequestAborted);
+                    if (account is null)
+                    {
+                        return Results.Problem(
+                            title: "Authentication is required.",
+                            statusCode: StatusCodes.Status401Unauthorized);
+                    }
+
+                    var refreshed = AuthenticatedUser.Create(
+                        account.Id.ToString("D"),
+                        account.TenantId,
+                        account.Roles,
+                        account.DisplayName);
+                    var ticket = await sessions.CreateAsync(refreshed, context.RequestAborted);
+                    AppendSessionCookie(context, ticket, options, environment);
+                    return Results.NoContent();
+                }
+                catch (InvalidCredentialsException)
+                {
+                    return Results.Problem(
+                        title: "Current password is invalid.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+                catch (PasswordPolicyException exception)
+                {
+                    return Results.ValidationProblem(
+                        exception.Errors.ToDictionary(error => "password", error => new[] { error }));
+                }
+            });
+
+        app.MapPost(
+            "/auth/accounts/reset-password",
+            async (ResetPasswordRequest request, AccountService accounts, HttpContext context) =>
+            {
+                if (string.IsNullOrWhiteSpace(request.Token)
+                    || string.IsNullOrWhiteSpace(request.NewPassword))
+                {
+                    return Results.Problem(
+                        title: "Invalid or expired reset token.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                try
+                {
+                    await accounts.ResetPasswordAsync(
+                        request.Token,
+                        request.NewPassword,
+                        new Trex.Application.Engagements.ActorContext(
+                            "anonymous-reset", Trex.Domain.Audit.AuditActorCategory.Human),
+                        Guid.NewGuid().ToString("N"),
+                        context.RequestAborted);
+                    return Results.NoContent();
+                }
+                catch (InvalidResetTokenException)
+                {
+                    return Results.Problem(
+                        title: "Invalid or expired reset token.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+                catch (PasswordPolicyException exception)
+                {
+                    return Results.ValidationProblem(
+                        exception.Errors.ToDictionary(error => "password", error => new[] { error }));
                 }
             });
 

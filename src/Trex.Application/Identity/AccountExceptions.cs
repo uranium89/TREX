@@ -11,3 +11,8 @@ public sealed class PasswordPolicyException(IReadOnlyList<string> errors)
 
 public sealed class AccountAlreadyExistsException()
     : Exception("An account with that email already exists.");
+public sealed class InvalidResetTokenException()
+    : Exception("The reset token is invalid or expired.");
+
+public sealed class LastAdminException()
+    : Exception("The last administrator for this tenant cannot be removed or disabled.");
