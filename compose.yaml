@@ -60,6 +60,7 @@ services:
       ConnectionStrings__Trex: Host=db;Port=5432;Database=${TREX_DB_NAME:-trex};Username=${TREX_DB_USER:-trex};Password=${TREX_DB_PASSWORD:?set TREX_DB_PASSWORD in .env}
       Database__AutoMigrate: "true"
       Auth__AllowHeaderFallback: ${TREX_ALLOW_HEADER_FALLBACK:-false}
+      Auth__LocalAccountsEnabled: ${TREX_LOCAL_ACCOUNTS_ENABLED:-true}
       Oidc__Authority: ${OIDC_AUTHORITY:-}
       Oidc__Audience: ${OIDC_AUDIENCE:-trex-api}
       Oidc__Issuer: ${OIDC_ISSUER:-}

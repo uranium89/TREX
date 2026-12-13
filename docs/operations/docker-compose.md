@@ -179,3 +179,9 @@ compose config` and the same smoke test.
 ## Decision record
 
 See [ADR 0044](../adr/0044-docker-compose-deployment.md).
+
+## Account login
+
+Local account login, bootstrap, lockout, and reset procedures are documented in
+[account-login.md](account-login.md). Set `TREX_LOCAL_ACCOUNTS_ENABLED=false` when OIDC is the
+only approved sign-in path.
