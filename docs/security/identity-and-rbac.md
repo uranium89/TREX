@@ -53,3 +53,12 @@ even if the role allows approvals. This is enforced server-side, not in the UI.
 `CapabilityEndpointFilter` enforces a required capability for an endpoint and returns 401
 for unauthenticated callers and 403 for missing capabilities. Apply it (or an equivalent
 filter) to every new endpoint; do not rely on UI hiding.
+
+## Service accounts (MCP agents)
+
+External AI agents authenticate to the MCP server with tenant-scoped, capability-bound machine
+API keys (`Authorization: Bearer <key>`). A key maps to a fixed subset of `Capability` (not a
+role), is stored only as a SHA-256 hash, is shown once at creation/rotation, and is revocable.
+Agent actions are attributed to a `ServiceAccount` actor in the audit trail. Keys are managed
+from `/system/agent-keys` and `Trex.Admin agent-key` behind `ManageIntegrations`. See
+[operations/mcp-server.md](../operations/mcp-server.md).

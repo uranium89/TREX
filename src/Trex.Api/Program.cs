@@ -200,7 +200,10 @@ app.MapGovernanceEndpoints();
 app.MapIdentityEndpoints();
 app.MapAccountAdminEndpoints();
 app.MapAgentKeyAdminEndpoints();
-app.MapMcpEndpoints();
+if (app.Configuration.GetValue("Mcp:Enabled", true))
+{
+    app.MapMcpEndpoints();
+}
 app.MapExportEndpoints();
 app.MapTrafficEndpoints();
 app.MapChatEndpoints();
