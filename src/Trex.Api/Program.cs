@@ -194,6 +194,7 @@ app.MapGet("/", () => Results.Ok(new
 app.MapHealthChecks("/health");
 app.MapGovernanceEndpoints();
 app.MapIdentityEndpoints();
+app.MapAccountAdminEndpoints();
 app.MapExportEndpoints();
 app.MapTrafficEndpoints();
 app.MapChatEndpoints();

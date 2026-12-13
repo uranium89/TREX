@@ -11,6 +11,7 @@ using Trex.Application.Findings;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
+using Trex.Application.Identity;
 using Trex.Application.Llm;
 using Trex.Application.Registry;
 using Trex.Application.Reporting;
@@ -459,6 +460,58 @@ public sealed class GovernanceApiClient
             $"/api/system/notifications/{Uri.EscapeDataString(kind)}/{id:D}/test",
             new { },
             cancellationToken);
+
+    public async Task<IReadOnlyList<AccountListItem>> ListAccountsAsync(
+        CancellationToken cancellationToken = default) =>
+        await GetAsync<List<AccountListItem>>(
+            "/api/identity/accounts", cancellationToken).ConfigureAwait(false);
+
+    public Task<AccountListItem> CreateAccountAdminAsync(
+        CreateAccountRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AccountListItem>(
+            HttpMethod.Post, "/api/identity/accounts", request, cancellationToken);
+
+    public Task<AccountListItem> UpdateAccountRolesAsync(
+        Guid id,
+        UpdateAccountRolesRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AccountListItem>(
+            HttpMethod.Put, $"/api/identity/accounts/{id}/roles", request, cancellationToken);
+
+    public Task<AccountListItem> SetAccountEnabledAsync(
+        Guid id,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AccountListItem>(
+            HttpMethod.Post,
+            $"/api/identity/accounts/{id}/{(enabled ? "enable" : "disable")}",
+            new { },
+            cancellationToken);
+
+    public Task<AccountListItem> UnlockAccountAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<AccountListItem>(
+            HttpMethod.Post, $"/api/identity/accounts/{id}/unlock", new { }, cancellationToken);
+
+    public Task<IssuedResetTokenView> IssueAccountResetTokenAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<IssuedResetTokenView>(
+            HttpMethod.Post,
+            $"/api/identity/accounts/{id}/reset-token",
+            new { },
+            cancellationToken);
+
+    public async Task<int> RevokeAccountSessionsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        (await SendAsync<RevokedSessionsResponse>(
+            HttpMethod.Post,
+            $"/api/identity/accounts/{id}/revoke-sessions",
+            new { },
+            cancellationToken).ConfigureAwait(false)).Revoked;
 
     public async Task<IReadOnlyList<AgentDefinitionView>> ListAgentsAsync(
         CancellationToken cancellationToken = default) =>
@@ -1261,6 +1314,8 @@ public sealed class GovernanceApiClient
 
     private sealed record ProblemDetail(string? Title, string? Detail);
 }
+
+public sealed record RevokedSessionsResponse(int Revoked);
 
 public sealed record ProbeTool(string Name, string Description);
 
