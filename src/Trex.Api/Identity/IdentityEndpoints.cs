@@ -1,10 +1,15 @@
+using System.Globalization;
+
 using Trex.Application.Identity;
+using Trex.Application.Time;
 
 using SessionOptions = Trex.Application.Identity.SessionOptions;
 
 namespace Trex.Api.Identity;
 
 public sealed record OidcExchangeRequest(string IdToken);
+
+public sealed record AccountLoginRequest(string Email, string Password);
 
 public static class IdentityEndpoints
 {
@@ -45,27 +50,70 @@ public static class IdentityEndpoints
                 }
 
                 var ticket = await sessions.CreateAsync(user, context.RequestAborted);
-                context.Response.Cookies.Append(
-                    options.CookieName,
-                    ticket.Token,
-                    new CookieOptions
-                    {
-                        HttpOnly = true,
-                        Secure = !environment.IsDevelopment() && !environment.IsEnvironment("Testing"),
-                        SameSite = SameSiteMode.Lax,
-                        Path = "/",
-                        Expires = ticket.Session.ExpiresAtUtc,
-                        IsEssential = true
-                    });
+                AppendSessionCookie(context, ticket, options, environment);
 
-                return Results.Ok(new
+                return Results.Ok(ToSessionPayload(user, ticket));
+            });
+
+        app.MapPost(
+            "/auth/accounts/login",
+            async (
+                AccountLoginRequest request,
+                AccountService accounts,
+                SessionService sessions,
+                LoginAttemptLimiter limiter,
+                HttpContext context,
+                SessionOptions options,
+                IHostEnvironment environment,
+                IConfiguration configuration,
+                IClock clock) =>
+            {
+                if (!configuration.GetValue("Auth:LocalAccountsEnabled", true))
                 {
-                    subject = user.Subject,
-                    tenantId = user.TenantId,
-                    roles = user.Roles.Select(role => role.ToString()),
-                    capabilities = user.Permissions.Select(capability => capability.ToString()),
-                    expiresAtUtc = ticket.Session.ExpiresAtUtc
-                });
+                    return Results.Problem(
+                        title: "Local account login is disabled for this deployment.",
+                        statusCode: StatusCodes.Status404NotFound);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.Email)
+                    || string.IsNullOrWhiteSpace(request.Password))
+                {
+                    return Results.Problem(
+                        title: "Invalid email or password.",
+                        statusCode: StatusCodes.Status401Unauthorized);
+                }
+
+                if (!limiter.TryAcquire(
+                        context.Connection.RemoteIpAddress?.ToString(),
+                        request.Email,
+                        out var retryAfter))
+                {
+                    context.Response.Headers.RetryAfter =
+                        Math.Ceiling(Math.Max(1, retryAfter.TotalSeconds)).ToString("0", CultureInfo.InvariantCulture);
+                    return Results.Problem(
+                        title: "Too many login attempts. Try again later.",
+                        statusCode: StatusCodes.Status429TooManyRequests);
+                }
+
+                try
+                {
+                    var account = await accounts.VerifyCredentialsAsync(
+                        request.Email, request.Password, clock.UtcNow, context.RequestAborted);
+                    var user = AuthenticatedUser.Create(
+                        account.Id.ToString("D"),
+                        account.TenantId,
+                        account.Roles,
+                        account.DisplayName);
+                    var ticket = await sessions.CreateAsync(user, context.RequestAborted);
+                    AppendSessionCookie(context, ticket, options, environment);
+                    return Results.Ok(ToSessionPayload(user, ticket));
+                }
+                catch (InvalidCredentialsException)
+                {
+                    return Results.Problem(
+                        title: "Invalid email or password.",
+                        statusCode: StatusCodes.Status401Unauthorized);
+                }
             });
 
         app.MapPost(
@@ -111,6 +159,33 @@ public static class IdentityEndpoints
                 }))
             .AddEndpointFilter(new CapabilityEndpointFilter(Capability.ManageTenants));
     }
+
+    private static void AppendSessionCookie(
+        HttpContext context,
+        SessionTicket ticket,
+        SessionOptions options,
+        IHostEnvironment environment) =>
+        context.Response.Cookies.Append(
+            options.CookieName,
+            ticket.Token,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = !environment.IsDevelopment() && !environment.IsEnvironment("Testing"),
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                Expires = ticket.Session.ExpiresAtUtc,
+                IsEssential = true
+            });
+
+    private static object ToSessionPayload(AuthenticatedUser user, SessionTicket ticket) => new
+    {
+        subject = user.Subject,
+        tenantId = user.TenantId,
+        roles = user.Roles.Select(role => role.ToString()),
+        capabilities = user.Permissions.Select(capability => capability.ToString()),
+        expiresAtUtc = ticket.Session.ExpiresAtUtc
+    };
 }
 
 public sealed class CapabilityEndpointFilter(Capability capability) : IEndpointFilter

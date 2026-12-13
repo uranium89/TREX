@@ -100,6 +100,8 @@ builder.Services.AddScoped<Trex.Application.Credentials.ICredentialStore,
     Trex.Infrastructure.Governance.EfCredentialStore>();
 builder.Services.AddScoped<Trex.Application.Evidence.IBrowserCaptureSessionStore,
     Trex.Infrastructure.Evidence.EfBrowserCaptureSessionStore>();
+
+builder.Services.AddSingleton<Trex.Api.Identity.LoginAttemptLimiter>();
 builder.Services.AddTrexIdentity();
 builder.Services.AddScoped<Trex.Application.Reporting.IPdfRenderer,
     Trex.Infrastructure.Reporting.SimplePdfRenderer>();
