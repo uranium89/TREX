@@ -18,6 +18,166 @@
   outline: none;
 }
 
+/* Interactive exploration/asset graph (port of the Blazor host graph styles). */
+.graph-shell {
+  position: relative;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.dark .graph-shell {
+  background: #14171d;
+  border-color: rgb(255 255 255 / 16%);
+}
+
+.graph-canvas {
+  width: 100%;
+  height: min(68vh, 760px);
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
+.graph-edge {
+  fill: none;
+  stroke: #9aa5b1;
+  stroke-width: 1.4;
+  opacity: 0.75;
+}
+
+.graph-node {
+  cursor: pointer;
+}
+
+.graph-node rect,
+.graph-node circle {
+  stroke: #9aa5b1;
+  stroke-width: 1.2;
+}
+
+.graph-node rect {
+  fill: #f1f4f8;
+}
+
+.graph-node:hover rect,
+.graph-node:hover circle,
+.graph-node.selected rect,
+.graph-node.selected circle {
+  stroke: #2563eb;
+  stroke-width: 2.5;
+}
+
+.graph-node-type {
+  fill: #64748b;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+
+.graph-node-label {
+  fill: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dark .graph-node-label {
+  fill: #e2e8f0;
+}
+
+.node-goal {
+  fill: #dbeafe;
+}
+
+.node-intent {
+  fill: #fff3c4;
+}
+
+.node-fact {
+  fill: #dcf5e5;
+}
+
+.node-finding {
+  fill: #ffe1e1;
+}
+
+.dark .node-goal {
+  fill: #17324d;
+}
+
+.dark .node-intent {
+  fill: #3a2f11;
+}
+
+.dark .node-fact {
+  fill: #12301f;
+}
+
+.dark .node-finding {
+  fill: #3b1a1d;
+}
+
+.asset-tested {
+  fill: #8fe0b1;
+}
+
+.asset-untested {
+  fill: #d7dce2;
+}
+
+.asset-denied {
+  fill: #ff9b9b;
+}
+
+.asset-unknown {
+  fill: #ffd76a;
+}
+
+.dark .asset-untested {
+  fill: #43566b;
+}
+
+.graph-controls {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.graph-minimap {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  width: 170px;
+  height: 120px;
+  background: #f8fafc;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 7px;
+}
+
+.dark .graph-minimap {
+  background: #1c2027;
+}
+
+.minimap-dot {
+  fill: #64748b;
+  opacity: 0.65;
+}
+
+.graph-viewport {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 5;
+  opacity: 0.8;
+}
+
 /* Visually hidden but available to assistive technology. */
 .sr-only {
   position: absolute;

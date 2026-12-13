@@ -47,6 +47,14 @@ import type {
 } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import BroadcastPanel from '../../components/engagements/BroadcastPanel';
+import AssetCoverageTab from '../../components/engagements/tabs/AssetCoverageTab';
+import CredentialsTab from '../../components/engagements/tabs/CredentialsTab';
+import EngagementFindingsTab from '../../components/engagements/tabs/EngagementFindingsTab';
+import ExplorationGraphTab from '../../components/engagements/tabs/ExplorationGraphTab';
+import InterceptionApprovalTab from '../../components/engagements/tabs/InterceptionApprovalTab';
+import RetestsTab from '../../components/engagements/tabs/RetestsTab';
+import SessionsPanel from '../../components/engagements/tabs/SessionsPanel';
+import TestAssetsTab from '../../components/engagements/tabs/TestAssetsTab';
 import PolicyAndScopePanel from '../../components/engagements/PolicyAndScopePanel';
 import ReportsAndExportPanel from '../../components/engagements/ReportsAndExportPanel';
 import RoePanel from '../../components/engagements/RoePanel';
@@ -85,10 +93,7 @@ interface PendingConfirm {
 function TabPlaceholder({ label }: { label: string }) {
   return (
     <Card title={label}>
-      <Paragraph type="secondary">
-        This tab is being migrated to React in #226 (engagement operational tabs and
-        exploration graph).
-      </Paragraph>
+      <Paragraph type="secondary">This tab is not available.</Paragraph>
     </Card>
   );
 }
@@ -539,6 +544,27 @@ export default function EngagementDetailPage() {
         return <BroadcastPanel engagementId={engagementId} />;
       case 'report':
         return <ReportsAndExportPanel engagementId={engagementId} />;
+      case 'sessions':
+        return <SessionsPanel engagementId={engagementId} />;
+      case 'exploration-graph':
+        return <ExplorationGraphTab engagementId={engagementId} />;
+      case 'asset-coverage':
+        return <AssetCoverageTab engagementId={engagementId} />;
+      case 'findings':
+        return <EngagementFindingsTab engagementId={engagementId} />;
+      case 'retests':
+        return <RetestsTab engagementId={engagementId} />;
+      case 'test-assets':
+        return <TestAssetsTab engagementId={engagementId} />;
+      case 'credentials':
+        return <CredentialsTab engagementId={engagementId} />;
+      case 'interception-approval':
+        return (
+          <InterceptionApprovalTab
+            engagementId={engagementId}
+            onChanged={() => void load()}
+          />
+        );
       default: {
         const tab = WORKSPACE_TABS.find((candidate) => candidate.slug === activeTab);
         return <TabPlaceholder label={tab?.label ?? activeTab} />;

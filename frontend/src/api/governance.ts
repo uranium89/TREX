@@ -4,6 +4,21 @@ import type {
   ActionPolicySummary,
   ApprovalMode,
   ApprovalSummary,
+  CoverageReport,
+  CredentialListItem,
+  CreateFindingRequest,
+  CreateFindingRetestRequest,
+  EngagementRetestItem,
+  FindingListItem,
+  FindingPage,
+  FindingSearchQuery,
+  GraphView,
+  IntentView,
+  SessionStreamView,
+  StoreCredentialRequest,
+  TestAsset,
+  TraceDetail,
+  TraceSummaryPage,
   ArchiveRestoreResponse,
   AuditEntry,
   BroadcastPage,
@@ -395,6 +410,180 @@ export function downloadFindingsExport(
   return apiDownloadBlob(
     `/api/export/findings/${engagementId}?format=${encodeURIComponent(format)}`,
     `trex-findings.${format}`
+  );
+}
+
+export function getGraph(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<GraphView> {
+  return apiGet<GraphView>(
+    `/api/governance/engagements/${engagementId}/graph`,
+    signal
+  );
+}
+
+export function getCoverage(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<CoverageReport> {
+  return apiGet<CoverageReport>(
+    `/api/governance/engagements/${engagementId}/coverage`,
+    signal
+  );
+}
+
+export function listIntents(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<IntentView[]> {
+  return apiGet<IntentView[]>(
+    `/api/governance/engagements/${engagementId}/intents`,
+    signal
+  );
+}
+
+export function listTraces(
+  engagementId: string,
+  limit = 20,
+  signal?: AbortSignal
+): Promise<TraceSummaryPage> {
+  return apiGet<TraceSummaryPage>(
+    `/api/governance/engagements/${engagementId}/traces?limit=${limit}`,
+    signal
+  );
+}
+
+export function getTrace(
+  engagementId: string,
+  traceId: string,
+  signal?: AbortSignal
+): Promise<TraceDetail> {
+  return apiGet<TraceDetail>(
+    `/api/governance/engagements/${engagementId}/traces/${traceId}`,
+    signal
+  );
+}
+
+export function getSessions(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<SessionStreamView> {
+  return apiGet<SessionStreamView>(
+    `/api/governance/engagements/${engagementId}/sessions`,
+    signal
+  );
+}
+
+export function getTestAssets(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<TestAsset[]> {
+  return apiGet<TestAsset[]>(
+    `/api/governance/engagements/${engagementId}/test-assets`,
+    signal
+  );
+}
+
+export function listFindings(
+  query: FindingSearchQuery = {},
+  signal?: AbortSignal
+): Promise<FindingPage> {
+  const params = new URLSearchParams({
+    page: String(query.page ?? 1),
+    pageSize: String(query.pageSize ?? 100)
+  });
+  if (query.q) {
+    params.set('q', query.q);
+  }
+
+  if (query.engagementId) {
+    params.set('engagementId', query.engagementId);
+  }
+
+  if (query.status) {
+    params.set('status', query.status);
+  }
+
+  if (query.severity) {
+    params.set('severity', query.severity);
+  }
+
+  return apiGet<FindingPage>(
+    `/api/governance/findings?${params.toString()}`,
+    signal
+  );
+}
+
+export function createFinding(
+  engagementId: string,
+  request: CreateFindingRequest
+): Promise<FindingListItem> {
+  return apiSend<FindingListItem>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/findings`,
+    request
+  );
+}
+
+export function getEngagementRetests(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<EngagementRetestItem[]> {
+  return apiGet<EngagementRetestItem[]>(
+    `/api/governance/engagements/${engagementId}/retests`,
+    signal
+  );
+}
+
+export function createFindingRetest(
+  findingId: string,
+  request: CreateFindingRetestRequest
+): Promise<unknown> {
+  return apiSend<unknown>(
+    'POST',
+    `/api/governance/findings/${findingId}/retests`,
+    request
+  );
+}
+
+export function listCredentials(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<CredentialListItem[]> {
+  return apiGet<CredentialListItem[]>(
+    `/api/governance/engagements/${engagementId}/credentials`,
+    signal
+  );
+}
+
+export function storeCredential(
+  engagementId: string,
+  request: Omit<StoreCredentialRequest, 'engagementId'>
+): Promise<CredentialListItem> {
+  return apiSend<CredentialListItem>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/credentials`,
+    { engagementId, ...request }
+  );
+}
+
+export async function revealCredential(credentialId: string): Promise<string> {
+  const response = await apiSend<{ secret: string }>(
+    'POST',
+    `/api/governance/credentials/${credentialId}/reveal`,
+    {}
+  );
+  return response.secret;
+}
+
+export function getApprovalHistory(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<ApprovalSummary[]> {
+  return apiGet<ApprovalSummary[]>(
+    `/api/governance/engagements/${engagementId}/approvals/history`,
+    signal
   );
 }
 
