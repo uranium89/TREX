@@ -147,6 +147,15 @@ The approved v0 platform threat model is in
 risks and mitigation gates; it does not claim the mitigations are implemented. Unresolved
 decisions are tracked in #62.
 
+## Contributing, Security, and Support
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, verification gates, dependency rules, and
+  PR expectations.
+- [SECURITY.md](SECURITY.md) — private vulnerability reporting (never a public issue).
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards.
+- [SUPPORT.md](SUPPORT.md) — where to ask usage questions vs file bugs.
+- [CHANGELOG.md](CHANGELOG.md) — notable changes by release.
+
 ## Decisions
 
 Architecture decisions are recorded in [docs/adr](docs/adr/).

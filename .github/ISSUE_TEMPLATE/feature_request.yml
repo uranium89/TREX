@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a new capability or enhancement for TREX
+title: "feat: "
+labels: ["type:feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TREX changes must preserve the safety invariants in
+        `.github/copilot-instructions.md`. Describe the operator problem first;
+        implementation details second.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: Who hits this, when, and what is painful or unsafe today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: The behavior you want, including routes/commands/APIs if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety & governance impact
+      description: >-
+        How does this interact with authorization, RoE/scope enforcement, approvals,
+        tenant isolation, audit, and redaction? Does it need an ADR?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete, testable outcomes that would mark this done.
