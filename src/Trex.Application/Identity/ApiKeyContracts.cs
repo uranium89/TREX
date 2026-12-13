@@ -41,6 +41,11 @@ public sealed record ApiKeyValidationResult(
     Guid Id,
     IReadOnlySet<Capability> Capabilities);
 
+public sealed record CreateAgentKeyRequest(
+    string Name,
+    IReadOnlyList<Capability> Capabilities,
+    DateTimeOffset? ExpiresAtUtc = null);
+
 public sealed class AgentKeyAuthorizationException(string message) : Exception(message);
 
 public sealed class AgentKeyNotFoundException(string message) : Exception(message);
