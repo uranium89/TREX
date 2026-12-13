@@ -12,64 +12,78 @@
         <p class="lede">Bounded, redacted backend log stream. Pause to inspect without losing the buffer.</p>
     </div>
     <div class="actions">
-        <button type="button" class="@(paused ? "secondary" : "active")" @onclick="TogglePause">
+        <BbButton Variant="@(paused ? ButtonVariant.Default : ButtonVariant.Outline)" OnClick="TogglePause">
             @(paused ? "Resume" : "Pause")
-        </button>
-        <button type="button" class="secondary" @onclick="Clear">Clear</button>
+        </BbButton>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="Clear">Clear</BbButton>
     </div>
 </div>
 
-<section class="panel" aria-label="Log filters">
-    <div class="toolbar-grid">
-        <div class="field">
-            <label for="log-filter">Filter (text / component)</label>
-            <input id="log-filter" value="@query" @onchange="OnFilterChanged" />
+<BbCard>
+    <BbCardHeader><BbCardTitle>Log filters</BbCardTitle></BbCardHeader>
+    <BbCardContent>
+        <div class="grid gap-4 md:grid-cols-3">
+            <div class="field">
+                <label for="log-filter">Filter (text / component)</label>
+                <BbInput Id="log-filter" Value="@query" ValueChanged="OnFilterChanged" />
+            </div>
+            <div class="field">
+                <label for="log-level">Level</label>
+                <BbSelect TValue="string" Value="@level" ValueChanged="OnLevelChanged" AriaLabel="Log level">
+                    <BbSelectItem Value="@AllFilterValue" Text="All" />
+                    @foreach (var value in LevelValues)
+                    {
+                        <BbSelectItem Value="@value" Text="@value" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label>Counters</label>
+                <p>
+                    <BbBadge Variant="BadgeVariant.Secondary">@entries.Count lines</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Warning">@Warnings() warnings</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Destructive">@Errors() errors</BbBadge>
+                </p>
+            </div>
         </div>
-        <div class="field">
-            <label for="log-level">Level</label>
-            <select id="log-level" value="@level" @onchange="OnLevelChanged">
-                <option value="">All</option>
-                <option>Information</option>
-                <option>Warning</option>
-                <option>Error</option>
-            </select>
-        </div>
-        <div class="field">
-            <label>Counters</label>
-            <p class="toolbar-count">@entries.Count lines · @Warnings() warnings · @Errors() errors</p>
-        </div>
-    </div>
-</section>
+    </BbCardContent>
+</BbCard>
 
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="panel log-view" role="log" aria-live="@(paused ? "off" : "polite")">
-    @if (entries.Count == 0)
-    {
-        <p class="muted">No log lines yet.</p>
-    }
-    else
-    {
-        @foreach (var entry in entries)
-        {
-            <div class="log-line @LevelClass(entry.Level)">
-                <span class="log-time">@entry.TimestampUtc.ToString("HH:mm:ss.fff")</span>
-                <span class="log-level">@entry.Level</span>
-                <span class="log-category">@entry.Category</span>
-                <span class="log-message">@entry.Message</span>
-            </div>
-        }
-    }
-</div>
+<BbCard>
+    <BbCardContent>
+        <div class="log-view" role="log" aria-live="@(paused ? "off" : "polite")">
+            @if (entries.Count == 0)
+            {
+                <p class="muted">No log lines yet.</p>
+            }
+            else
+            {
+                @foreach (var entry in entries)
+                {
+                    <div class="log-line @LevelClass(entry.Level)">
+                        <span class="log-time">@entry.TimestampUtc.ToString("HH:mm:ss.fff")</span>
+                        <span class="log-level">@entry.Level</span>
+                        <span class="log-category">@entry.Category</span>
+                        <span class="log-message">@entry.Message</span>
+                    </div>
+                }
+            }
+        </div>
+    </BbCardContent>
+</BbCard>
 
 @code {
-    private List<SystemLogEntry> entries = [];
+private List<SystemLogEntry> entries = [];
     private long lastSequence;
     private string query = string.Empty;
-    private string level = string.Empty;
+    private string level = AllFilterValue;
     private bool paused;
     private string? error;
     private Timer? timer;
@@ -115,15 +129,18 @@
         }
     }
 
-    private async Task OnFilterChanged(ChangeEventArgs args)
+    private const string AllFilterValue = "__all__";
+    private static readonly string[] LevelValues = ["Information", "Warning", "Error"];
+
+    private async Task OnFilterChanged(string value)
     {
-        query = args.Value?.ToString() ?? string.Empty;
+        query = value;
         await ReloadAsync();
     }
 
-    private async Task OnLevelChanged(ChangeEventArgs args)
+    private async Task OnLevelChanged(string value)
     {
-        level = args.Value?.ToString() ?? string.Empty;
+        level = value == AllFilterValue ? string.Empty : value;
         await ReloadAsync();
     }
 

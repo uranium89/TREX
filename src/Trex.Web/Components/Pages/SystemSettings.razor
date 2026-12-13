@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @using Trex.Application.SystemSettings
 @inject Trex.Web.Governance.GovernanceApiClient Api
+@inject ToastService Toasts
 
 <PageTitle>System settings · TREX</PageTitle>
 
@@ -10,77 +11,95 @@
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
 @if (settings is null)
 {
-    <p role="status">Loading settings…</p>
+    <PageSkeleton Rows="4" Label="Loading settings…" />
 }
 else
 {
-    <div class="grid two">
-        <section class="panel" aria-labelledby="concurrency-heading">
-            <h2 id="concurrency-heading">Execution concurrency</h2>
-            <div class="field">
-                <label for="setting-concurrency">Maximum concurrent workers</label>
-                <input id="setting-concurrency" type="number" min="1" max="100" @bind="concurrency" />
-            </div>
-            <div class="field">
-                <label for="setting-noise">Target noise governor</label>
-                <select id="setting-noise" @bind="noiseProfile">
-                    <option>Quiet</option>
-                    <option>Balanced</option>
-                    <option>Aggressive</option>
-                </select>
-            </div>
-        </section>
+    <div class="grid gap-4 lg:grid-cols-2">
+        <BbCard>
+            <BbCardHeader><BbCardTitle>Execution concurrency</BbCardTitle></BbCardHeader>
+            <BbCardContent>
+                <div class="field">
+                    <label for="setting-concurrency">Maximum concurrent workers</label>
+                    <BbInput Id="setting-concurrency" Type="InputType.Number" @bind-Value="concurrencyText" />
+                </div>
+                <div class="field">
+                    <label for="setting-noise">Target noise governor</label>
+                    <BbSelect TValue="string" @bind-Value="noiseProfile" AriaLabel="Noise profile">
+                        @foreach (var value in NoiseValues)
+                        {
+                            <BbSelectItem Value="@value" Text="@value" />
+                        }
+                    </BbSelect>
+                </div>
+            </BbCardContent>
+        </BbCard>
 
-        <section class="panel" aria-labelledby="budgets-heading">
-            <h2 id="budgets-heading">Default budgets</h2>
-            <div class="form-grid">
-                <div class="field"><label for="task-tokens">Task tokens</label><input id="task-tokens" type="number" min="1" @bind="taskTokens" /></div>
-                <div class="field"><label for="task-turns">Task turns</label><input id="task-turns" type="number" min="1" @bind="taskTurns" /></div>
-                <div class="field"><label for="intent-tokens">Intent tokens</label><input id="intent-tokens" type="number" min="1" @bind="intentTokens" /></div>
-                <div class="field"><label for="intent-turns">Intent turns</label><input id="intent-turns" type="number" min="1" @bind="intentTurns" /></div>
-            </div>
-        </section>
+        <BbCard>
+            <BbCardHeader><BbCardTitle>Default budgets</BbCardTitle></BbCardHeader>
+            <BbCardContent>
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div class="field"><label for="task-tokens">Task tokens</label><BbInput Id="task-tokens" Type="InputType.Number" @bind-Value="taskTokensText" /></div>
+                    <div class="field"><label for="task-turns">Task turns</label><BbInput Id="task-turns" Type="InputType.Number" @bind-Value="taskTurnsText" /></div>
+                    <div class="field"><label for="intent-tokens">Intent tokens</label><BbInput Id="intent-tokens" Type="InputType.Number" @bind-Value="intentTokensText" /></div>
+                    <div class="field"><label for="intent-turns">Intent turns</label><BbInput Id="intent-turns" Type="InputType.Number" @bind-Value="intentTurnsText" /></div>
+                </div>
+            </BbCardContent>
+        </BbCard>
     </div>
 
-    <section class="panel" aria-labelledby="retention-heading">
-        <h2 id="retention-heading">Retention &amp; legal holds</h2>
-        <div class="field">
-            <label for="retention-days">Default retention (days)</label>
-            <input id="retention-days" type="number" min="1" max="3650" @bind="retentionDays" />
-        </div>
-        <p class="help">Active legal holds always override retention defaults.</p>
-    </section>
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Retention &amp; legal holds</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            <div class="field">
+                <label for="retention-days">Default retention (days)</label>
+                <BbInput Id="retention-days" Type="InputType.Number" @bind-Value="retentionDaysText" />
+            </div>
+            <p class="help">Active legal holds always override retention defaults.</p>
+        </BbCardContent>
+    </BbCard>
 
-    <section class="panel" aria-labelledby="ssrf-heading">
-        <h2 id="ssrf-heading">Egress / SSRF verification</h2>
-        <div class="field">
-            <label for="ssrf-url">Outbound URL</label>
-            <input id="ssrf-url" @bind="ssrfUrl" placeholder="https://hooks.example.com" />
-        </div>
-        <div class="actions">
-            <button type="button" class="secondary" @onclick="CheckSsrfAsync" disabled="@busy">Run self-check</button>
-        </div>
-        @if (ssrfResult is not null)
-        {
-            <p class="@(ssrfResult.Allowed ? "alert success" : "alert error")" role="status">
-                @(ssrfResult.Allowed ? "Allowed" : "Blocked") — @ssrfResult.Detail
-            </p>
-        }
-    </section>
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Egress / SSRF verification</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            <div class="field">
+                <label for="ssrf-url">Outbound URL</label>
+                <BbInput Id="ssrf-url" @bind-Value="ssrfUrl" Placeholder="https://hooks.example.com" />
+            </div>
+            <div class="actions">
+                <BbButton Variant="ButtonVariant.Outline" OnClick="CheckSsrfAsync" Disabled="@busy" Loading="@busy">Run self-check</BbButton>
+            </div>
+            @if (ssrfResult is not null)
+            {
+                <BbAlert Variant="@(ssrfResult.Allowed ? AlertVariant.Success : AlertVariant.Danger)" role="status">
+                    <BbAlertDescription>@(ssrfResult.Allowed ? "Allowed" : "Blocked") — @ssrfResult.Detail</BbAlertDescription>
+                </BbAlert>
+            }
+        </BbCardContent>
+    </BbCard>
 
     <div class="actions">
-        <button type="button" @onclick="SaveAsync" disabled="@busy">Save settings</button>
+        <BbButton OnClick="SaveAsync" Disabled="@busy" Loading="@busy">Save settings</BbButton>
     </div>
 }
 
 @code {
+private static readonly string[] NoiseValues = ["Quiet", "Balanced", "Aggressive"];
     private SystemSettingsView? settings;
     private int concurrency = 4;
+    private string concurrencyText = "4";
+    private string taskTokensText = "200000";
+    private string taskTurnsText = "100";
+    private string intentTokensText = "20000";
+    private string intentTurnsText = "10";
+    private string retentionDaysText = "365";
     private string noiseProfile = "Balanced";
     private long taskTokens = 200_000;
     private int taskTurns = 100;
@@ -108,6 +127,12 @@ else
             intentTokens = settings.DefaultIntentTokenBudget;
             intentTurns = settings.DefaultIntentTurnBudget;
             retentionDays = settings.DefaultRetentionDays;
+            concurrencyText = concurrency.ToString();
+            taskTokensText = taskTokens.ToString();
+            taskTurnsText = taskTurns.ToString();
+            intentTokensText = intentTokens.ToString();
+            intentTurnsText = intentTurns.ToString();
+            retentionDaysText = retentionDays.ToString();
         }
         catch (Exception exception) when (
             exception is GovernanceApiException or HttpRequestException)
@@ -122,10 +147,17 @@ else
         error = null;
         try
         {
+            concurrency = int.TryParse(concurrencyText, out var parsedConcurrency) ? parsedConcurrency : concurrency;
+            taskTokens = long.TryParse(taskTokensText, out var parsedTaskTokens) ? parsedTaskTokens : taskTokens;
+            taskTurns = int.TryParse(taskTurnsText, out var parsedTaskTurns) ? parsedTaskTurns : taskTurns;
+            intentTokens = long.TryParse(intentTokensText, out var parsedIntentTokens) ? parsedIntentTokens : intentTokens;
+            intentTurns = int.TryParse(intentTurnsText, out var parsedIntentTurns) ? parsedIntentTurns : intentTurns;
+            retentionDays = int.TryParse(retentionDaysText, out var parsedRetention) ? parsedRetention : retentionDays;
             settings = await Api.SetSystemSettingsAsync(new UpdateSystemSettingsRequest(
                 concurrency, noiseProfile, taskTokens, taskTurns,
                 intentTokens, intentTurns, retentionDays));
             statusMessage = "Settings saved.";
+            Toasts.Success("Settings saved.");
         }
         catch (Exception exception) when (
             exception is GovernanceApiException or HttpRequestException)

@@ -11,105 +11,112 @@
         <p class="lede">Machine credentials for MCP/agent access. Keys are shown once; only their hash is stored.</p>
     </div>
     <div class="actions">
-        <button type="button" @onclick="OpenCreate">+ Create key</button>
-        <button type="button" class="secondary" @onclick="LoadAsync" disabled="@loading">Refresh</button>
+        <BbButton OnClick="OpenCreate">+ Create key</BbButton>
+        <BbButton Variant="ButtonVariant.Outline" OnClick="LoadAsync" Disabled="@loading">Refresh</BbButton>
     </div>
 </div>
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
 @if (createdKey is not null)
 {
-    <div class="alert info" role="status">
-        <p><strong>Key for @createdKey.Name</strong> — copy it now; it will not be shown again.</p>
-        <pre class="mono">@createdKey.PlaintextKey</pre>
-        <button type="button" class="secondary small" @onclick="() => createdKey = null">Dismiss</button>
-    </div>
+    <BbAlert Variant="AlertVariant.Info" role="status">
+        <BbAlertTitle>Key for @createdKey.Name — copy it now; it will not be shown again.</BbAlertTitle>
+        <BbAlertDescription><pre class="mono">@createdKey.PlaintextKey</pre></BbAlertDescription>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => createdKey = null">Dismiss</BbButton>
+    </BbAlert>
 }
 
 @if (loading)
 {
-    <p role="status">Loading agent keys…</p>
+    <PageSkeleton Rows="4" Label="Loading agent keys…" />
 }
 else if (keys.Count == 0)
 {
-    <p class="muted">No agent keys for this tenant.</p>
+    <BbAlert Variant="AlertVariant.Info">
+        <BbAlertDescription>No agent keys for this tenant.</BbAlertDescription>
+    </BbAlert>
 }
 else
 {
-    <div class="table-wrap panel">
-        <table>
-            <caption>Tenant agent keys</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Capabilities</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Last used</th>
-                    <th scope="col">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var key in keys)
-                {
-                    <tr @key="key.Id">
-                        <td>@key.Name</td>
-                        <td>@string.Join(", ", key.Capabilities)</td>
-                        <td><span class="@StatusClass(key)">@StatusText(key)</span></td>
-                        <td>@key.LastUsedAtUtc.ToString("u")</td>
-                        <td>
+    <BbCard>
+        <BbCardContent>
+            <BbDataTable TData="ApiKeySummary" Data="@keys" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Tenant agent keys">
+                <Columns>
+                    <BbDataTableColumn TData="ApiKeySummary" TValue="string" Property="@(k => k.Name)" Header="Name" />
+                    <BbDataTableColumn TData="ApiKeySummary" TValue="string" Property="@(k => string.Join(", ", k.Capabilities))" Header="Capabilities">
+                        <CellTemplate Context="key">@string.Join(", ", key.Capabilities)</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApiKeySummary" TValue="bool" Property="@(k => k.RevokedAtUtc is null)" Header="Status">
+                        <CellTemplate Context="key">
+                            <StatusBadge Status="@(key.RevokedAtUtc is null ? "Active" : "Disabled")" Label="@StatusText(key)" />
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApiKeySummary" TValue="DateTimeOffset" Property="@(k => k.LastUsedAtUtc)" Header="Last used">
+                        <CellTemplate Context="key">@key.LastUsedAtUtc.ToString("u")</CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="ApiKeySummary" TValue="Guid" Property="@(k => k.Id)" Header="Actions">
+                        <CellTemplate Context="key">
                             <div class="row-actions">
-                                <button type="button" class="secondary small" @onclick="() => RotateAsync(key)">Rotate</button>
-                                <button type="button" class="danger small" @onclick='() => ConfirmThen(key, "revoke", () => RevokeAsync(key))'>
-                                    @(Confirming(key, "revoke") ? "Confirm revoke" : "Revoke")
-                                </button>
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => RotateAsync(key)">Rotate</BbButton>
+                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" OnClick="() => OpenRevokeConfirm(key)">Revoke</BbButton>
                             </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                        </CellTemplate>
+                    </BbDataTableColumn>
+                </Columns>
+            </BbDataTable>
+        </BbCardContent>
+    </BbCard>
 }
 
-@if (createOpen)
-{
-    <div class="modal-backdrop" @onclick="() => createOpen = false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-key-heading"
-             @onclick:stopPropagation="true">
-            <h2 id="create-key-heading">Create agent key</h2>
-            <div class="field"><label for="key-name">Name</label><input id="key-name" @bind="name" maxlength="200" /></div>
-            <div class="field">
-                <label for="key-expiry">Expires in days (blank = never)</label>
-                <input id="key-expiry" type="number" min="1" @bind="expiresInDays" />
-            </div>
-            <fieldset class="field">
-                <legend>Capabilities</legend>
-                <div class="checkbox-row">
-                    @foreach (var capability in Enum.GetValues<Capability>())
-                    {
-                        <label><input type="checkbox" checked="@selectedCapabilities.Contains(capability)"
-                                      @onchange="args => ToggleCapability(capability, args)" /> @capability</label>
-                    }
-                </div>
-            </fieldset>
-            @if (modalError is not null)
-            {
-                <p class="alert error" role="alert">@modalError</p>
-            }
-            <div class="actions">
-                <button type="button" @onclick="CreateAsync" disabled="@busy">Create</button>
-                <button type="button" class="ghost" @onclick="() => createOpen = false">Cancel</button>
-            </div>
+<ConfirmActionDialog @bind-Open="confirmOpen"
+                     Title="Revoke agent key"
+                     Description="@($"Revoke key '{confirmKey?.Name}'? Agents using it will lose access immediately.")"
+                     ConfirmLabel="Revoke key"
+                     IsDestructive="true"
+                     Busy="@busy"
+                     OnConfirm="ConfirmRevokeAsync" />
+
+<BbDialog @bind-Open="createOpen">
+    <BbDialogContent Class="sm:max-w-lg">
+        <BbDialogHeader>
+            <BbDialogTitle>Create agent key</BbDialogTitle>
+        </BbDialogHeader>
+        <div class="field"><label for="key-name">Name</label><BbInput Id="key-name" @bind-Value="name" maxlength="200" /></div>
+        <div class="field">
+            <label for="key-expiry">Expires in days (blank = never)</label>
+            <BbInput Id="key-expiry" Type="InputType.Number" @bind-Value="expiresInDays" />
         </div>
-    </div>
-}
+        <fieldset class="field">
+            <legend>Capabilities</legend>
+            <div class="checkbox-row">
+                @foreach (var capability in Enum.GetValues<Capability>())
+                {
+                    <label><BbCheckbox Value="@selectedCapabilities.Contains(capability)" ValueChanged="value => ToggleCapability(capability, value)" /> @capability</label>
+                }
+            </div>
+        </fieldset>
+        @if (modalError is not null)
+        {
+            <BbAlert Variant="AlertVariant.Danger" role="alert">
+                <BbAlertDescription>@modalError</BbAlertDescription>
+            </BbAlert>
+        }
+        <BbDialogFooter>
+            <BbButton Variant="ButtonVariant.Outline" OnClick="() => createOpen = false">Cancel</BbButton>
+            <BbButton OnClick="CreateAsync" Disabled="@busy" Loading="@busy">Create</BbButton>
+        </BbDialogFooter>
+    </BbDialogContent>
+</BbDialog>
 
 @code {
-    private IReadOnlyList<ApiKeySummary> keys = [];
+private IReadOnlyList<ApiKeySummary> keys = [];
     private readonly HashSet<Capability> selectedCapabilities = [Capability.ReadEvidence];
     private ApiKeyCreated? createdKey;
     private bool loading = true;
@@ -117,7 +124,8 @@ else
     private bool createOpen;
     private string name = string.Empty;
     private string expiresInDays = string.Empty;
-    private string? confirmingAction;
+    private ApiKeySummary? confirmKey;
+    private bool confirmOpen;
     private string? error;
     private string? modalError;
     private string? statusMessage;
@@ -152,9 +160,9 @@ else
         createOpen = true;
     }
 
-    private void ToggleCapability(Capability capability, ChangeEventArgs args)
+    private void ToggleCapability(Capability capability, bool value)
     {
-        if (args.Value is true)
+        if (value)
         {
             selectedCapabilities.Add(capability);
         }
@@ -207,7 +215,6 @@ else
 
     private async Task RevokeAsync(ApiKeySummary key)
     {
-        confirmingAction = null;
         try
         {
             await Api.RevokeAgentKeyAsync(key.Id);
@@ -220,24 +227,20 @@ else
         }
     }
 
-    private bool Confirming(ApiKeySummary key, string action) =>
-        confirmingAction == $"{key.Id:D}:{action}";
-
-    private void ConfirmThen(ApiKeySummary key, string action, Func<Task> run)
+    private void OpenRevokeConfirm(ApiKeySummary key)
     {
-        if (Confirming(key, action))
-        {
-            _ = run();
-            return;
-        }
+        confirmKey = key;
+        confirmOpen = true;
+    }
 
-        confirmingAction = $"{key.Id:D}:{action}";
-        statusMessage = "Press the same action again to confirm.";
+    private async Task ConfirmRevokeAsync()
+    {
+        if (confirmKey is not null)
+        {
+            await RevokeAsync(confirmKey);
+        }
     }
 
     private static string StatusText(ApiKeySummary key) =>
         key.RevokedAtUtc is not null ? "Revoked" : "Active";
-
-    private static string StatusClass(ApiKeySummary key) =>
-        key.RevokedAtUtc is not null ? "status-pill status-aborted" : "status-pill status-running";
 }

@@ -11,110 +11,121 @@
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<section class="panel" aria-labelledby="builtin-heading">
-    <h2 id="builtin-heading">Built-in pinned catalog</h2>
-    @if (tools is null || tools.BuiltIn.Count == 0)
-    {
-        <p class="muted">No built-in images are pinned in this catalog.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th scope="col">Name</th><th scope="col">Reference</th><th scope="col">Purpose</th></tr></thead>
-                <tbody>
-                    @foreach (var tool in tools.BuiltIn)
-                    {
-                        <tr><td>@tool.Name</td><td class="mono">@tool.Reference</td><td>@tool.Purpose</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
-
-<div class="grid two">
-    <section class="panel" aria-labelledby="custom-heading">
-        <h2 id="custom-heading">Custom tools</h2>
-        @if (tools is null || tools.Custom.Count == 0)
+<BbCard>
+    <BbCardHeader><BbCardTitle>Built-in pinned catalog</BbCardTitle></BbCardHeader>
+    <BbCardContent>
+        @if (tools is null || tools.BuiltIn.Count == 0)
         {
-            <p class="muted">No custom tools registered.</p>
+            <p class="muted">No built-in images are pinned in this catalog.</p>
         }
         else
         {
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th scope="col">Name</th><th scope="col">Class</th><th scope="col">Enabled</th><th scope="col">Actions</th></tr></thead>
-                    <tbody>
-                        @foreach (var tool in tools.Custom)
-                        {
-                            <tr @key="tool.Id">
-                                <td>@tool.Name <span class="meta">v@tool.Version</span></td>
-                                <td><span class="badge">@tool.ActionClass</span></td>
-                                <td>@(tool.IsEnabled ? "Yes" : "No")</td>
-                                <td>
-                                    <button type="button" class="secondary small" @onclick="() => ToggleAsync(tool)">@(tool.IsEnabled ? "Disable" : "Enable")</button>
-                                    <button type="button" class="danger small" @onclick="() => DeleteAsync(tool.Id)">Delete</button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            <BbDataTable TData="BuiltInToolView" Data="@tools.BuiltIn" ShowToolbar="false" ShowPagination="false"
+                         AriaLabel="Built-in pinned catalog">
+                <Columns>
+                    <BbDataTableColumn TData="BuiltInToolView" TValue="string" Property="@(t => t.Name)" Header="Name" />
+                    <BbDataTableColumn TData="BuiltInToolView" TValue="string" Property="@(t => t.Reference)" Header="Reference">
+                        <CellTemplate Context="tool"><span class="mono">@tool.Reference</span></CellTemplate>
+                    </BbDataTableColumn>
+                    <BbDataTableColumn TData="BuiltInToolView" TValue="string" Property="@(t => t.Purpose)" Header="Purpose" />
+                </Columns>
+            </BbDataTable>
         }
-    </section>
+    </BbCardContent>
+</BbCard>
 
-    <section class="panel" aria-labelledby="tool-create-heading">
-        <h2 id="tool-create-heading">Register custom tool</h2>
-        <div class="field">
-            <label for="tool-name">Name</label>
-            <input id="tool-name" @bind="name" />
-        </div>
-        <div class="field">
-            <label for="tool-server">MCP server</label>
-            <select id="tool-server" value="@serverId" @onchange="OnServerChanged">
-                <option value="">Select a server</option>
-                @foreach (var server in servers)
-                {
-                    <option value="@server.Id">@server.Name</option>
-                }
-            </select>
-        </div>
-        <div class="field">
-            <label for="tool-remote">Remote name</label>
-            <input id="tool-remote" @bind="remoteName" />
-        </div>
-        <div class="field">
-            <label for="tool-description">Description</label>
-            <input id="tool-description" @bind="description" maxlength="1000" />
-        </div>
-        <div class="field">
-            <label for="tool-class">Action class</label>
-            <select id="tool-class" @bind="actionClass">
-                @foreach (var value in Enum.GetValues<ActionClass>())
-                {
-                    <option value="@value">@value</option>
-                }
-            </select>
-        </div>
-        <div class="field">
-            <label for="tool-schema">Parameters schema (JSON)</label>
-            <textarea id="tool-schema" rows="4" @bind="schemaJson"></textarea>
-        </div>
-        <div class="actions">
-            <button type="button" @onclick="RegisterAsync" disabled="@busy">Register tool</button>
-        </div>
-    </section>
+<div class="grid gap-4 lg:grid-cols-2">
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Custom tools</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            @if (tools is null || tools.Custom.Count == 0)
+            {
+                <p class="muted">No custom tools registered.</p>
+            }
+            else
+            {
+                <BbDataTable TData="CustomToolView" Data="@tools.Custom" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Custom tools">
+                    <Columns>
+                        <BbDataTableColumn TData="CustomToolView" TValue="string" Property="@(t => t.Name)" Header="Name">
+                            <CellTemplate Context="tool">@tool.Name <span class="meta">v@tool.Version</span></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="CustomToolView" TValue="string" Property="@(t => t.ActionClass)" Header="Class">
+                            <CellTemplate Context="tool"><BbBadge Variant="BadgeVariant.Secondary">@tool.ActionClass</BbBadge></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="CustomToolView" TValue="bool" Property="@(t => t.IsEnabled)" Header="Enabled">
+                            <CellTemplate Context="tool">
+                                <StatusBadge Status="@(tool.IsEnabled ? "Active" : "Disabled")" Label="@(tool.IsEnabled ? "Yes" : "No")" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="CustomToolView" TValue="Guid" Property="@(t => t.Id)" Header="Actions">
+                            <CellTemplate Context="tool">
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => ToggleAsync(tool)">@(tool.IsEnabled ? "Disable" : "Enable")</BbButton>
+                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" OnClick="() => DeleteAsync(tool.Id)">Delete</BbButton>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            }
+        </BbCardContent>
+    </BbCard>
+
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Register custom tool</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            <div class="field">
+                <label for="tool-name">Name</label>
+                <BbInput Id="tool-name" @bind-Value="name" />
+            </div>
+            <div class="field">
+                <label for="tool-server">MCP server</label>
+                <BbSelect TValue="string" Value="@serverId" ValueChanged="OnServerChanged" AriaLabel="MCP server">
+                    <BbSelectItem Value="@NoServerValue" Text="Select a server" />
+                    @foreach (var server in servers)
+                    {
+                        <BbSelectItem Value="@server.Id.ToString()" Text="@server.Name" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="tool-remote">Remote name</label>
+                <BbInput Id="tool-remote" @bind-Value="remoteName" />
+            </div>
+            <div class="field">
+                <label for="tool-description">Description</label>
+                <BbInput Id="tool-description" @bind-Value="description" maxlength="1000" />
+            </div>
+            <div class="field">
+                <label for="tool-class">Action class</label>
+                <BbSelect TValue="string" Value="@actionClass.ToString()" ValueChanged="OnActionClassChanged" AriaLabel="Action class">
+                    @foreach (var value in Enum.GetValues<ActionClass>())
+                    {
+                        <BbSelectItem Value="@value.ToString()" Text="@value.ToString()" />
+                    }
+                </BbSelect>
+            </div>
+            <div class="field">
+                <label for="tool-schema">Parameters schema (JSON)</label>
+                <BbTextarea Id="tool-schema" rows="4" @bind-Value="schemaJson" />
+            </div>
+            <div class="actions">
+                <BbButton OnClick="RegisterAsync" Disabled="@busy" Loading="@busy">Register tool</BbButton>
+            </div>
+        </BbCardContent>
+    </BbCard>
 </div>
 
 @code {
     private SystemToolsView? tools;
     private IReadOnlyList<McpServerView> servers = [];
     private string name = string.Empty;
-    private string serverId = string.Empty;
+    private const string NoServerValue = "__none__";
+    private string serverId = NoServerValue;
     private string remoteName = string.Empty;
     private string description = string.Empty;
     private ActionClass actionClass = ActionClass.Passive;
@@ -140,8 +151,15 @@
         }
     }
 
-    private void OnServerChanged(ChangeEventArgs args) =>
-        serverId = args.Value?.ToString() ?? string.Empty;
+    private void OnServerChanged(string value) => serverId = value;
+
+    private void OnActionClassChanged(string value)
+    {
+        if (Enum.TryParse<ActionClass>(value, out var parsed))
+        {
+            actionClass = parsed;
+        }
+    }
 
     private async Task RegisterAsync()
     {

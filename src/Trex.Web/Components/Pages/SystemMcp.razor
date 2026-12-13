@@ -10,68 +10,75 @@
 <p class="sr-only" role="status" aria-live="polite">@statusMessage</p>
 @if (error is not null)
 {
-    <p class="alert error" role="alert">@error</p>
+    <BbAlert Variant="AlertVariant.Danger" role="alert">
+        <BbAlertDescription>@error</BbAlertDescription>
+    </BbAlert>
 }
 
-<div class="grid two">
-    <section class="panel" aria-labelledby="mcp-list-heading">
-        <h2 id="mcp-list-heading">Registered servers</h2>
-        @if (servers.Count == 0)
-        {
-            <p class="muted">No MCP servers registered.</p>
-        }
-        else
-        {
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr><th scope="col">Name</th><th scope="col">Endpoint</th><th scope="col">Enabled</th><th scope="col">Actions</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var server in servers)
-                        {
-                            <tr @key="server.Id">
-                                <td>@server.Name <span class="meta">v@server.Version</span></td>
-                                <td class="mono">@server.Endpoint</td>
-                                <td><span class="badge">@(server.IsEnabled ? "Yes" : "No")</span></td>
-                                <td>
-                                    <button type="button" class="secondary small" @onclick="() => ToggleAsync(server)">@(server.IsEnabled ? "Disable" : "Enable")</button>
-                                    <button type="button" class="secondary small" @onclick="() => ProbeAsync(server)">Test</button>
-                                    <button type="button" class="danger small" @onclick="() => DeleteAsync(server.Id)">Delete</button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
+<div class="grid gap-4 lg:grid-cols-2">
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Registered servers</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            @if (servers.Count == 0)
+            {
+                <p class="muted">No MCP servers registered.</p>
+            }
+            else
+            {
+                <BbDataTable TData="McpServerView" Data="@servers" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Registered MCP servers">
+                    <Columns>
+                        <BbDataTableColumn TData="McpServerView" TValue="string" Property="@(s => s.Name)" Header="Name">
+                            <CellTemplate Context="server">@server.Name <span class="meta">v@server.Version</span></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="McpServerView" TValue="string" Property="@(s => s.Endpoint)" Header="Endpoint">
+                            <CellTemplate Context="server"><span class="mono">@server.Endpoint</span></CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="McpServerView" TValue="bool" Property="@(s => s.IsEnabled)" Header="Enabled">
+                            <CellTemplate Context="server">
+                                <StatusBadge Status="@(server.IsEnabled ? "Active" : "Disabled")" Label="@(server.IsEnabled ? "Yes" : "No")" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="McpServerView" TValue="Guid" Property="@(s => s.Id)" Header="Actions">
+                            <CellTemplate Context="server">
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => ToggleAsync(server)">@(server.IsEnabled ? "Disable" : "Enable")</BbButton>
+                                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="() => ProbeAsync(server)">Test</BbButton>
+                                <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" OnClick="() => DeleteAsync(server.Id)">Delete</BbButton>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            }
+        </BbCardContent>
+    </BbCard>
 
-    <section class="panel" aria-labelledby="mcp-create-heading">
-        <h2 id="mcp-create-heading">Register server</h2>
-        <div class="field">
-            <label for="mcp-name">Name</label>
-            <input id="mcp-name" @bind="name" maxlength="200" />
-        </div>
-        <div class="field">
-            <label for="mcp-endpoint">Endpoint</label>
-            <input id="mcp-endpoint" @bind="endpoint" placeholder="https://mcp.example.com/rpc" />
-        </div>
-        <div class="field">
-            <label for="mcp-version">Version</label>
-            <input id="mcp-version" type="number" min="1" @bind="version" />
-        </div>
-        <div class="actions">
-            <button type="button" @onclick="RegisterAsync" disabled="@busy">Register</button>
-        </div>
-    </section>
+    <BbCard>
+        <BbCardHeader><BbCardTitle>Register server</BbCardTitle></BbCardHeader>
+        <BbCardContent>
+            <div class="field">
+                <label for="mcp-name">Name</label>
+                <BbInput Id="mcp-name" @bind-Value="name" maxlength="200" />
+            </div>
+            <div class="field">
+                <label for="mcp-endpoint">Endpoint</label>
+                <BbInput Id="mcp-endpoint" @bind-Value="endpoint" Placeholder="https://mcp.example.com/rpc" />
+            </div>
+            <div class="field">
+                <label for="mcp-version">Version</label>
+                <BbInput Id="mcp-version" Type="InputType.Number" @bind-Value="versionText" />
+            </div>
+            <div class="actions">
+                <BbButton OnClick="RegisterAsync" Disabled="@busy" Loading="@busy">Register</BbButton>
+            </div>
+        </BbCardContent>
+    </BbCard>
 </div>
 
 @code {
     private IReadOnlyList<McpServerView> servers = [];
     private string name = string.Empty;
     private string endpoint = string.Empty;
-    private int version = 1;
+    private string versionText = "1";
     private bool busy;
     private string? error;
     private string? statusMessage;
@@ -98,7 +105,7 @@
         error = null;
         try
         {
-            await Api.RegisterMcpServerAsync(new RegisterMcpServerRequest(name, endpoint, version));
+            await Api.RegisterMcpServerAsync(new RegisterMcpServerRequest(name, endpoint, int.TryParse(versionText, out var parsedVersion) ? parsedVersion : 1));
             name = string.Empty;
             endpoint = string.Empty;
             statusMessage = "MCP server registered.";
