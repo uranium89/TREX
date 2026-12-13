@@ -2,10 +2,22 @@
 
 AI autonomous penetration testing system. Self-hosted, model-agnostic, evidence-backed findings.
 
-TREX is defensive-assurance software for **authorized** security assessments only. This
-repository is at the foundation milestone: it establishes build, test, persistence, and
-observability baselines. It does not contain assessment behavior, exploit payloads, or
-real-target tooling.
+TREX is defensive-assurance software for **authorized** security assessments only.
+Licensed under the [MIT License](LICENSE).
+
+Current capabilities include governed engagements with immutable, separately approved
+Rules of Engagement (RoE); a default-deny scope engine and action policy; a
+model-agnostic LLM gateway with token budgets; a governed MCP server and pinned tool
+registry for external agents; signed evidence bundles with findings and retests;
+OIDC/RBAC plus local accounts with tenant isolation; PDF/Markdown/HTML reporting and
+JSON/SARIF/OpenAPI exports; and a React + Ant Design v6 operator console. Assessment
+actions always remain behind the same authorization, scope, approval, and audit
+boundaries — see [docs/architecture.md](docs/architecture.md) and
+[docs/adr/0046-decoupled-ant-design-frontend.md](docs/adr/0046-decoupled-ant-design-frontend.md).
+
+**Quick navigation:** [Quickstart](docs/operations/docker-compose.md) ·
+[User guide](docs/ui.md) · [Architecture](docs/architecture.md) ·
+[Security](docs/security/README.md) · [Documentation index](docs/README.md)
 
 ## Repository layout
 
@@ -31,10 +43,17 @@ See [docs/architecture.md](docs/architecture.md) for dependency rules.
 ## Build and test
 
 ```sh
-dotnet restore
-dotnet build --configuration Release
-dotnet test --configuration Release
-dotnet format --verify-no-changes
+dotnet restore Trex.sln --locked-mode
+dotnet build Trex.sln --configuration Release --no-restore
+dotnet test Trex.sln --configuration Release --no-build
+dotnet format Trex.sln --verify-no-changes --no-restore
+
+cd frontend
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
 
 The frontend has its own gates (Node 22):

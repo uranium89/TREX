@@ -55,11 +55,11 @@ can read governance state and run governed actions through the same authorizatio
 
 ## Decisions
 
-Architecture decisions are recorded in [docs/adr](docs/adr/). Material changes to persistence,
+Architecture decisions are recorded in [docs/adr](adr/). Material changes to persistence,
 model access, isolation, or authorization require an ADR before implementation.
 
 Persistence details, migration commands, and the tenant-isolation caveat are documented in
-[docs/database.md](../database.md). Telemetry configuration and redaction rules are in
-[docs/observability.md](../observability.md). The approved v0 threat model is in
-[docs/security/threat-model-v0.md](../security/threat-model-v0.md); unresolved decisions are
+[docs/database.md](database.md). Telemetry configuration and redaction rules are in
+[docs/observability.md](observability.md). The approved v0 threat model is in
+[docs/security/threat-model-v0.md](security/threat-model-v0.md); unresolved decisions are
 tracked in #62.
