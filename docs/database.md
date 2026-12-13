@@ -59,7 +59,22 @@ dotnet test tests/Trex.Infrastructure.Tests
 
 CI has Docker available. Tests never point at a shared or production database.
 
-## Tenant isolation warning
+## Tenant isolation
 
-The baseline schema reserves `tenant_id`, but tenant enforcement is not implemented. Do not
-build or expose multi-tenant features on this table before issue #38 is complete.
+Tenant isolation is implemented (see [docs/security/tenant-isolation.md](security/tenant-isolation.md)
+for the full design):
+
+- The authenticated identity establishes an async-local `ITenantContext`; it is never read
+  from a request body or model output, and `TenantGuard` fails closed when the context is
+  missing or mismatched.
+- EF Core global query filters apply to every entity with a `TenantId` property **when a
+  tenant context is set**. Migrations, design-time commands, and system jobs that run
+  without a tenant context are unfiltered by design — run them only as deliberate
+  administrative paths, never per-request.
+- Optional PostgreSQL row-level security policies live in
+  `deploy/postgres/tenant-rls.sql`. When RLS is enabled, application traffic must use a
+  non-superuser role that sets `trex.tenant_id` per transaction/connection; an unset
+  context denies all rows.
+- **Never use a `BYPASSRLS` (or superuser) role for application traffic in production** —
+  it silently disables the database layer of tenant isolation and leaves only the
+  application filters between tenants.

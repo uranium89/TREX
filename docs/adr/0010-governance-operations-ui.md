@@ -4,6 +4,8 @@
 - Date: 2026-12-11
 - Issue: #51
 
+> Superseded in part by [ADR 0046](0046-decoupled-ant-design-frontend.md) (Blazor UI replaced by React + Ant Design SPA).
+
 ## Context
 
 Operators need to create engagements, author and approve RoE drafts, configure action policy,

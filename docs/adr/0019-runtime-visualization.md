@@ -4,6 +4,8 @@
 - Date: 2026-12-11
 - Issue: #52
 
+> Superseded in part by [ADR 0046](0046-decoupled-ant-design-frontend.md) (Blazor UI replaced by React + Ant Design SPA).
+
 ## Context
 
 Operators need a truthful view of intents, worker state, assets, exploration relationships,
