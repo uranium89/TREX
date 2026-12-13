@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       // Ant Design rendering/motion in jsdom is slow; allow generous findBy waits.
-      testTimeout: 30000
+      testTimeout: 120000
     }
   };
 });

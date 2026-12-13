@@ -203,6 +203,189 @@ export interface RateLimitSummary {
   window: string;
 }
 
+export const ACTION_CLASSES = [
+  'Passive',
+  'ActiveRead',
+  'ActiveIntrusive',
+  'Destructive'
+] as const;
+
+export type ActionClass = (typeof ACTION_CLASSES)[number];
+
+export const APPROVAL_MODES = ['AutoAllow', 'RequireApproval', 'Forbid'] as const;
+
+export type ApprovalMode = (typeof APPROVAL_MODES)[number];
+
+export type RoeStatus = 'Draft' | 'Approved' | 'Superseded';
+
+export type ApprovalStatus =
+  | 'Pending'
+  | 'Approved'
+  | 'Denied'
+  | 'Consumed'
+  | 'Expired';
+
+export interface BudgetSummary {
+  maxActions: number;
+  maxTokens: number;
+  maxDurationSeconds: number;
+}
+
+export interface RoeSummary {
+  id: string;
+  version: number;
+  amendsVersion: number | null;
+  status: RoeStatus;
+  authorizingParty: string;
+  validFromUtc: string;
+  validUntilUtc: string;
+  timeZoneId: string;
+  allowRules: string[];
+  denyRules: string[];
+  permittedActionClasses: ActionClass[];
+  rateLimits: RateLimitSummary[];
+  createdBy: string;
+  approvedBy: string | null;
+  approvedAtUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface CreateRoeRateLimitRequest {
+  name: string;
+  maxActions: number;
+  windowSeconds: number;
+}
+
+export interface CreateRoeRequest {
+  authorizingParty: string;
+  documentHash: string;
+  signatureMetadata: string;
+  validFromUtc: string;
+  validUntilUtc: string;
+  timeZoneId: string;
+  allowRules: string[];
+  denyRules: string[];
+  permittedActionClasses: ActionClass[];
+  rateLimits: CreateRoeRateLimitRequest[];
+}
+
+export interface ActionPolicySummary {
+  version: number;
+  updatedBy: string;
+  updatedAtUtc: string;
+  modes: Record<string, ApprovalMode>;
+}
+
+export interface ApprovalSummary {
+  id: string;
+  engagementId: string;
+  actionName: string;
+  actionClass: ActionClass;
+  targetHost: string;
+  targetPort: number;
+  requestedBy: string;
+  requestReason: string;
+  requestedAtUtc: string;
+  expiresAtUtc: string;
+  status: ApprovalStatus;
+  decidedBy: string | null;
+  decidedAtUtc: string | null;
+  decisionReason: string | null;
+}
+
+export interface CreateApprovalRequest {
+  actionName: string;
+  actionClass: ActionClass;
+  targetHost: string;
+  targetPort: number;
+  reason: string;
+  expiresAtUtc: string;
+}
+
+export interface AuditEntry {
+  sequence: number;
+  actorId: string;
+  actorCategory: string;
+  action: string;
+  occurredAtUtc: string;
+  correlationId: string;
+  outcome: string;
+  reason: string | null;
+}
+
+export interface ScopeDecision {
+  host: string;
+  port: number;
+  isAllowed: boolean;
+  reason: string;
+  matchedRule: string | null;
+  resolvedAddresses: string[];
+  roeReference: string | null;
+  evaluatedAtUtc: string;
+  expiresAtUtc: string;
+}
+
+export interface EngagementDetail {
+  id: string;
+  name: string;
+  state: EngagementState;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  templateId: string | null;
+  templateVersion: number | null;
+  approvedRoe: RoeSummary | null;
+  actionPolicy: ActionPolicySummary | null;
+  budget: BudgetSummary | null;
+  stop: StopSummary | null;
+  pendingApprovals: ApprovalSummary[];
+}
+
+export interface UpdateEngagementMetadataRequest {
+  description: string | null;
+  goal: string | null;
+  categoryId: string | null;
+}
+
+export interface BroadcastItem {
+  id: string;
+  kind: string;
+  title: string;
+  detail: string;
+  actor: string | null;
+  occurredAtUtc: string;
+}
+
+export interface BroadcastPage {
+  items: BroadcastItem[];
+  nextCursor: string | null;
+}
+
+export interface ReportFinding {
+  title: string;
+  summary: string;
+  originalClaim: string;
+  status: string;
+  cvssScore: number;
+  cweId: string | null;
+  affectedHost: string;
+  affectedPort: number;
+  evidenceReferences: string[];
+  latestRetest: string | null;
+}
+
+export interface ReportModel {
+  engagementId: string;
+  engagementName: string;
+  state: EngagementState;
+  createdAtUtc: string;
+  generatedAtUtc: string;
+  roeReference: string | null;
+  roeValidFromUtc: string | null;
+  roeValidUntilUtc: string | null;
+  scopeRules: string[];
+  findings: ReportFinding[];
+}
+
 export interface TemplateListItem {
   id: string;
   name: string;
