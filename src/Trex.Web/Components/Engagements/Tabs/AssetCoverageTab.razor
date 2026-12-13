@@ -3,160 +3,205 @@
 @inject Trex.Web.Governance.GovernanceApiClient Api
 @inject IJSRuntime JS
 
-<div class="graph-toolbar" role="group" aria-label="Asset coverage controls">
-    <div class="graph-legend card">
-        <strong>Asset coverage</strong>
-        @if (summary is not null)
-        {
-            <span>In scope @summary.Total</span>
-            <span>Tested @summary.Tested</span>
-            <span>Untested @summary.Untested</span>
-            <span>Denied @summary.Denied</span>
-            <span>Unknown @summary.Unknown</span>
-        }
-        <span class="meta">States: tested · untested · denied · unknown</span>
-    </div>
-    <div class="actions">
-        <button type="button" class="@(viewMode == "graph" ? "active" : "secondary")"
-                @onclick='() => viewMode = "graph"'>Graph view</button>
-        <button type="button" class="@(viewMode == "table" ? "active" : "secondary")"
-                @onclick='() => viewMode = "table"'>Accessible table view</button>
-        <button type="button" class="secondary" @onclick="ReloadAsync" disabled="@loading">Refresh</button>
-    </div>
-</div>
-
-@if (!string.IsNullOrWhiteSpace(coverage?.Notes))
-{
-    <p class="alert info" role="status">Partial/evidence-bound: @coverage.Notes</p>
-}
-
-@if (loading)
-{
-    <p role="status">Loading asset coverage…</p>
-}
-else if (error is not null)
-{
-    <p class="alert error" role="alert">@error</p>
-}
-else if (graph is null || graph.Assets.Count == 0)
-{
-    <p class="muted">No assets recorded yet.</p>
-}
-else if (viewMode == "table")
-{
-    <div class="table-wrap">
-        <table>
-            <caption>Assets and coverage (accessible view)</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Type</th>
-                    <th scope="col">Value</th>
-                    <th scope="col">Coverage</th>
-                    <th scope="col">Provenance</th>
-                    <th scope="col">Relationships</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var asset in graph.Assets)
+<div class="space-y-4">
+    <BbCard>
+        <BbCardContent class="pt-4 flex flex-wrap items-center justify-between gap-4" role="group" aria-label="Asset coverage controls">
+            <div class="flex flex-wrap items-center gap-2">
+                <strong class="text-sm">Asset coverage</strong>
+                @if (summary is not null)
                 {
-                    <tr @key="asset.Id">
-                        <td>@asset.Type</td>
-                        <td>@asset.Value</td>
-                        <td><span class="@CoverageClass(CoverageFor(asset.Id))">@CoverageFor(asset.Id)</span></td>
-                        <td>@(asset.Provenance ?? "—")</td>
-                        <td>
-                            @foreach (var edge in graph.AssetEdges.Where(item => item.FromAssetId == asset.Id))
-                            {
-                                <span class="badge">@edge.Relationship → @AssetLabel(edge.ToAssetId)</span>
-                            }
-                        </td>
-                    </tr>
+                    <BbBadge Variant="BadgeVariant.Outline">In scope @summary.Total</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Success">Tested @summary.Tested</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Secondary">Untested @summary.Untested</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Destructive">Denied @summary.Denied</BbBadge>
+                    <BbBadge Variant="BadgeVariant.Warning">Unknown @summary.Unknown</BbBadge>
                 }
-            </tbody>
-        </table>
-    </div>
-}
-else
-{
-    @if (graph.Assets.Count > visibleAssets.Count)
+                <span class="text-xs text-muted-foreground">States: tested · untested · denied · unknown</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <BbButton Variant="@(viewMode == "graph" ? ButtonVariant.Default : ButtonVariant.Outline)"
+                          Size="ButtonSize.Small" OnClick='() => viewMode = "graph"'>
+                    <LucideIcon Name="network" Size="14" />
+                    <span>Graph view</span>
+                </BbButton>
+                <BbButton Variant="@(viewMode == "table" ? ButtonVariant.Default : ButtonVariant.Outline)"
+                          Size="ButtonSize.Small" OnClick='() => viewMode = "table"'>
+                    <LucideIcon Name="table" Size="14" />
+                    <span>Accessible table view</span>
+                </BbButton>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="ReloadAsync" Disabled="@loading">
+                    <LucideIcon Name="refresh-cw" Size="14" />
+                    <span>Refresh</span>
+                </BbButton>
+            </div>
+        </BbCardContent>
+        @if (summary is { Total: > 0 })
+        {
+            <BbCardContent class="pt-0 pb-4">
+                <BbProgress Value="@TestedPercent" Max="100" ShowLabel="true" LabelFormat="{0}% tested" />
+            </BbCardContent>
+        }
+    </BbCard>
+
+    @if (!string.IsNullOrWhiteSpace(coverage?.Notes))
     {
-        <p class="meta" role="status">
-            Showing @visibleAssets.Count of @graph.Assets.Count assets. Narrow the snapshot or use
-            the accessible table for the rest.
-        </p>
+        <BbAlert Variant="AlertVariant.Info" role="status">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>Partial/evidence-bound: @coverage.Notes</BbAlertDescription>
+        </BbAlert>
     }
-    <div class="graph-shell" @ref="container">
-        <svg class="graph-canvas" viewBox="@ViewBox" data-graph-canvas
-             role="img" aria-label="Asset coverage graph with @graph.Assets.Count assets"
-             data-base-width="@Width" data-base-height="@Height">
-            <g data-graph-transform>
-                @foreach (var edge in visibleEdges)
-                {
-                    if (Positions.TryGetValue(edge.FromAssetId, out var from)
-                        && Positions.TryGetValue(edge.ToAssetId, out var to))
-                    {
-                        <path class="graph-edge" d="@($"M {from.X + 84} {from.Y + 22} L {to.X} {to.Y + 22}")" />
-                    }
-                }
-                @foreach (var asset in visibleAssets)
-                {
-                    var position = Positions[asset.Id];
-                    var selected = selectedAsset?.Id == asset.Id;
-                    <g class="@($"graph-node {(selected ? "selected" : null)}")"
-                       transform="@($"translate({position.X},{position.Y})")"
-                       tabindex="0" role="button"
-                       aria-label="@($"{asset.Type}: {asset.Value}, {CoverageFor(asset.Id)}")"
-                       @onclick="() => SelectAsset(asset)"
-                       @onkeydown="args => OnAssetKeyDownAsync(args, asset)">
-                        <circle cx="42" cy="27" r="27" class="@CoverageNodeClass(CoverageFor(asset.Id))" />
-                        <text x="42" y="31" text-anchor="middle" class="graph-node-label">@asset.Type.ToString()[..1]</text>
-                        <text x="78" y="24" class="graph-node-label">@Truncate(asset.Value, 22)</text>
-                        <text x="78" y="40" class="graph-node-type">@CoverageFor(asset.Id)</text>
-                    </g>
-                }
-            </g>
-        </svg>
-        <div class="graph-controls">
-            <button type="button" class="secondary small" aria-label="Zoom in" @onclick="ZoomInAsync">+</button>
-            <button type="button" class="secondary small" aria-label="Zoom out" @onclick="ZoomOutAsync">−</button>
-            <button type="button" class="secondary small" @onclick="FitAsync">Fit</button>
-        </div>
-        <svg class="graph-minimap" viewBox="@ViewBox" aria-hidden="true">
-            @foreach (var asset in visibleAssets)
-            {
-                var position = Positions[asset.Id];
-                <circle cx="@(position.X + 42)" cy="@(position.Y + 27)" r="6" class="minimap-dot" />
-            }
-            <rect class="graph-viewport" x="0" y="0" width="@Width" height="@Height" />
-        </svg>
-    </div>
-}
 
-@if (selectedAsset is not null)
-{
-    <aside class="graph-inspector card" aria-labelledby="asset-inspector-heading">
-        <div class="detail-header">
-            <h3 id="asset-inspector-heading">@selectedAsset.Value</h3>
-            <button type="button" class="ghost" @onclick="() => selectedAsset = null">Close</button>
-        </div>
-        <p class="meta">@selectedAsset.Type · @CoverageFor(selectedAsset.Id) · discovered @selectedAsset.DiscoveredAtUtc.ToString("u")</p>
-        <p>@(selectedAsset.Provenance ?? "No provenance recorded.")</p>
-        <h4>Linked exploration nodes</h4>
-        @if (LinkedNodes(selectedAsset.Id).Count == 0)
+    @if (loading)
+    {
+        <PageSkeleton Rows="4" Label="Loading asset coverage…" />
+    }
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (graph is null || graph.Assets.Count == 0)
+    {
+        <BbAlert Variant="AlertVariant.Info">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>No assets recorded yet.</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (viewMode == "table")
+    {
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Assets and coverage (accessible view)</BbCardTitle>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="GraphAssetView" Data="@graph.Assets" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Assets and coverage (accessible view)">
+                    <Columns>
+                        <BbDataTableColumn TData="GraphAssetView" TValue="AssetType" Property="@(a => a.Type)" Header="Type" />
+                        <BbDataTableColumn TData="GraphAssetView" TValue="string" Property="@(a => a.Value)" Header="Value" />
+                        <BbDataTableColumn TData="GraphAssetView" TValue="Guid" Property="@(a => a.Id)" Header="Coverage">
+                            <CellTemplate Context="asset">
+                                <StatusBadge Status="@CoverageFor(asset.Id).ToString()" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="GraphAssetView" TValue="string" Property="@(a => a.Provenance ?? string.Empty)" Header="Provenance">
+                            <CellTemplate Context="asset">@(asset.Provenance ?? "—")</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="GraphAssetView" TValue="Guid" Property="@(a => a.Id)" Header="Relationships">
+                            <CellTemplate Context="asset">
+                                <div class="flex flex-wrap gap-1">
+                                    @foreach (var edge in graph.AssetEdges.Where(item => item.FromAssetId == asset.Id))
+                                    {
+                                        <BbBadge Variant="BadgeVariant.Outline">@edge.Relationship → @AssetLabel(edge.ToAssetId)</BbBadge>
+                                    }
+                                </div>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
+    }
+    else
+    {
+        @if (graph.Assets.Count > visibleAssets.Count)
         {
-            <p class="muted">No linked nodes.</p>
+            <BbAlert Variant="AlertVariant.Info" role="status">
+                <BbAlertDescription>
+                    Showing @visibleAssets.Count of @graph.Assets.Count assets. Narrow the snapshot or use
+                    the accessible table for the rest.
+                </BbAlertDescription>
+            </BbAlert>
         }
-        else
-        {
-            <ul class="list-plain">
-                @foreach (var node in LinkedNodes(selectedAsset.Id))
+
+        <BbCard>
+            <BbCardContent class="pt-4">
+                <div class="graph-shell" @ref="container">
+                    <svg class="graph-canvas" viewBox="@ViewBox" data-graph-canvas
+                         role="img" aria-label="Asset coverage graph with @graph.Assets.Count assets"
+                         data-base-width="@Width" data-base-height="@Height">
+                        <g data-graph-transform>
+                            @foreach (var edge in visibleEdges)
+                            {
+                                if (Positions.TryGetValue(edge.FromAssetId, out var from)
+                                    && Positions.TryGetValue(edge.ToAssetId, out var to))
+                                {
+                                    <path class="graph-edge" d="@($"M {from.X + 84} {from.Y + 22} L {to.X} {to.Y + 22}")" />
+                                }
+                            }
+                            @foreach (var asset in visibleAssets)
+                            {
+                                var position = Positions[asset.Id];
+                                var selected = selectedAsset?.Id == asset.Id;
+                                <g class="@($"graph-node {(selected ? "selected" : null)}")"
+                                   transform="@($"translate({position.X},{position.Y})")"
+                                   tabindex="0" role="button"
+                                   aria-label="@($"{asset.Type}: {asset.Value}, {CoverageFor(asset.Id)}")"
+                                   @onclick="() => SelectAsset(asset)"
+                                   @onkeydown="args => OnAssetKeyDownAsync(args, asset)">
+                                    <circle cx="42" cy="27" r="27" class="@CoverageNodeClass(CoverageFor(asset.Id))" />
+                                    <text x="42" y="31" text-anchor="middle" class="graph-node-label">@asset.Type.ToString()[..1]</text>
+                                    <text x="78" y="24" class="graph-node-label">@Truncate(asset.Value, 22)</text>
+                                    <text x="78" y="40" class="graph-node-type">@CoverageFor(asset.Id)</text>
+                                </g>
+                            }
+                        </g>
+                    </svg>
+                    <div class="graph-controls flex items-center gap-1">
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.IconSmall" AriaLabel="Zoom in" OnClick="ZoomInAsync">+</BbButton>
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.IconSmall" AriaLabel="Zoom out" OnClick="ZoomOutAsync">−</BbButton>
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" OnClick="FitAsync">Fit</BbButton>
+                    </div>
+                    <svg class="graph-minimap" viewBox="@ViewBox" aria-hidden="true">
+                        @foreach (var asset in visibleAssets)
+                        {
+                            var position = Positions[asset.Id];
+                            <circle cx="@(position.X + 42)" cy="@(position.Y + 27)" r="6" class="minimap-dot" />
+                        }
+                        <rect class="graph-viewport" x="0" y="0" width="@Width" height="@Height" />
+                    </svg>
+                </div>
+            </BbCardContent>
+        </BbCard>
+    }
+
+    @if (selectedAsset is not null)
+    {
+        <BbCard class="graph-inspector" aria-labelledby="asset-inspector-heading">
+            <BbCardHeader>
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <BbCardTitle id="asset-inspector-heading">@selectedAsset.Value</BbCardTitle>
+                        <BbCardDescription>
+                            @selectedAsset.Type · @CoverageFor(selectedAsset.Id) · discovered @selectedAsset.DiscoveredAtUtc.ToString("u")
+                        </BbCardDescription>
+                    </div>
+                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => selectedAsset = null">Close</BbButton>
+                </div>
+            </BbCardHeader>
+            <BbCardContent class="space-y-3">
+                <p class="text-sm">@(selectedAsset.Provenance ?? "No provenance recorded.")</p>
+                <h4 class="text-sm font-semibold">Linked exploration nodes</h4>
+                @if (LinkedNodes(selectedAsset.Id).Count == 0)
                 {
-                    <li><span class="badge">@node.Type</span> @node.Label</li>
+                    <p class="text-sm text-muted-foreground">No linked nodes.</p>
                 }
-            </ul>
-        }
-    </aside>
-}
+                else
+                {
+                    <ul class="space-y-1 text-sm">
+                        @foreach (var node in LinkedNodes(selectedAsset.Id))
+                        {
+                            <li><BbBadge Variant="BadgeVariant.Outline">@node.Type</BbBadge> @node.Label</li>
+                        }
+                    </ul>
+                }
+            </BbCardContent>
+        </BbCard>
+    }
+</div>
 
 @code {
     [Parameter]
@@ -177,6 +222,10 @@ else
     private double Width { get; set; } = 600;
     private double Height { get; set; } = 500;
     private string ViewBox => $"-120 -120 {Width} {Height}";
+
+    private double TestedPercent => summary is { Total: > 0 }
+        ? Math.Round(summary.Tested * 100.0 / summary.Total, 1)
+        : 0;
 
     protected override async Task OnParametersSetAsync() => await ReloadAsync();
 
@@ -261,14 +310,6 @@ else
 
     private static string Truncate(string value, int length) =>
         value.Length <= length ? value : value[..length] + "…";
-
-    private static string CoverageClass(ExplorationCoverage coverage) => coverage switch
-    {
-        ExplorationCoverage.Explored => "badge ok",
-        ExplorationCoverage.Denied => "badge danger",
-        ExplorationCoverage.Unknown => "badge warn",
-        _ => "badge"
-    };
 
     private static string CoverageNodeClass(ExplorationCoverage coverage) => coverage switch
     {

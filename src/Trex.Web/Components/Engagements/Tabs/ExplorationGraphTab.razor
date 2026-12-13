@@ -3,150 +3,186 @@
 @inject Trex.Web.Governance.GovernanceApiClient Api
 @inject IJSRuntime JS
 
-<div class="graph-toolbar" role="group" aria-label="Exploration graph controls">
-    <div class="graph-legend card">
-        <strong>Legend</strong>
-        <span><i class="dot dot-goal"></i> Goal</span>
-        <span><i class="dot dot-intent"></i> Intent</span>
-        <span><i class="dot dot-fact"></i> Fact</span>
-        <span><i class="dot dot-finding"></i> Finding</span>
-        <span class="meta">Edges: depends-on · supports · contradicts · references · anchored</span>
-    </div>
-    <div class="actions">
-        <button type="button" class="@(viewMode == "graph" ? "active" : "secondary")"
-                @onclick='() => viewMode = "graph"'>Graph view</button>
-        <button type="button" class="@(viewMode == "table" ? "active" : "secondary")"
-                @onclick='() => viewMode = "table"'>Accessible table view</button>
-        <button type="button" class="secondary" @onclick="ReloadAsync" disabled="@loading">Refresh</button>
-    </div>
-</div>
+<div class="space-y-4">
+    <BbCard>
+        <BbCardContent class="pt-4 flex flex-wrap items-center justify-between gap-4" role="group" aria-label="Exploration graph controls">
+            <div class="flex flex-wrap items-center gap-3">
+                <strong class="text-sm">Legend</strong>
+                <span class="inline-flex items-center gap-1.5 text-xs"><i class="dot dot-goal"></i> Goal</span>
+                <span class="inline-flex items-center gap-1.5 text-xs"><i class="dot dot-intent"></i> Intent</span>
+                <span class="inline-flex items-center gap-1.5 text-xs"><i class="dot dot-fact"></i> Fact</span>
+                <span class="inline-flex items-center gap-1.5 text-xs"><i class="dot dot-finding"></i> Finding</span>
+                <span class="text-xs text-muted-foreground">Edges: depends-on · supports · contradicts · references · anchored</span>
+            </div>
 
-@if (loading)
-{
-    <p role="status">Loading exploration graph…</p>
-}
-else if (error is not null)
-{
-    <p class="alert error" role="alert">@error</p>
-}
-else if (graph is null || graph.Nodes.Count == 0)
-{
-    <p class="muted">No exploration nodes recorded yet.</p>
-}
-else if (viewMode == "table")
-{
-    <div class="table-wrap">
-        <table>
-            <caption>Exploration nodes and edges (accessible view)</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Type</th>
-                    <th scope="col">Label</th>
-                    <th scope="col">Coverage</th>
-                    <th scope="col">Provenance</th>
-                    <th scope="col">Outgoing edges</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var node in graph.Nodes)
-                {
-                    <tr @key="node.Id">
-                        <td>@node.Type</td>
-                        <td>@node.Label</td>
-                        <td><span class="@CoverageClass(node.Coverage)">@node.Coverage</span></td>
-                        <td>@(node.Provenance ?? "—")</td>
-                        <td>
-                            @foreach (var edge in graph.NodeEdges.Where(item => item.FromNodeId == node.Id))
-                            {
-                                <span class="badge">@edge.EdgeType → @NodeLabel(edge.ToNodeId)</span>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
-else
-{
-    @if (graph.Nodes.Count > visibleNodes.Count)
+            <div class="flex flex-wrap items-center gap-2">
+                <BbButton Variant="@(viewMode == "graph" ? ButtonVariant.Default : ButtonVariant.Outline)"
+                          Size="ButtonSize.Small" OnClick='() => viewMode = "graph"'>
+                    <LucideIcon Name="network" Size="14" />
+                    <span>Graph view</span>
+                </BbButton>
+                <BbButton Variant="@(viewMode == "table" ? ButtonVariant.Default : ButtonVariant.Outline)"
+                          Size="ButtonSize.Small" OnClick='() => viewMode = "table"'>
+                    <LucideIcon Name="table" Size="14" />
+                    <span>Accessible table view</span>
+                </BbButton>
+                <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="ReloadAsync" Disabled="@loading">
+                    <LucideIcon Name="refresh-cw" Size="14" />
+                    <span>Refresh</span>
+                </BbButton>
+            </div>
+        </BbCardContent>
+    </BbCard>
+
+    @if (loading)
     {
-        <p class="meta" role="status">
-            Showing @visibleNodes.Count of @graph.Nodes.Count nodes. Use the accessible table for
-            the remainder.
-        </p>
+        <PageSkeleton Rows="4" Label="Loading exploration graph…" />
     }
-    <div class="graph-shell" @ref="container">
-        <svg class="graph-canvas" viewBox="@ViewBox" data-graph-canvas
-             role="img" aria-label="Exploration graph with @graph.Nodes.Count nodes and @graph.NodeEdges.Count edges"
-             data-base-width="@Width" data-base-height="@Height">
-            <g data-graph-transform>
-                @foreach (var edge in visibleEdges)
-                {
-                    if (Positions.TryGetValue(edge.FromNodeId, out var from)
-                        && Positions.TryGetValue(edge.ToNodeId, out var to))
-                    {
-                        <path class="graph-edge" d="@EdgePath(from, to)" />
-                    }
-                }
-                @foreach (var node in visibleNodes)
-                {
-                    var position = Positions[node.Id];
-                    var selected = selectedNode?.Id == node.Id;
-                    <g class="@($"graph-node {(selected ? "selected" : null)}")"
-                       transform="@($"translate({position.X},{position.Y})")"
-                       tabindex="0" role="button"
-                       aria-label="@($"{node.Type}: {node.Label}, {node.Coverage}")"
-                       @onclick="() => SelectNode(node)"
-                       @onkeydown="args => OnNodeKeyDownAsync(args, node)">
-                        <rect width="164" height="54" rx="8" class="@NodeClass(node.Type)" />
-                        <text x="10" y="21" class="graph-node-type">@node.Type</text>
-                        <text x="10" y="39" class="graph-node-label">@Truncate(node.Label, 22)</text>
-                    </g>
-                }
-            </g>
-        </svg>
-        <div class="graph-controls">
-            <button type="button" class="secondary small" aria-label="Zoom in" @onclick="ZoomInAsync">+</button>
-            <button type="button" class="secondary small" aria-label="Zoom out" @onclick="ZoomOutAsync">−</button>
-            <button type="button" class="secondary small" @onclick="FitAsync">Fit</button>
-        </div>
-        <svg class="graph-minimap" viewBox="@ViewBox" aria-hidden="true">
-            @foreach (var node in visibleNodes)
-            {
-                var position = Positions[node.Id];
-                <circle cx="@(position.X + 82)" cy="@(position.Y + 27)" r="7" class="minimap-dot" />
-            }
-            <rect class="graph-viewport" x="0" y="0" width="@Width" height="@Height" />
-        </svg>
-    </div>
-}
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (graph is null || graph.Nodes.Count == 0)
+    {
+        <BbAlert Variant="AlertVariant.Info">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>No exploration nodes recorded yet.</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (viewMode == "table")
+    {
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Exploration nodes and edges (accessible view)</BbCardTitle>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="GraphNodeView" Data="@graph.Nodes" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Exploration nodes and edges (accessible view)">
+                    <Columns>
+                        <BbDataTableColumn TData="GraphNodeView" TValue="ExplorationNodeType" Property="@(n => n.Type)" Header="Type" />
+                        <BbDataTableColumn TData="GraphNodeView" TValue="string" Property="@(n => n.Label)" Header="Label" />
+                        <BbDataTableColumn TData="GraphNodeView" TValue="ExplorationCoverage" Property="@(n => n.Coverage)" Header="Coverage">
+                            <CellTemplate Context="node">
+                                <StatusBadge Status="@node.Coverage.ToString()" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="GraphNodeView" TValue="string" Property="@(n => n.Provenance ?? string.Empty)" Header="Provenance">
+                            <CellTemplate Context="node">@(node.Provenance ?? "—")</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="GraphNodeView" TValue="Guid" Property="@(n => n.Id)" Header="Outgoing edges">
+                            <CellTemplate Context="node">
+                                <div class="flex flex-wrap gap-1">
+                                    @foreach (var edge in graph.NodeEdges.Where(item => item.FromNodeId == node.Id))
+                                    {
+                                        <BbBadge Variant="BadgeVariant.Outline">@edge.EdgeType → @NodeLabel(edge.ToNodeId)</BbBadge>
+                                    }
+                                </div>
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
+    }
+    else
+    {
+        @if (graph.Nodes.Count > visibleNodes.Count)
+        {
+            <BbAlert Variant="AlertVariant.Info" role="status">
+                <BbAlertDescription>
+                    Showing @visibleNodes.Count of @graph.Nodes.Count nodes. Use the accessible table for
+                    the remainder.
+                </BbAlertDescription>
+            </BbAlert>
+        }
 
-@if (selectedNode is not null)
-{
-    <aside class="graph-inspector card" aria-labelledby="node-inspector-heading">
-        <div class="detail-header">
-            <h3 id="node-inspector-heading">@selectedNode.Label</h3>
-            <button type="button" class="ghost" @onclick="() => selectedNode = null">Close</button>
-        </div>
-        <p class="meta">@selectedNode.Type · @selectedNode.Coverage · updated @selectedNode.UpdatedAtUtc.ToString("u")</p>
-        <p>@(selectedNode.Provenance ?? "No provenance recorded.")</p>
-        <h4>Anchored assets</h4>
-        @if (SelectedAnchors.Count == 0)
-        {
-            <p class="muted">No anchored assets.</p>
-        }
-        else
-        {
-            <ul class="list-plain">
-                @foreach (var anchor in SelectedAnchors)
+        <BbCard>
+            <BbCardContent class="pt-4">
+                <div class="graph-shell" @ref="container">
+                    <svg class="graph-canvas" viewBox="@ViewBox" data-graph-canvas
+                         role="img" aria-label="Exploration graph with @graph.Nodes.Count nodes and @graph.NodeEdges.Count edges"
+                         data-base-width="@Width" data-base-height="@Height">
+                        <g data-graph-transform>
+                            @foreach (var edge in visibleEdges)
+                            {
+                                if (Positions.TryGetValue(edge.FromNodeId, out var from)
+                                    && Positions.TryGetValue(edge.ToNodeId, out var to))
+                                {
+                                    <path class="graph-edge" d="@EdgePath(from, to)" />
+                                }
+                            }
+                            @foreach (var node in visibleNodes)
+                            {
+                                var position = Positions[node.Id];
+                                var selected = selectedNode?.Id == node.Id;
+                                <g class="@($"graph-node {(selected ? "selected" : null)}")"
+                                   transform="@($"translate({position.X},{position.Y})")"
+                                   tabindex="0" role="button"
+                                   aria-label="@($"{node.Type}: {node.Label}, {node.Coverage}")"
+                                   @onclick="() => SelectNode(node)"
+                                   @onkeydown="args => OnNodeKeyDownAsync(args, node)">
+                                    <rect width="164" height="54" rx="8" class="@NodeClass(node.Type)" />
+                                    <text x="10" y="21" class="graph-node-type">@node.Type</text>
+                                    <text x="10" y="39" class="graph-node-label">@Truncate(node.Label, 22)</text>
+                                </g>
+                            }
+                        </g>
+                    </svg>
+                    <div class="graph-controls flex items-center gap-1">
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.IconSmall" AriaLabel="Zoom in" OnClick="ZoomInAsync">+</BbButton>
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.IconSmall" AriaLabel="Zoom out" OnClick="ZoomOutAsync">−</BbButton>
+                        <BbButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Small" OnClick="FitAsync">Fit</BbButton>
+                    </div>
+                    <svg class="graph-minimap" viewBox="@ViewBox" aria-hidden="true">
+                        @foreach (var node in visibleNodes)
+                        {
+                            var position = Positions[node.Id];
+                            <circle cx="@(position.X + 82)" cy="@(position.Y + 27)" r="7" class="minimap-dot" />
+                        }
+                        <rect class="graph-viewport" x="0" y="0" width="@Width" height="@Height" />
+                    </svg>
+                </div>
+            </BbCardContent>
+        </BbCard>
+    }
+
+    @if (selectedNode is not null)
+    {
+        <BbCard class="graph-inspector" aria-labelledby="node-inspector-heading">
+            <BbCardHeader>
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <BbCardTitle id="node-inspector-heading">@selectedNode.Label</BbCardTitle>
+                        <BbCardDescription>
+                            @selectedNode.Type · @selectedNode.Coverage · updated @selectedNode.UpdatedAtUtc.ToString("u")
+                        </BbCardDescription>
+                    </div>
+                    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => selectedNode = null">Close</BbButton>
+                </div>
+            </BbCardHeader>
+            <BbCardContent class="space-y-3">
+                <p class="text-sm">@(selectedNode.Provenance ?? "No provenance recorded.")</p>
+                <h4 class="text-sm font-semibold">Anchored assets</h4>
+                @if (SelectedAnchors.Count == 0)
                 {
-                    <li>@anchor.AssetId.ToString("D")</li>
+                    <p class="text-sm text-muted-foreground">No anchored assets.</p>
                 }
-            </ul>
-        }
-    </aside>
-}
+                else
+                {
+                    <ul class="space-y-1 text-sm">
+                        @foreach (var anchor in SelectedAnchors)
+                        {
+                            <li class="font-mono text-xs">@anchor.AssetId.ToString("D")</li>
+                        }
+                    </ul>
+                }
+            </BbCardContent>
+        </BbCard>
+    }
+</div>
 
 @code {
     [Parameter]
@@ -243,13 +279,5 @@ else
         ExplorationNodeType.Intent => "node-intent",
         ExplorationNodeType.Fact => "node-fact",
         _ => "node-finding"
-    };
-
-    private static string CoverageClass(ExplorationCoverage coverage) => coverage switch
-    {
-        ExplorationCoverage.Explored => "badge ok",
-        ExplorationCoverage.Denied => "badge danger",
-        ExplorationCoverage.Unknown => "badge warn",
-        _ => "badge"
     };
 }

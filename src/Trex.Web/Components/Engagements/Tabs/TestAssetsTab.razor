@@ -1,50 +1,63 @@
 @using Trex.Application.Governance.Contracts
 @inject Trex.Web.Governance.GovernanceApiClient Api
 
-@if (loading)
-{
-    <p role="status">Loading test assets…</p>
-}
-else if (error is not null)
-{
-    <p class="alert error" role="alert">@error</p>
-}
-else if (assets.Count == 0)
-{
-    <p class="muted">No assets discovered for this engagement yet.</p>
-}
-else
-{
-    <p class="alert info" role="status">
-        Assets outside approved scope remain PendingTargetApproval and are never scanned until authorized.
-    </p>
-    <div class="table-wrap">
-        <table>
-            <caption>Engagement test assets</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Asset</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Target gate</th>
-                    <th scope="col">Coverage</th>
-                    <th scope="col">Discovered (UTC)</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var asset in assets)
-                {
-                    <tr @key="asset.Id">
-                        <td>@asset.Label</td>
-                        <td>@asset.AssetType</td>
-                        <td><span class="@GateClass(asset.TargetGateStatus)">@asset.TargetGateStatus</span></td>
-                        <td><span class="badge">@asset.Coverage</span></td>
-                        <td>@asset.DiscoveredAtUtc.ToString("u")</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
+<div class="space-y-4">
+    @if (loading)
+    {
+        <PageSkeleton Rows="4" Label="Loading test assets…" />
+    }
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (assets.Count == 0)
+    {
+        <BbAlert Variant="AlertVariant.Info">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>No assets discovered for this engagement yet.</BbAlertDescription>
+        </BbAlert>
+    }
+    else
+    {
+        <BbAlert Variant="AlertVariant.Info" role="status">
+            <LucideIcon Name="shield-alert" Size="16" />
+            <BbAlertDescription>
+                Assets outside approved scope remain PendingTargetApproval and are never scanned until authorized.
+            </BbAlertDescription>
+        </BbAlert>
+
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Engagement test assets</BbCardTitle>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="TestAssetView" Data="@assets" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Engagement test assets">
+                    <Columns>
+                        <BbDataTableColumn TData="TestAssetView" TValue="string" Property="@(a => a.Label)" Header="Asset" />
+                        <BbDataTableColumn TData="TestAssetView" TValue="string" Property="@(a => a.AssetType)" Header="Type" />
+                        <BbDataTableColumn TData="TestAssetView" TValue="string" Property="@(a => a.TargetGateStatus)" Header="Target gate">
+                            <CellTemplate Context="asset">
+                                <StatusBadge Status="@asset.TargetGateStatus" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="TestAssetView" TValue="string" Property="@(a => a.Coverage)" Header="Coverage">
+                            <CellTemplate Context="asset">
+                                <StatusBadge Status="@asset.Coverage" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="TestAssetView" TValue="DateTimeOffset" Property="@(a => a.DiscoveredAtUtc)" Header="Discovered (UTC)">
+                            <CellTemplate Context="asset">@asset.DiscoveredAtUtc.ToString("u")</CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
+    }
+</div>
 
 @code {
     [Parameter]
@@ -74,11 +87,4 @@ else
             loading = false;
         }
     }
-
-    private static string GateClass(string gate) => gate switch
-    {
-        "Authorized" => "status-pill status-running",
-        "Denied" => "status-pill status-aborted",
-        _ => "status-pill status-paused"
-    };
 }

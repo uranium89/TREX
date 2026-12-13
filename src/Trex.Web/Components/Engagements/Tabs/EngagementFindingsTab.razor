@@ -1,54 +1,71 @@
 @using Trex.Application.Findings
+@using Trex.Domain.Findings
 @inject Trex.Web.Governance.GovernanceApiClient Api
 
-<div class="actions">
-    <a class="button-link small" href="/findings">Open cross-engagement workspace</a>
-    <button type="button" class="secondary small" @onclick="LoadAsync" disabled="@loading">Refresh</button>
-</div>
-
-@if (loading)
-{
-    <p role="status">Loading findings…</p>
-}
-else if (error is not null)
-{
-    <p class="alert error" role="alert">@error</p>
-}
-else if (findings.Count == 0)
-{
-    <p class="muted">No findings recorded for this engagement.</p>
-}
-else
-{
-    <div class="table-wrap">
-        <table>
-            <caption>Engagement findings</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Title</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Target</th>
-                    <th scope="col">Evidence</th>
-                    <th scope="col">Retests</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var finding in findings)
-                {
-                    <tr @key="finding.Id">
-                        <td><span class="@SeverityClass(finding.Severity)">@finding.Severity</span></td>
-                        <td>@finding.Title</td>
-                        <td><span class="badge">@finding.Status</span></td>
-                        <td>@finding.AffectedHost:@finding.AffectedPort</td>
-                        <td>@finding.EvidenceCount</td>
-                        <td>@finding.RetestCount (@(finding.LatestRetest ?? "—"))</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Href="/findings">
+            Open cross-engagement workspace
+        </BbButton>
+        <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" OnClick="LoadAsync" Disabled="@loading">
+            <LucideIcon Name="refresh-cw" Size="14" />
+            <span>Refresh</span>
+        </BbButton>
     </div>
-}
+
+    @if (loading)
+    {
+        <PageSkeleton Rows="4" Label="Loading findings…" />
+    }
+    else if (error is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" role="alert">
+            <LucideIcon Name="triangle-alert" Size="16" />
+            <BbAlertDescription>@error</BbAlertDescription>
+        </BbAlert>
+    }
+    else if (findings.Count == 0)
+    {
+        <BbAlert Variant="AlertVariant.Info">
+            <LucideIcon Name="circle-alert" Size="16" />
+            <BbAlertDescription>No findings recorded for this engagement.</BbAlertDescription>
+        </BbAlert>
+    }
+    else
+    {
+        <BbCard>
+            <BbCardHeader>
+                <BbCardTitle>Engagement findings</BbCardTitle>
+                <BbCardDescription>@findings.Count finding(s) recorded</BbCardDescription>
+            </BbCardHeader>
+            <BbCardContent>
+                <BbDataTable TData="FindingListItem" Data="@findings" ShowToolbar="false" ShowPagination="false"
+                             AriaLabel="Engagement findings">
+                    <Columns>
+                        <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => f.Severity)" Header="Severity">
+                            <CellTemplate Context="finding">
+                                <StatusBadge Status="@finding.Severity" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => f.Title)" Header="Title" />
+                        <BbDataTableColumn TData="FindingListItem" TValue="FindingStatus" Property="@(f => f.Status)" Header="Status">
+                            <CellTemplate Context="finding">
+                                <StatusBadge Status="@finding.Status" />
+                            </CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="FindingListItem" TValue="string" Property="@(f => f.AffectedHost)" Header="Target">
+                            <CellTemplate Context="finding">@finding.AffectedHost:@finding.AffectedPort</CellTemplate>
+                        </BbDataTableColumn>
+                        <BbDataTableColumn TData="FindingListItem" TValue="int" Property="@(f => f.EvidenceCount)" Header="Evidence" />
+                        <BbDataTableColumn TData="FindingListItem" TValue="int" Property="@(f => f.RetestCount)" Header="Retests">
+                            <CellTemplate Context="finding">@finding.RetestCount (@(finding.LatestRetest ?? "—"))</CellTemplate>
+                        </BbDataTableColumn>
+                    </Columns>
+                </BbDataTable>
+            </BbCardContent>
+        </BbCard>
+    }
+</div>
 
 @code {
     [Parameter]
@@ -80,13 +97,4 @@ else
             loading = false;
         }
     }
-
-    private static string SeverityClass(string severity) => severity switch
-    {
-        "Critical" => "severity severity-critical",
-        "High" => "severity severity-high",
-        "Medium" => "severity severity-medium",
-        "Low" => "severity severity-low",
-        _ => "severity severity-info"
-    };
 }
