@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a defect in TREX (never a security vulnerability — see SECURITY.md)
+title: "bug: "
+labels: ["type:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Never include credentials, tokens, passwords, session
+        cookies, RoE contents, or real target data in this issue — redact everything.
+        Reproduce only against your own local instance with synthetic fixtures.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, including commands/routes and the commit you tested.
+      placeholder: |
+        1. Start the stack (compose or local dev) at commit …
+        2. …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Paste redacted logs/errors only. Remove secrets and target data first.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: "OS, .NET SDK, Node version, deployment mode (Compose/Helm/local), and commit SHA."
+      placeholder: "e.g. Ubuntu 24.04, .NET 10.0.405, Node 22, docker compose, main@<sha>"
+  - type: textarea
+    id: area
+    attributes:
+      label: Affected area
+      description: "API endpoint, console page/route, worker/sandbox, or docs file."

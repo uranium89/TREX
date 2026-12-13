@@ -1,0 +1,25 @@
+name: Documentation
+description: Report a docs gap, inaccuracy, or broken link
+title: "docs: "
+labels: ["type:docs"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing?
+      description: Link the exact file/section (and line if possible) that is wrong, stale, or missing.
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: What should it say or cover instead?
+      description: Include the source you verified against (code path, config key, or route).
+    validations:
+      required: true
+  - type: input
+    id: audience
+    attributes:
+      label: Audience
+      description: "New operator, analyst, platform admin, integrator, or contributor?"
+      placeholder: "e.g. new operator following Getting Started"
