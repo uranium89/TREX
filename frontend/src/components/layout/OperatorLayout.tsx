@@ -25,7 +25,7 @@ import {
   BulbOutlined,
   BellOutlined
 } from '@ant-design/icons';
-import { Badge, Layout, Menu, Typography } from 'antd';
+import { Badge, Layout, Menu, Typography, theme } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -47,6 +47,7 @@ function selectedKeyFor(pathname: string): string {
 }
 
 export default function OperatorLayout() {
+  const { token } = theme.useToken();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -220,8 +221,11 @@ export default function OperatorLayout() {
           style={{
             display: 'flex',
             alignItems: 'center',
-            padding: '0 16px',
+            padding: '10px 16px',
             height: 'auto',
+            lineHeight: 'normal',
+            background: token.colorBgContainer,
+            borderBottom: `1px solid ${token.colorBorderSecondary}`,
             flexWrap: 'wrap'
           }}
         >
