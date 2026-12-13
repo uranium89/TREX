@@ -49,6 +49,12 @@ web_host="$("${compose[@]}" port web 8080 | awk -F: '{print $1}')"
 curl --fail --silent --show-error "http://127.0.0.1:${web_port}/health" >/dev/null
 echo "Web readiness passed."
 
+curl --fail --silent --show-error "http://127.0.0.1:${web_port}/" >/dev/null
+echo "SPA shell served by the web container."
+
+curl --fail --silent --show-error "http://127.0.0.1:${web_port}/auth/config" >/dev/null
+echo "API proxying through the web container passed."
+
 response="$(curl --fail --silent --show-error \
   --request POST \
   --header 'Content-Type: application/json' \

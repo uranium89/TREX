@@ -17,6 +17,30 @@ spec:
     {{- range .Values.ingress.hosts }}
     - host: {{ .host | quote }}
       http:
+        {{- if $.Values.web.enabled }}
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "trex.fullname" $ }}
+                port:
+                  name: http
+          - path: /auth
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "trex.fullname" $ }}
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "trex.fullname" $ }}-web
+                port:
+                  name: http
+        {{- else }}
         paths:
           {{- range .paths }}
           - path: {{ .path }}
@@ -27,5 +51,6 @@ spec:
                 port:
                   name: http
           {{- end }}
+        {{- end }}
     {{- end }}
 {{- end }}
