@@ -646,6 +646,204 @@ export interface SessionStreamView {
   generatedAtUtc: string;
 }
 
+export type EvidenceDirection = 'Request' | 'Response' | 'Artifact';
+
+export interface FindingEvidenceView {
+  evidenceId: string;
+  direction: string;
+  sha256: string;
+}
+
+export interface FindingTransitionView {
+  id: string;
+  kind: string;
+  fromStatus: string;
+  toStatus: string;
+  actorId: string;
+  occurredAtUtc: string;
+  reason: string | null;
+  evidenceReference: string | null;
+  detail: string | null;
+}
+
+export interface FindingRetestView {
+  id: string;
+  result: string;
+  retestedAtUtc: string;
+  roeReference: string;
+  method: string;
+  toolVersion: number;
+  actorId: string;
+  notes: string | null;
+  evidenceId: string | null;
+}
+
+export interface FindingDetail {
+  finding: FindingListItem;
+  summary: string;
+  originalClaim: string;
+  cvssV4Vector: string;
+  severitySource: string;
+  severityReviewedBy: string | null;
+  sourceKind: string;
+  sourceReference: string;
+  createdBy: string;
+  createdAtUtc: string;
+  evidence: FindingEvidenceView[];
+  transitions: FindingTransitionView[];
+  retests: FindingRetestView[];
+}
+
+export interface ReviewFindingSeverityRequest {
+  cvssV4Vector: string;
+  cvssScore: number;
+}
+
+export interface VerifyFindingRequest {
+  evidenceId: string;
+  direction: EvidenceDirection;
+  quote: string;
+}
+
+export interface RecordedHttpFlow {
+  id: string;
+  tenantId: string;
+  engagementId: string;
+  source: string;
+  timestampUtc: string;
+  host: string;
+  method: string;
+  url: string;
+  path: string;
+  statusCode: number;
+  contentType: string;
+  responseSizeBytes: number;
+  redactedRequestHeaders: string;
+  redactedRequestBodyPreview: string;
+  redactedResponseHeaders: string;
+  redactedResponseBodyPreview: string;
+  evidenceId: string | null;
+  sha256Hash: string;
+}
+
+export interface TrafficFlowPage {
+  items: RecordedHttpFlow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface TrafficFlowQuery {
+  engagementId?: string;
+  host?: string;
+  method?: string;
+  path?: string;
+  bodyKeyword?: string;
+  statusClass?: string;
+  minBytes?: number;
+  maxBytes?: number;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface TrafficStatusView {
+  recording: boolean;
+  port: number;
+  totalRecords: number;
+}
+
+export interface TrafficDetailView {
+  flow: RecordedHttpFlow;
+  raw: boolean;
+  requestHeaders: string;
+  requestBody: string;
+  responseHeaders: string;
+  responseBody: string;
+}
+
+export interface TrafficIngestEntry {
+  method: string;
+  url: string;
+  host: string;
+  port: number;
+  statusCode: number;
+  contentType: string;
+  responseSizeBytes: number;
+  requestHeaders: Record<string, string>;
+  requestBody: string | null;
+  responseHeaders: Record<string, string>;
+  responseBody: string | null;
+  source?: string;
+  timestampUtc?: string | null;
+}
+
+export interface TrafficIngestRequest {
+  engagementId: string;
+  flows: TrafficIngestEntry[];
+}
+
+export interface LinkTrafficToFindingRequest {
+  flowIds: string[];
+  findingId: string;
+  quote?: string | null;
+}
+
+export interface ChatReference {
+  kind: string;
+  id: string;
+  label: string;
+}
+
+export interface ChatToolTrace {
+  tool: string;
+  status: string;
+  summary: string;
+}
+
+export interface ChatMessageView {
+  id: string;
+  role: string;
+  content: string;
+  references: ChatReference[];
+  toolTraces: ChatToolTrace[];
+  createdAtUtc: string;
+}
+
+export interface ChatConversationSummary {
+  id: string;
+  engagementId: string | null;
+  agentId: string;
+  title: string;
+  createdBy: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  messageCount: number;
+}
+
+export interface ChatConversationDetail {
+  conversation: ChatConversationSummary;
+  messages: ChatMessageView[];
+}
+
+export interface ChatReferenceItem {
+  kind: string;
+  id: string;
+  label: string;
+  subtitle: string | null;
+}
+
+export interface CreateChatConversationRequest {
+  agentId: string;
+  engagementId?: string | null;
+  title?: string | null;
+}
+
+export interface SendChatMessageRequest {
+  content: string;
+  injectAsHint?: boolean;
+  references?: ChatReference[] | null;
+}
+
 export interface TemplateListItem {
   id: string;
   name: string;

@@ -1,17 +1,15 @@
 import { apiDelete, apiDownloadBlob, apiGet, apiSend } from './client';
 import type { ApiDownload } from './client';
+
+// Finding endpoints live in ./findings (see #227); re-exported for existing callers.
+export { createFinding, createFindingRetest, listFindings } from './findings';
 import type {
   ActionPolicySummary,
   ApprovalMode,
   ApprovalSummary,
   CoverageReport,
   CredentialListItem,
-  CreateFindingRequest,
-  CreateFindingRetestRequest,
   EngagementRetestItem,
-  FindingListItem,
-  FindingPage,
-  FindingSearchQuery,
   GraphView,
   IntentView,
   SessionStreamView,
@@ -485,47 +483,6 @@ export function getTestAssets(
   );
 }
 
-export function listFindings(
-  query: FindingSearchQuery = {},
-  signal?: AbortSignal
-): Promise<FindingPage> {
-  const params = new URLSearchParams({
-    page: String(query.page ?? 1),
-    pageSize: String(query.pageSize ?? 100)
-  });
-  if (query.q) {
-    params.set('q', query.q);
-  }
-
-  if (query.engagementId) {
-    params.set('engagementId', query.engagementId);
-  }
-
-  if (query.status) {
-    params.set('status', query.status);
-  }
-
-  if (query.severity) {
-    params.set('severity', query.severity);
-  }
-
-  return apiGet<FindingPage>(
-    `/api/governance/findings?${params.toString()}`,
-    signal
-  );
-}
-
-export function createFinding(
-  engagementId: string,
-  request: CreateFindingRequest
-): Promise<FindingListItem> {
-  return apiSend<FindingListItem>(
-    'POST',
-    `/api/governance/engagements/${engagementId}/findings`,
-    request
-  );
-}
-
 export function getEngagementRetests(
   engagementId: string,
   signal?: AbortSignal
@@ -533,17 +490,6 @@ export function getEngagementRetests(
   return apiGet<EngagementRetestItem[]>(
     `/api/governance/engagements/${engagementId}/retests`,
     signal
-  );
-}
-
-export function createFindingRetest(
-  findingId: string,
-  request: CreateFindingRetestRequest
-): Promise<unknown> {
-  return apiSend<unknown>(
-    'POST',
-    `/api/governance/findings/${findingId}/retests`,
-    request
   );
 }
 
