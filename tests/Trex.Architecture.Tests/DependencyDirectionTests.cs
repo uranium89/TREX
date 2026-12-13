@@ -6,7 +6,6 @@ using Trex.Application;
 using Trex.Domain;
 using Trex.Infrastructure;
 using Trex.Sandbox.Runner;
-using Trex.Web;
 
 namespace Trex.Architecture.Tests;
 
@@ -22,7 +21,6 @@ public sealed class DependencyDirectionTests
         ["Trex.Application"] = ["Trex.Domain"],
         ["Trex.Infrastructure"] = ["Trex.Application", "Trex.Domain"],
         ["Trex.Api"] = ["Trex.Application", "Trex.Infrastructure", "Trex.Domain"],
-        ["Trex.Web"] = ["Trex.Application", "Trex.Domain"],
         ["Trex.Agents"] = ["Trex.Application", "Trex.Domain"],
         ["Trex.Sandbox.Runner"] = ["Trex.Application", "Trex.Domain"]
     };
@@ -33,7 +31,6 @@ public sealed class DependencyDirectionTests
         typeof(ApplicationAssemblyMarker).Assembly,
         typeof(InfrastructureAssemblyMarker).Assembly,
         typeof(ApiAssemblyMarker).Assembly,
-        typeof(WebAssemblyMarker).Assembly,
         typeof(AgentsAssemblyMarker).Assembly,
         typeof(SandboxRunnerAssemblyMarker).Assembly
     ];

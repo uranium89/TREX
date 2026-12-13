@@ -1,14 +1,21 @@
 # Governance operations UI
 
-The Blazor host exposes the M1 engagement workspace:
+The operator console is a standalone React + TypeScript + Ant Design (antd v6) SPA under
+`frontend/` (M12, see [ADR 0046](adr/0046-decoupled-ant-design-frontend.md)). It exposes:
 
-- `/engagements` — list drafts and create a Draft engagement, optionally from a template.
+- `/dashboard`, `/engagements` (Tasks), `/templates` — entry-point operator pages.
 - `/engagements/{id}` — lifecycle actions, approved RoE summary, action policy, approval
-  queue, RoE drafting, scope check, stop controls, and recent audit records.
-- `/engagements/{id}/runtime` — evidence-bound coverage, intents/worker state, asset and
-  exploration graphs with anchors, and bounded recent trace excerpts (plus authorized trace
-  detail).
-- `/templates` — read-only view of non-authorizing template configuration.
+  queue, RoE drafting, scope check, stop controls, recent audit records, broadcast, report,
+  and the operational tabs (exploration graph, asset coverage, findings, retests,
+  test assets, credentials, interception approval, sessions).
+- `/engagements/{id}/runtime` — redirects to `/engagements/{id}?tab=exploration-graph`.
+- `/findings`, `/traffic`, `/chat` — analyst workspace.
+- `/tool-execution`, `/llm-recording`, `/assets`, `/asset-sync`, `/workspace`, `/browser` —
+  runtime operations.
+- `/system/*` — administration and security consoles (accounts, agent keys, LLM, agents,
+  MCP, skills, tools, notifications, interception rules, asset interception, approvals,
+  logs, settings).
+- `/login`, `/account/password` — account/OIDC sign-in and password change.
 
 ## Running locally
 
@@ -19,29 +26,41 @@ export ConnectionStrings__Trex='Host=localhost;Port=5432;Database=trex;Username=
 dotnet run --project src/Trex.Api
 ```
 
-Then start the web host:
+Then start the Vite dev server (it proxies `/api/*` and `/auth/*` to
+`http://localhost:5202`, or `VITE_API_TARGET` when set, so the HttpOnly session cookie
+works unchanged):
 
 ```sh
-dotnet run --project src/Trex.Web
+cd frontend
+npm ci
+npm run dev
 ```
 
-Configuration in `src/Trex.Web/appsettings.json`:
+Optional local-only identity headers can be injected **by the dev proxy** (never by the
+browser bundle) via `VITE_DEV_ACTOR_ID` / `VITE_DEV_TENANT_ID` in the environment.
 
-```json
-{
-  "TrexApi": { "BaseAddress": "http://localhost:5202/" },
-  "Trex": { "TenantId": "default", "WebActorId": "web-operator" }
-}
-```
+## Identity
 
-## Identity (temporary M1 limitation)
+Sign-in uses local accounts (`POST /auth/accounts/login`) and/or OIDC ID-token exchange
+(`POST /auth/oidc/exchange`); both set the HTTP-only `trex_session` cookie on the API.
+`GET /auth/config` (public, non-secret) reports which methods are enabled. The SPA never
+stores session tokens, OIDC ID tokens, passwords, RoE contents, credentials, or captured
+traffic in browser storage, URLs, or logs — the cookie set by the API is the only
+credential. The only persisted browser preference is the non-sensitive `trex.theme`
+light/dark choice.
 
-In local Development the UI and API may use `X-Actor-Id` / `X-Tenant-Id` headers. The header
-fallback is disabled by default and must be enabled explicitly in Development. This is a
-development identity, not
-authentication. Any caller can assert an actor until OIDC and RBAC land in #37. Do not expose
-the API or UI to an untrusted network. The server still enforces lifecycle, RoE, policy,
-scope, stop, self-approval, and audit rules; the header is not a policy bypass.
+In local Development the API may also use `X-Actor-Id` / `X-Tenant-Id` headers. The header
+fallback is disabled by default and must be enabled explicitly in Development
+(`Auth:AllowHeaderFallback=true`, see ADR 0043). This is a development identity, not
+authentication. Do not expose the API or UI to an untrusted network. The server still
+enforces lifecycle, RoE, policy, scope, stop, self-approval, and audit rules; the header
+is not a policy bypass.
+
+For separated origins, `Trex.Api` supports allowlist-only CORS (`Cors:AllowedOrigins`,
+credentials allowed, never wildcard+credentials) and a cookie CSRF origin guard
+(`SpaOriginGuardMiddleware`, ADR 0046). In the Compose/Helm deployments the SPA is served
+same-origin by non-root Nginx proxying `/api/*` and `/auth/*`, so no CORS configuration
+is required.
 
 ## Safety behavior in the UI
 
@@ -49,59 +68,67 @@ scope, stop, self-approval, and audit rules; the header is not a policy bypass.
 - Self-approval is hidden in the UI where the requester is known and rejected by the domain
   and API regardless.
 - Approved RoE records are displayed read-only. Amendments are new drafts requiring a new
-  approval.
-- Pause, resume, complete, and abort require confirmation via `ConfirmActionDialog`; the
-  current state is shown and invalid actions are disabled.
-- Stop and global stop are explicit actions with reasons and audit records.
+  approval by another human.
+- Pause, resume, complete, and abort require confirmation via `ConfirmActionModal`; the
+  current state is shown and invalid actions are disabled. Stop actions carry explicit
+  reasons and audit records.
+- Revealed credentials and one-time reset tokens/agent keys are held only in ephemeral
+  component state (auto-hidden / cleared on dismiss) and are never persisted.
+- Traffic inspection defaults to the redacted view (`raw=false`); raw payloads load only
+  through the explicit audited reveal and are not retained.
 - The UI does not use browser storage, client-side logging, or URLs to carry RoE contents,
-  credentials, evidence, or target data. Only engagement ids and a numeric audit limit appear
-  in URLs.
+  credentials, evidence, or target data. Only engagement ids, a `tab` slug, and numeric
+  audit limits appear in URLs.
 - Loading, empty, error, and success states use `role="status"`, `role="alert"`, and
-  `aria-live`; tables have captions and column headers; the layout is responsive and keyboard
-  focus is visible.
+  `aria-live`; tables have captions and column headers; the layout is responsive and
+  keyboard focus is visible.
 
-## Design system (BlazorBlueprint)
+## Design system (Ant Design v6)
 
-Since M11 the web host uses **BlazorBlueprint** (`BlazorBlueprint.Components` 4.1.0 +
-`BlazorBlueprint.Icons.Lucide` 2.0.2, pinned in `Directory.Packages.props`):
-
-- Services are registered with `AddBlazorBlueprintComponents()`; `<BbPortalHost />`,
-  `<BbToastProvider />`, and `<BbDialogProvider />` are mounted in `MainLayout.razor`.
-- Theme tokens live in `src/Trex.Web/wwwroot/css/theme.css` (OKLCH light/dark variables),
-  loaded before `_content/BlazorBlueprint.Components/blazorblueprint.css`. Dark mode is the
-  `.dark` class on `<html>`; the `trex.theme` localStorage value is the only persisted
-  preference (plus `trex.sidebar.collapsed`). No tokens, RoE content, credentials, or target
-  data are ever stored in the browser.
-- Shared wrappers in `src/Trex.Web/Components/Shared/` — `ConfirmActionDialog`,
-  `StatusBadge`, `PaginationBar`, `PageSkeleton` — are the standard way to render
-  confirmations, status badges, paginated tables, and loading states. Destructive or
-  lifecycle actions must use `ConfirmActionDialog`; approved RoE stays read-only and
-  self-approval remains blocked in the UI and the API.
-- `src/Trex.Web/wwwroot/app.css` now holds only app-specific styles still referenced by
-  components (skip link, chat layout, SVG graph canvas, log view, login shell). Legacy
-  `.modal-backdrop`, `.status-pill`, raw-table, and `[data-theme]` rules were retired in #205.
-- All CSS/JS assets are served locally from `_content/BlazorBlueprint.Components/...` — no
-  external CDNs, so offline/air-gapped deployments and strict CSP remain intact.
-- Auth pages keep submitting credentials and OIDC tokens only via standard HTTP `POST`
-  forms to `/login/account`, `/login/exchange`, and `/account/password/change`, which set
-  the HTTP-only `trex_session` cookie server-side.
+- One root `ConfigProvider` (light/dark algorithms, semantic tokens first — no internal
+  `.ant-*` overrides) wrapping antd `<App>` for `message`/`modal`/`notification` hooks.
+- Shared components in `frontend/src/components/common/` — `StatusBadge`,
+  `ConfirmActionModal`, `PageSkeleton` — are the standard way to render status pills,
+  confirmations, and loading states. Destructive or lifecycle actions must use
+  `ConfirmActionModal`; approved RoE stays read-only and self-approval remains blocked
+  in the UI and the API.
+- All API traffic goes through the typed client in `frontend/src/api/` with
+  `credentials: 'include'`; RFC 7807 `ProblemDetails` map to a single `ApiError` type.
+- Theme tokens derive from the pre-M12 host palette (`frontend/src/theme/trexTheme.ts`);
+  dark mode toggles the `.dark` class and the `trex.theme` storage key (the only
+  persisted preference). The pre-paint script is same-origin (`/theme-init.js`) so the
+  strict CSP needs no inline-script allowance.
+- All static assets are built locally (no external CDNs/fonts/scripts), preserving
+  offline/air-gapped deployments and the strict CSP served by Nginx.
 
 ## Verification
 
 `tests/Trex.Api.Tests` drives the real API host against PostgreSQL and covers the full
-Draft → PendingApproval → Approved → Running → Paused → Running → Aborted flow, RoE approval,
-policy configuration, self-approval rejection, stop/clear, global stop visibility, scope
-denial, caller-identity rejection, and template listing.
+Draft → PendingApproval → Approved → Running → Paused → Running → Aborted flow, RoE
+approval, policy configuration, self-approval rejection, stop/clear, global stop
+visibility, scope denial, caller-identity rejection, template listing, and the SPA
+boundary (auth config, CORS, CSRF origin guard).
 
-`tests/Trex.Web.Tests` uses bUnit with a stubbed `HttpMessageHandler` behind
-`GovernanceApiClient` to verify component rendering: shell providers, auth forms, shared
-components, dashboard/tasks, engagement detail governance (self-approval blocking, audited
-credential reveal), engagement tabs, analyst pages, operations pages, and system admin pages.
-Run the full gate with:
+The frontend suite (`frontend/src/**/__tests__/`) uses Vitest with a mocked `fetch`
+behind the typed client to verify rendering and interaction contracts: credentials
+handling, theme persistence resilience, auth pages, operator shell and global search,
+dashboard/tasks/templates, engagement detail governance (self-approval blocking,
+confirmation gates, 409 reload), engagement tabs (graph zoom/fit, credential reveal
+lifecycle), analyst pages (findings verification, traffic redaction defaults, chat hint
+denials), runtime operations, and system consoles (shown-once secrets, log polling).
+
+Run the full gates with:
 
 ```sh
 dotnet restore Trex.sln --locked-mode
 dotnet build Trex.sln --configuration Release --no-restore
 dotnet test Trex.sln --configuration Release --no-build
 dotnet format Trex.sln --verify-no-changes --no-restore
+
+cd frontend
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
