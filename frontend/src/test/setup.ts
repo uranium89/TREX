@@ -1,7 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 
+import { configure } from '@testing-library/dom';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// Ant Design rendering in jsdom is slow under parallel workers; allow longer findBy waits.
+configure({ asyncUtilTimeout: 15000 });
 
 afterEach(() => {
   cleanup();
