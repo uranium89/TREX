@@ -1011,6 +1011,308 @@ export interface SharedBrowserLock {
   expiresAtUtc: string;
 }
 
+export const TREX_ROLES = [
+  'Admin',
+  'EngagementLead',
+  'Operator',
+  'Reviewer',
+  'Auditor'
+] as const;
+
+export type TrexRole = (typeof TREX_ROLES)[number];
+
+export const CAPABILITIES = [
+  'ManageUsers',
+  'ManageTenants',
+  'ManageEngagements',
+  'RunEngagement',
+  'ApproveActions',
+  'VerifyFindings',
+  'ReadEvidence',
+  'ReadRawEvidence',
+  'ExportEvidence',
+  'ViewReports',
+  'ViewAudit',
+  'ManageIntegrations'
+] as const;
+
+export type Capability = (typeof CAPABILITIES)[number];
+
+export interface AccountListItem {
+  id: string;
+  email: string;
+  displayName: string;
+  roles: string[];
+  status: string;
+  failedLoginCount: number;
+  lockoutEndUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface CreateAccountRequest {
+  email: string;
+  displayName: string;
+  password: string;
+  roles: string[];
+}
+
+export interface IssuedResetToken {
+  accountId: string;
+  token: string;
+  expiresAtUtc: string;
+}
+
+export interface ApiKeySummary {
+  id: string;
+  name: string;
+  capabilities: string[];
+  createdAtUtc: string;
+  expiresAtUtc: string | null;
+  revokedAtUtc: string | null;
+  lastUsedAtUtc: string;
+}
+
+export interface ApiKeyCreated {
+  id: string;
+  name: string;
+  capabilities: string[];
+  createdAtUtc: string;
+  expiresAtUtc: string | null;
+  plaintextKey: string;
+}
+
+export interface CreateAgentKeyRequest {
+  name: string;
+  capabilities: string[];
+  expiresAtUtc?: string | null;
+}
+
+export interface LlmProfile {
+  id: string;
+  name: string;
+  providerKind: string;
+  modelId: string;
+  baseUrl: string | null;
+  keySuffix: string;
+  requestsPerMinute: number;
+  requestsPerSecond: number;
+  priority: number;
+  thinkingMode: string;
+  isActiveDefault: boolean;
+  circuitOpen: boolean;
+  circuitTrippedUntilUtc: string | null;
+  failureCount: number;
+}
+
+export interface CreateLlmProfileRequest {
+  name: string;
+  providerKind: string;
+  modelId: string;
+  baseUrl: string | null;
+  apiKey: string | null;
+  requestsPerMinute: number;
+  requestsPerSecond: number;
+  priority: number;
+  thinkingMode: string;
+}
+
+export interface LlmRetryPolicy {
+  maxRetries: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  circuitBreakSeconds: number;
+  poolFailoverEnabled: boolean;
+}
+
+export interface SystemLogEntry {
+  sequence: number;
+  timestampUtc: string;
+  level: string;
+  category: string;
+  message: string;
+}
+
+export interface SystemSettings {
+  defaultMaxConcurrentWorkers: number;
+  noiseProfile: string;
+  defaultTaskTokenBudget: number;
+  defaultTaskTurnBudget: number;
+  defaultIntentTokenBudget: number;
+  defaultIntentTurnBudget: number;
+  defaultRetentionDays: number;
+}
+
+export interface SsrfCheckResult {
+  allowed: boolean;
+  detail: string;
+}
+
+export interface NotificationChannel {
+  kind: string;
+  id: string;
+  name: string;
+  target: string;
+  enabled: boolean;
+  secretReference: string | null;
+}
+
+export interface NotificationTestResult {
+  status: string;
+  detail: string;
+}
+
+export interface AgentDefinition {
+  id: string;
+  key: string;
+  displayName: string;
+  description: string;
+  isBuiltIn: boolean;
+  systemPrompt: string;
+  modelProfileId: string | null;
+  boundMcpIds: string[];
+  boundSkillIds: string[];
+  boundToolIds: string[];
+  updatedAtUtc: string;
+}
+
+export interface CreateAgentDefinitionRequest {
+  key: string;
+  displayName: string;
+  description: string;
+  systemPrompt: string;
+  modelProfileId?: string | null;
+  boundMcpIds?: string[] | null;
+  boundSkillIds?: string[] | null;
+  boundToolIds?: string[] | null;
+}
+
+export interface SkillDefinition {
+  id: string;
+  name: string;
+  description: string;
+  contentMarkdown: string;
+  enabled: boolean;
+  updatedAtUtc: string;
+}
+
+export interface CreateSkillDefinitionRequest {
+  name: string;
+  description: string;
+  contentMarkdown: string;
+  enabled: boolean;
+}
+
+export interface McpServer {
+  id: string;
+  name: string;
+  endpoint: string;
+  version: number;
+  isEnabled: boolean;
+  approvedBy: string;
+  approvedAtUtc: string;
+}
+
+export interface RegisterMcpServerRequest {
+  name: string;
+  endpoint: string;
+  version: number;
+  enabled?: boolean;
+}
+
+export interface CustomTool {
+  id: string;
+  name: string;
+  version: number;
+  description: string;
+  actionClass: string;
+  mcpServerId: string;
+  remoteName: string;
+  isEnabled: boolean;
+  approvedBy: string;
+  createdAtUtc: string;
+}
+
+export interface RegisterCustomToolRequest {
+  name: string;
+  version: number;
+  description: string;
+  actionClass: ActionClass;
+  mcpServerId: string;
+  remoteName: string;
+  targetHostArgument: string;
+  targetPortArgument: string;
+  parametersSchemaJson: string;
+  enabled?: boolean;
+}
+
+export interface BuiltInTool {
+  name: string;
+  reference: string;
+  purpose: string;
+}
+
+export interface SystemToolsView {
+  builtIn: BuiltInTool[];
+  custom: CustomTool[];
+}
+
+export interface InterceptionRule {
+  id: string;
+  engagementId: string | null;
+  name: string;
+  matcherKind: string;
+  pattern: string;
+  action: string;
+  reason: string;
+  priority: number;
+  enabled: boolean;
+}
+
+export interface CreateInterceptionRuleRequest {
+  engagementId: string | null;
+  name: string;
+  matcherKind: string;
+  pattern: string;
+  action: string;
+  reason: string;
+  priority: number;
+  enabled?: boolean;
+}
+
+export interface InterceptionRuleTestRequest {
+  matcherKind: string;
+  pattern: string;
+  command: string;
+}
+
+export interface InterceptionRuleTestResult {
+  matched: boolean;
+  reason: string;
+  autoAllowDenied: boolean;
+}
+
+export interface AssetInterceptionRule {
+  id: string;
+  pattern: string;
+  patternKind: string;
+  gateMode: string;
+  notes: string;
+}
+
+export interface CreateAssetInterceptionRuleRequest {
+  pattern: string;
+  patternKind: string;
+  gateMode: string;
+  notes: string;
+}
+
+export interface ApprovalRecordPage {
+  items: ApprovalSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface TemplateListItem {
   id: string;
   name: string;
