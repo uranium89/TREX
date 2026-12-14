@@ -21,6 +21,7 @@ public sealed partial class DocumentationTests
         "CHANGELOG.md",
         ".github/PULL_REQUEST_TEMPLATE.md",
         "docs/README.md",
+        "docs/testing-playwright.md",
         "docs/wiki/Home.md",
         "docs/wiki/_Sidebar.md",
         "docs/wiki/Getting-Started.md",

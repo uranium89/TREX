@@ -37,6 +37,8 @@ This is defensive-assurance software. It must not be used to assess a target wit
 - CI must not contact real models or real assessment targets. Use deterministic mock model responses and local test fixtures.
 - Test authorization denial paths, invalid state transitions, scope boundaries, time-window edges, cancellation/kill-switch behavior, untrusted target content, evidence integrity, redaction, and tenant isolation as relevant.
 - Exercise egress and sandbox behavior with controlled local test targets only. Do not run tests against public or third-party systems.
+- **Prove browser behavior with Playwright (local-only).** Changes to authentication, routing, session handling, API wiring, or persistence require running the relevant Playwright specs against the real stack **locally** and pasting the exact command plus result summary into the PR "Verification" section:
+  `npm --prefix frontend run test:e2e:install` once, then `./deploy/e2e/run.sh --grep <spec>` (or no `--grep` for shared-auth/tooling changes). jsdom-only evidence is insufficient for these areas. The suite is deliberately not a CI job (the login rate limiter makes a shared runner flaky); CI enforces the deterministic gates instead. Do not use `page.route()` mocks in E2E specs, do not `waitForTimeout`, and never commit `playwright-report/` or `test-results/` artifacts. See `docs/testing-playwright.md`.
 - Do not weaken a guardrail, test, analyzer, or CI check to make a change pass. Report blockers and raise a design issue instead.
 
 ## Working agreement for issues

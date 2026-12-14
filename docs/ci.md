@@ -45,6 +45,27 @@ npm test
 npm run build
 ```
 
+Run the browser end-to-end suite (builds the Compose stack, seeds synthetic
+accounts, runs Playwright, tears everything down):
+
+```sh
+npm --prefix frontend run test:e2e:install   # one time: Chromium
+./deploy/e2e/run.sh                          # full suite
+./deploy/e2e/run.sh --grep smoke             # subset
+```
+
+### Browser proof runs locally, not in CI
+
+The Playwright suite is **local-only by design**. CI does not run it: every spec
+signs in against the real API, and the login rate limiter (10 attempts/minute
+per client IP + email, `LoginAttemptLimiter`) makes a shared runner a poor fit
+for a full multi-actor suite. CI instead enforces the deterministic gates above,
+and the browser proof is produced locally by the author/agent and pasted into the
+pull request (see [Agent proof contract](testing-playwright.md#agent-proof-contract)).
+
+See [`testing-playwright.md`](testing-playwright.md) for modes, debugging, and the
+spec-writing checklist.
+
 Generate an SBOM locally:
 
 ```sh

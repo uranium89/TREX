@@ -18,7 +18,9 @@ export default defineConfig({
   // per-test isolation is proven.
   workers: 1,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // No retries: the suite runs locally as evidence. A flaky pass that only
+  // succeeds on retry would hide a real problem, so failures stay visible.
+  retries: 0,
   timeout: 60_000,
   expect: {
     timeout: 10_000
