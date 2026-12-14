@@ -38,6 +38,7 @@ public sealed class WorkerService
     private readonly AuditService _audit;
     private readonly IClock _clock;
     private readonly WorkerOptions _options;
+    private readonly WebAssessmentResultIngestor? _ingestor;
 
     public WorkerService(
         IIntentClaimStore claims,
@@ -51,7 +52,8 @@ public sealed class WorkerService
         IGraphRepository graph,
         AuditService audit,
         IClock clock,
-        WorkerOptions options)
+        WorkerOptions options,
+        WebAssessmentResultIngestor? ingestor = null)
     {
         _claims = claims ?? throw new ArgumentNullException(nameof(claims));
         _plans = plans ?? throw new ArgumentNullException(nameof(plans));
@@ -65,6 +67,7 @@ public sealed class WorkerService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _options = (options ?? throw new ArgumentNullException(nameof(options))).Validate();
+        _ingestor = ingestor;
     }
 
     public async Task<WorkerRunResult> RunOnceAsync(
@@ -268,6 +271,23 @@ public sealed class WorkerService
                     .ConfigureAwait(false);
 
                 results.Add(result);
+
+                if (result.Outcome == ToolDispatchOutcome.Allowed
+                    && result.Execution is not null
+                    && _ingestor is not null)
+                {
+                    await _ingestor
+                        .IngestAsync(
+                            tenantId,
+                            engagementId,
+                            call.Tool,
+                            result.Execution,
+                            actor,
+                            correlationId,
+                            linked.Token)
+                        .ConfigureAwait(false);
+                }
+
                 var coverage = result.Outcome switch
                 {
                     ToolDispatchOutcome.Allowed => ExplorationCoverage.Explored,
