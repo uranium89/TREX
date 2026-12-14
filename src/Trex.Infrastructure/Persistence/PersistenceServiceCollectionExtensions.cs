@@ -42,6 +42,7 @@ public static class PersistenceServiceCollectionExtensions
                 connectionString,
                 npgsql => npgsql.MigrationsAssembly(typeof(TrexDbContext).Assembly.FullName)));
         services.AddScoped<IDatabaseMigrator, PostgresDatabaseMigrator>();
+        services.AddScoped<Trex.Application.Persistence.IUnitOfWork, EfUnitOfWork>();
 
         return services;
     }

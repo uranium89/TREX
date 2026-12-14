@@ -20,9 +20,9 @@ public sealed class EfAuditLog(TrexDbContext dbContext) : IAuditLog
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        await using var transaction = await dbContext.Database
-            .BeginTransactionAsync(cancellationToken)
-            .ConfigureAwait(false);
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+            : null;
 
         await dbContext.Database.ExecuteSqlRawAsync(
             "SELECT pg_advisory_xact_lock(hashtext({0}))",
@@ -52,7 +52,10 @@ public sealed class EfAuditLog(TrexDbContext dbContext) : IAuditLog
 
         dbContext.AuditEntries.Add(AuditEntryRecord.FromDomain(entry));
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         return entry;
     }

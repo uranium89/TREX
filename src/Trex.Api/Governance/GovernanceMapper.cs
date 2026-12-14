@@ -26,7 +26,8 @@ internal static class GovernanceMapper
         ActionPolicy? policy,
         BudgetSummary? budget,
         StopState? stop,
-        IReadOnlyList<ApprovalRequest> pendingApprovals) => new(
+        IReadOnlyList<ApprovalRequest> pendingApprovals,
+        string? targetUrl = null) => new(
         engagement.Id,
         engagement.Name,
         engagement.State,
@@ -38,7 +39,8 @@ internal static class GovernanceMapper
         policy is null ? null : ToSummary(policy),
         budget,
         stop is null ? null : ToSummary(stop),
-        pendingApprovals.Select(ToSummary).ToArray());
+        pendingApprovals.Select(ToSummary).ToArray(),
+        targetUrl);
 
     public static RoeSummary ToSummary(RulesOfEngagement roe) => new(
         roe.Id,
