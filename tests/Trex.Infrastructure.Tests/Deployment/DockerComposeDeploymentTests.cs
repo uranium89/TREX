@@ -69,6 +69,47 @@ public sealed class DockerComposeDeploymentTests
         Assert.DoesNotContain("compose-smoke", example, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Pi_bridge_profile_is_opt_in_hardened_and_has_no_host_port()
+    {
+        var compose = Read("compose.yaml");
+        var start = compose.IndexOf("  pi-bridge:", StringComparison.Ordinal);
+        Assert.True(start >= 0, "compose.yaml must define the pi-bridge service.");
+        var end = compose.IndexOf("\nnetworks:", start, StringComparison.Ordinal);
+        var block = compose[start..end];
+
+        Assert.Contains("profiles:", block, StringComparison.Ordinal);
+        Assert.Contains("- pi", block, StringComparison.Ordinal);
+        Assert.Contains("no-new-privileges:true", block, StringComparison.Ordinal);
+        Assert.Contains("cap_drop:", block, StringComparison.Ordinal);
+        Assert.Contains("mem_limit:", block, StringComparison.Ordinal);
+        Assert.Contains("cpus:", block, StringComparison.Ordinal);
+        Assert.Contains("pids_limit:", block, StringComparison.Ordinal);
+        Assert.Contains("healthcheck:", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("ports:", block, StringComparison.Ordinal);
+        Assert.Contains("PI_AGENT_DIR:-~/.pi/agent", block, StringComparison.Ordinal);
+        Assert.Contains("TREX_MCP_API_KEY: ${TREX_MCP_API_KEY:-}", block, StringComparison.Ordinal);
+
+        Assert.Contains(
+            "PiBridge__Enabled: ${TREX_PI_BRIDGE_ENABLED:-false}",
+            compose,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "PiBridge__BaseUrl: ${TREX_PI_BRIDGE_BASE_URL:-http://pi-bridge:8090}",
+            compose,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "PiBridge__AuthToken: ${PI_BRIDGE_AUTH_TOKEN:-}",
+            compose,
+            StringComparison.Ordinal);
+
+        var example = Read(".env.example");
+        Assert.Contains("TREX_PI_BRIDGE_ENABLED=false", example, StringComparison.Ordinal);
+        Assert.Contains("PI_BRIDGE_AUTH_TOKEN=", example, StringComparison.Ordinal);
+        Assert.Contains("TREX_MCP_API_KEY=", example, StringComparison.Ordinal);
+        Assert.Contains("PI_AGENT_DIR=", example, StringComparison.Ordinal);
+    }
+
     private static string Read(string relativePath)
     {
         var root = FindRepositoryRoot();
