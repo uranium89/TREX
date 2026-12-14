@@ -23,6 +23,7 @@ import type {
   ConcurrencySettings,
   CreateApprovalRequest,
   CreateRoeRequest,
+  CreateUrlEngagementRequest,
   CreateWorkspaceEngagementRequest,
   DashboardSummary,
   EngagementArchiveSummary,
@@ -36,10 +37,13 @@ import type {
   PendingApprovalCount,
   ReportModel,
   RoeSummary,
+  RunnerCycleSummary,
+  RunnerStatusView,
   ScopeDecision,
   StopSummary,
   TemplateListItem,
-  UpdateEngagementMetadataRequest
+  UpdateEngagementMetadataRequest,
+  UrlEngagementSetupResponse
 } from './types';
 
 /** Tenant-scoped quick search (`GET /api/governance/search?q=`). */
@@ -211,6 +215,36 @@ export function getEngagement(
   signal?: AbortSignal
 ): Promise<EngagementDetail> {
   return apiGet<EngagementDetail>(`/api/governance/engagements/${id}`, signal);
+}
+
+export function createUrlEngagement(
+  request: CreateUrlEngagementRequest
+): Promise<UrlEngagementSetupResponse> {
+  return apiSend<UrlEngagementSetupResponse>(
+    'POST',
+    '/api/governance/engagements/from-url',
+    request
+  );
+}
+
+export function getRunnerStatus(
+  engagementId: string,
+  signal?: AbortSignal
+): Promise<RunnerStatusView> {
+  return apiGet<RunnerStatusView>(
+    `/api/governance/engagements/${engagementId}/runner-status`,
+    signal
+  );
+}
+
+export function runAssessmentCycle(
+  engagementId: string
+): Promise<RunnerCycleSummary> {
+  return apiSend<RunnerCycleSummary>(
+    'POST',
+    `/api/governance/engagements/${engagementId}/run-cycle`,
+    {}
+  );
 }
 
 export function updateEngagementMetadata(
