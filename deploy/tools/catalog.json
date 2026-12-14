@@ -1,4 +1,26 @@
 {
   "schemaVersion": 1,
-  "images": []
+  "images": [
+    {
+      "name": "web",
+      "reference": "trex-webscanner@sha256:b49c751db8411190d79d262454be57eda2e590663f580bf6352378db775dd36e",
+      "purpose": "Clean-room non-destructive web assessment scanner serving web.http_inspect, web.crawl_links, and web.passive_checks over a proxy-only network path.",
+      "sbom": {
+        "path": "evidence/webscanner.cdx.json",
+        "sha256": "7fad59ff6e354e1e0807b16d3e08dfb6809c3d0dd5c6b88f2750ff46e2a64093"
+      },
+      "scan": {
+        "path": "evidence/webscanner.trivy.json",
+        "sha256": "1c77d9a9eb7bf763e0981779a37724e581ce246f033c35e43e44920440fcab13",
+        "critical": 0,
+        "high": 0,
+        "scannedAtUtc": "2026-12-14T07:27:43Z"
+      },
+      "review": {
+        "approvedBy": "uranium89",
+        "approvedAtUtc": "2026-12-14T07:30:00Z",
+        "changeReference": "#284 - digest is the reviewed local build; re-pin to the published registry digest before enabling Docker sandbox execution"
+      }
+    }
+  ]
 }

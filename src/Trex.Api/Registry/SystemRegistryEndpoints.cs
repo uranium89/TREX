@@ -42,6 +42,7 @@ public static class SystemRegistryEndpoints
         group.MapPost("/tools/custom", RegisterToolAsync);
         group.MapPut("/tools/custom/{id:guid}", SetToolEnabledAsync);
         group.MapDelete("/tools/custom/{id:guid}", DeleteToolAsync);
+        group.MapPost("/tools/seed-web-defaults", SeedWebDefaultsAsync);
     }
 
     private static async Task<IResult> ListAgentsAsync(
@@ -473,6 +474,32 @@ public static class SystemRegistryEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<IResult> SeedWebDefaultsAsync(
+        HttpContext http,
+        WebToolSeederService seeder,
+        CancellationToken cancellationToken)
+    {
+        if (DenyMutations(http) is { } denied)
+        {
+            return denied;
+        }
+
+        var caller = ApiCaller.From(http);
+        var result = await seeder
+            .SeedAsync(caller.TenantId, caller.Actor, Guid.NewGuid().ToString("N"), cancellationToken)
+            .ConfigureAwait(false);
+        return Results.Ok(new WebToolSeedView(
+            result.ServerCreated,
+            result.Tools
+                .Select(tool => new SeededWebTool(
+                    tool.Id,
+                    tool.Name,
+                    tool.Version,
+                    tool.ActionClass.ToString(),
+                    tool.IsEnabled))
+                .ToArray()));
+    }
+
     private static IResult? DenyMutations(HttpContext http)
     {
         if (http.Items[IdentityEndpoints.UserItemKey] is not AuthenticatedUser user)
@@ -568,3 +595,11 @@ public static class SystemRegistryEndpoints
             || address.Equals(IPAddress.IPv6Loopback));
     }
 }
+internal sealed record SeededWebTool(
+    Guid Id,
+    string Name,
+    int Version,
+    string ActionClass,
+    bool Enabled);
+
+internal sealed record WebToolSeedView(bool ServerCreated, IReadOnlyList<SeededWebTool> Tools);

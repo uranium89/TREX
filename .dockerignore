@@ -11,6 +11,8 @@ deploy/web/*
 docs
 tests
 tools
+!tools/Trex.WebScanner
+!tools/Trex.WebScanner/**
 **/bin
 **/obj
 frontend/node_modules
