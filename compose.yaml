@@ -75,6 +75,10 @@ services:
       Evidence__EncryptionKeyBase64: ${TREX_EVIDENCE_KEY_BASE64:-}
       Evidence__EncryptionKeyId: ${TREX_EVIDENCE_KEY_ID:-evidence-v1}
       Archive__RootDirectory: /var/lib/trex/archives
+      # Assessment execution is opt-in and fail-closed by default. Docker mode also
+      # requires a validated deploy/tools catalog and a reachable egress proxy.
+      Sandbox__Mode: ${TREX_SANDBOX_MODE:-Disabled}
+      AssessmentRunner__Enabled: ${TREX_ASSESSMENT_RUNNER_ENABLED:-false}
     ports:
       - "127.0.0.1:${TREX_API_PORT:-8080}:8080"
     volumes:

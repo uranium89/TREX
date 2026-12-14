@@ -122,6 +122,34 @@ action, target, reason, and expiry. A reviewer other than the requester can
   PDF, Markdown, HTML reports and JSON/SARIF findings exports. These are fetched as
   credentialed blobs — no tokens ever appear in download URLs.
 
+## Quick URL Website Assessment
+
+Operators can stage a scoped web assessment from a URL instead of hand-authoring scope
+rules:
+
+1. On `/dashboard` or `/engagements`, choose **Scan Website URL** / **Quick Website
+   Assessment**.
+2. Enter the target URL (for example `http://thaotinvu.com/`). The dialog previews the
+   parsed protocol, host, and port; the server scope engine still enforces the exact
+   host/port allowlist.
+3. Choose a profile: **Passive Recon Only** (headers, TLS, passive checks) or **Standard Web
+   Assessment** (also bounded same-origin crawling). Intrusive and destructive action
+   classes are never enabled by this flow.
+4. Complete the authorization attestation: authorizing party, UTC validity window,
+   the signed authorization document's SHA-256 (you can compute it in memory from a local
+   file), and a signature reference.
+5. Creating the task produces a `Draft` engagement, a `Draft` RoE scoped to that host and
+   port, a safe default action policy, and the initial graph target. Optionally submit it
+   for approval immediately.
+
+The engagement page then shows a five-step **Web assessment** stepper. A **different**
+authorized reviewer must approve the RoE and the engagement; the creator sees an explicit
+self-approval block instead of approve buttons. After **Start Assessment**, the stepper polls
+the runner status, shows pending/running/completed/failed intents plus captured flows and
+proposed findings, and offers **Run Step Now**, **Stop Assessment**, and links to findings,
+sessions, and the report. Automated findings are always `Proposed`: they need stored evidence
+and an exact quote match before a human can verify them.
+
 ## Common mistakes
 
 - **"Start is disabled."** Start requires `Approved` state *and* a currently valid

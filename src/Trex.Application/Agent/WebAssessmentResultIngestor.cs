@@ -335,8 +335,22 @@ public sealed class WebAssessmentResultIngestor
         return (proposed, duplicates);
     }
 
-    private static Guid? ParseEvidenceId(IReadOnlyList<string> references) =>
-        references.Count > 0 && Guid.TryParse(references[0], out var id) ? id : null;
+    private static Guid? ParseEvidenceId(IReadOnlyList<string> references)
+    {
+        if (references.Count == 0)
+        {
+            return null;
+        }
+
+        var value = references[0].Trim();
+        var separator = value.LastIndexOf(':');
+        if (separator >= 0)
+        {
+            value = value[(separator + 1)..];
+        }
+
+        return Guid.TryParse(value, out var id) ? id : null;
+    }
 
     private static IEnumerable<JsonElement> ReadArray(JsonElement root, string name, int maximum)
     {

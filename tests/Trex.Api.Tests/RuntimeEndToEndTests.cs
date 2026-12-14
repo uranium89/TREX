@@ -280,7 +280,9 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
         Assert.Contains(auditEntries, entry => entry.Action == "tool.invoked");
 
         await using var db = services.GetRequiredService<TrexDbContext>();
-        Assert.Equal(1, await db.RateLimitCounters.CountAsync());
+        Assert.Equal(
+            1,
+            await db.RateLimitCounters.CountAsync(counter => counter.TenantId == tenant));
         var usage = await budgetAccounting.GetUsageAsync(tenant, engagement.Id);
         Assert.True(usage.Single(item => item.Scope == BudgetScope.Engagement).TokensUsed > 0);
     }
