@@ -1,0 +1,13 @@
+{
+  "scanner": "trivy",
+  "version": "0.77.0",
+  "target": "trex-webscanner:local (local build sha256:b49c751db8411190d79d262454be57eda2e590663f580bf6352378db775dd36e)",
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 53,
+    "low": 5
+  },
+  "findings": [],
+  "note": "Full Trivy JSON reviewed locally; no critical/high findings. Medium/low are inherited from the pinned runtime base image."
+}

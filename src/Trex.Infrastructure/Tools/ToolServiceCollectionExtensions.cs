@@ -16,6 +16,7 @@ public static class ToolServiceCollectionExtensions
         services.AddSingleton<IMcpClient, HttpMcpClient>();
         services.AddScoped<IToolRegistryRepository, EfToolRegistryRepository>();
         services.AddScoped<ToolRegistryService>();
+        services.AddScoped<WebToolSeederService>();
         services.AddScoped<IToolExecutionSandbox, UnconfiguredToolSandbox>();
         services.AddScoped<IToolEvidenceCapture, UnconfiguredEvidenceCapture>();
         services.AddSingleton<HostConcurrencyLimiter>();

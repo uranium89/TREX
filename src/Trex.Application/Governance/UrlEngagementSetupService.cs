@@ -3,6 +3,7 @@ using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
 using Trex.Application.Persistence;
 using Trex.Application.Time;
+using Trex.Application.Tools;
 using Trex.Domain.Governance;
 using Trex.Domain.Graph;
 using Trex.Domain.Scope;
@@ -26,6 +27,7 @@ public sealed class UrlEngagementSetupService
     private readonly ActionPolicyService _policies;
     private readonly IGraphRepository _graph;
     private readonly IEngagementWorkspaceService _workspace;
+    private readonly WebToolSeederService _webTools;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
 
@@ -36,6 +38,7 @@ public sealed class UrlEngagementSetupService
         ActionPolicyService policies,
         IGraphRepository graph,
         IEngagementWorkspaceService workspace,
+        WebToolSeederService webTools,
         IUnitOfWork unitOfWork,
         IClock clock)
     {
@@ -45,6 +48,7 @@ public sealed class UrlEngagementSetupService
         _policies = policies ?? throw new ArgumentNullException(nameof(policies));
         _graph = graph ?? throw new ArgumentNullException(nameof(graph));
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+        _webTools = webTools ?? throw new ArgumentNullException(nameof(webTools));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
@@ -119,6 +123,11 @@ public sealed class UrlEngagementSetupService
             actor,
             correlationId,
             cancellationToken).ConfigureAwait(false);
+
+        await _webTools
+            .AllowDefaultsForEngagementAsync(
+                tenantId, engagement.Id, roe, actor, correlationId, cancellationToken)
+            .ConfigureAwait(false);
 
         var policy = await _policies.ConfigureAsync(
             tenantId,

@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+
+# Pinned multi-arch base images. Rotate deliberately with regenerated SBOM/scan evidence.
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
+WORKDIR /src
+ENV DOTNET_NOLOGO=true \
+    DOTNET_CLI_TELEMETRY_OPTOUT=true \
+    DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true
+
+COPY Directory.Build.props global.json ./
+COPY tools/Trex.WebScanner ./tools/Trex.WebScanner
+RUN dotnet publish tools/Trex.WebScanner/Trex.WebScanner.csproj \
+    --configuration Release \
+    --output /app \
+    /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:521b9fe16b7ddb58d74c6b8c2a9a5cce1c1b75cfa9a76a51086a88362a10f4d8 AS runtime
+# Apply the security update that is newer than the base image layer. Pin the exact package
+# versions so a missing package fails the build instead of silently drifting.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        libc-bin=2.39-0ubuntu8.13 \
+        libc6=2.39-0ubuntu8.13 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV DOTNET_RUNNING_IN_CONTAINER=true \
+    DOTNET_EnableDiagnostics=0
+COPY --from=build /app ./
+USER 65534:65534
+ENTRYPOINT ["dotnet", "Trex.WebScanner.dll"]

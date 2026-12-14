@@ -57,3 +57,16 @@ dotnet run --project src/Trex.Sandbox.Runner -- tools validate --catalog deploy/
 ```
 
 The command exits `0` for a valid catalog, `1` for validation errors, and `2` for usage.
+
+## Web assessment scanner
+
+`tools/Trex.WebScanner` is the clean-room, non-destructive scanner behind the `web.*` tools.
+Its image is built with `deploy/tools/Dockerfile.webscanner` and registered in the catalog
+under the namespace name `web`, so `web.http_inspect`, `web.crawl_links`, and
+`web.passive_checks` all resolve to the same pinned image. It performs GET/HEAD-only
+inspection, bounded same-origin crawling, and passive response analysis; it never sends
+state-changing requests or exploit payloads, and it requires `HTTP_PROXY`/`HTTPS_PROXY` so
+target traffic cannot bypass the egress boundary.
+
+The committed digest is the reviewed local build. Regenerate the SBOM and scan evidence and
+re-pin the digest when the image is published to an approved registry.

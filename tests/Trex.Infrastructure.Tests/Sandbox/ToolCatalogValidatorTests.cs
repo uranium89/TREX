@@ -155,6 +155,23 @@ public sealed class ToolCatalogValidatorTests
         Assert.Contains(result.Errors, error => error.Contains("duplicates digest", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void The_committed_catalog_is_valid()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null
+            && !File.Exists(Path.Combine(directory.FullName, "Trex.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var catalog = Path.Combine(directory.FullName, "deploy", "tools", "catalog.json");
+        var result = ToolCatalogValidator.Validate(catalog);
+
+        Assert.True(result.IsValid, string.Join(" | ", result.Errors));
+    }
+
     private static ToolCatalogValidationResult WithCatalog(
         string catalog,
         Action<string, string> writeEvidence)

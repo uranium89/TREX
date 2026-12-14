@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Trex.Domain\Trex.Domain.csproj" />
     <ProjectReference Include="..\..\src\Trex.Infrastructure\Trex.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\tools\Trex.WebScanner\Trex.WebScanner.csproj" />
   </ItemGroup>
 
   <ItemGroup>
