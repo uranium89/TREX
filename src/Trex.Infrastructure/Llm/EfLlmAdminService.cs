@@ -42,6 +42,8 @@ public sealed class EfLlmAdminService(
         CancellationToken cancellationToken = default)
     {
         Validate(request);
+        var isPi = IsPi(request.ProviderKind);
+        var apiKey = isPi || string.IsNullOrWhiteSpace(request.ApiKey) ? null : request.ApiKey;
         var now = timeProvider.GetUtcNow();
         var record = new LlmProfileRecord
         {
@@ -49,18 +51,18 @@ public sealed class EfLlmAdminService(
             TenantId = tenantId,
             Name = request.Name.Trim(),
             ProviderKind = request.ProviderKind.Trim(),
-            ModelId = request.ModelId.Trim(),
+            ModelId = NormalizedModelId(request),
             BaseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? null : request.BaseUrl.Trim(),
-            ProtectedApiKey = string.IsNullOrWhiteSpace(request.ApiKey)
-                ? null
-                : _protector.Protect(request.ApiKey),
-            KeySuffix = string.IsNullOrWhiteSpace(request.ApiKey) || request.ApiKey.Length < 4
-                ? string.Empty
-                : request.ApiKey[^4..],
+            ProtectedApiKey = apiKey is null ? null : _protector.Protect(apiKey),
+            KeySuffix = isPi
+                ? "pi-oauth"
+                : apiKey is null || apiKey.Length < 4
+                    ? string.Empty
+                    : apiKey[^4..],
             RequestsPerMinute = request.RequestsPerMinute,
             RequestsPerSecond = request.RequestsPerSecond,
             Priority = request.Priority,
-            ThinkingMode = request.ThinkingMode.Trim(),
+            ThinkingMode = NormalizedThinkingMode(request),
             IsActiveDefault = false,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -77,6 +79,7 @@ public sealed class EfLlmAdminService(
         CancellationToken cancellationToken = default)
     {
         Validate(request);
+        var isPi = IsPi(request.ProviderKind);
         var record = await dbContext.LlmProfiles
             .FirstOrDefaultAsync(
                 profile => profile.TenantId == tenantId && profile.Id == profileId,
@@ -89,18 +92,27 @@ public sealed class EfLlmAdminService(
 
         record.Name = request.Name.Trim();
         record.ProviderKind = request.ProviderKind.Trim();
-        record.ModelId = request.ModelId.Trim();
+        record.ModelId = NormalizedModelId(request);
         record.BaseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? null : request.BaseUrl.Trim();
-        if (!string.IsNullOrWhiteSpace(request.ApiKey))
+        if (isPi)
+        {
+            record.ProtectedApiKey = null;
+            record.KeySuffix = "pi-oauth";
+        }
+        else if (!string.IsNullOrWhiteSpace(request.ApiKey))
         {
             record.ProtectedApiKey = _protector.Protect(request.ApiKey);
             record.KeySuffix = request.ApiKey.Length < 4 ? string.Empty : request.ApiKey[^4..];
+        }
+        else if (string.Equals(record.KeySuffix, "pi-oauth", StringComparison.Ordinal))
+        {
+            record.KeySuffix = string.Empty;
         }
 
         record.RequestsPerMinute = request.RequestsPerMinute;
         record.RequestsPerSecond = request.RequestsPerSecond;
         record.Priority = request.Priority;
-        record.ThinkingMode = request.ThinkingMode.Trim();
+        record.ThinkingMode = NormalizedThinkingMode(request);
         record.UpdatedAtUtc = timeProvider.GetUtcNow();
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToView(record);
@@ -276,11 +288,59 @@ public sealed class EfLlmAdminService(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Name);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ProviderKind);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request.ModelId);
+        if (!IsPi(request.ProviderKind))
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(request.ModelId);
+        }
+
         if (request.RequestsPerMinute < 0 || request.RequestsPerSecond < 0)
         {
             throw new ArgumentException("Rate limits cannot be negative.", nameof(request));
         }
+    }
+
+    private static readonly HashSet<string> PiThinkingModes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "auto",
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+    };
+
+    private static bool IsPi(string providerKind) =>
+        providerKind.Trim().Equals("Pi", StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizedModelId(CreateLlmProfileRequest request) =>
+        IsPi(request.ProviderKind) && string.IsNullOrWhiteSpace(request.ModelId)
+            ? "auto"
+            : request.ModelId.Trim();
+
+    private static string NormalizedThinkingMode(CreateLlmProfileRequest request)
+    {
+        var mode = string.IsNullOrWhiteSpace(request.ThinkingMode)
+            ? string.Empty
+            : request.ThinkingMode.Trim();
+        if (!IsPi(request.ProviderKind))
+        {
+            return mode;
+        }
+
+        if (mode.Length == 0)
+        {
+            return "auto";
+        }
+
+        if (!PiThinkingModes.Contains(mode))
+        {
+            throw new ArgumentException(
+                "Thinking mode must be one of auto, off, minimal, low, medium, high, xhigh for Pi profiles.",
+                nameof(request));
+        }
+
+        return mode.ToLowerInvariant();
     }
 
     private static int ReadInt(Dictionary<string, string> values, string key, int fallback) =>

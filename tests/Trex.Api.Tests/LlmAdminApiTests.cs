@@ -95,6 +95,45 @@ public sealed class LlmAdminApiTests(ApiFactory factory)
         Assert.Equal(chainIds, LlmWorkerRotation.Order(chainIds, "intent-1", false));
     }
 
+    [Fact]
+    public async Task Pi_profile_requires_no_api_key_and_status_fails_closed_when_disabled()
+    {
+        var tenant = NewTenant();
+        var client = Client("admin", tenant);
+
+        var profile = await PostAsync<LlmProfileView>(
+            client,
+            "/api/system/llm/profiles",
+            new CreateLlmProfileRequest("pi-harness", "Pi", "", null, null, 60, 1, 5, "auto"));
+        Assert.Equal("pi-oauth", profile.KeySuffix);
+        Assert.Equal("auto", profile.ModelId);
+
+        var activated = await PostAsync<LlmProfileView>(
+            client,
+            $"/api/system/llm/profiles/{profile.Id}/activate",
+            new { });
+        Assert.True(activated.IsActiveDefault);
+
+        var status = await GetAsync<PiBridgeStatusView>(client, "/api/system/llm/pi/status");
+        Assert.False(status.Configured);
+        Assert.False(status.Reachable);
+        Assert.Empty(status.AvailableModels);
+        Assert.Empty(status.AuthenticatedProviders);
+    }
+
+    [Fact]
+    public async Task Pi_profile_rejects_an_unsupported_thinking_mode()
+    {
+        var client = Client("admin", NewTenant());
+
+        var response = await client.PostAsJsonAsync(
+            "/api/system/llm/profiles",
+            new CreateLlmProfileRequest("pi-harness", "Pi", "auto", null, null, 60, 1, 5, "extreme"),
+            JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private static CreateLlmProfileRequest Profile(string name, string key) =>
         new(name, "OpenAi", "gpt-test", null, key, 60, 1, 10, "off");
 

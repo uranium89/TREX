@@ -39,6 +39,27 @@ public sealed record EngagementLlmView(
     IReadOnlyList<Guid> ProfileIds,
     bool RotateWorkers);
 
+/// <summary>One model discovered on the Pi harness. Credentials are never part of this view.</summary>
+public sealed record PiBridgeModelItem(
+    string Provider,
+    string ModelId,
+    string DisplayName,
+    bool Authenticated);
+
+/// <summary>Fail-closed Pi harness status. Never carries tokens, keys, or auth.json contents.</summary>
+public sealed record PiBridgeStatusView(
+    bool Configured,
+    bool Reachable,
+    string? PiVersion,
+    IReadOnlyList<string> AuthenticatedProviders,
+    IReadOnlyList<PiBridgeModelItem> AvailableModels,
+    string? Diagnostic);
+
+public interface IPiBridgeAdminClient
+{
+    Task<PiBridgeStatusView> GetStatusAsync(CancellationToken cancellationToken = default);
+}
+
 public interface ILlmAdminService
 {
     Task<IReadOnlyList<LlmProfileView>> ListProfilesAsync(

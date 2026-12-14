@@ -32,6 +32,16 @@ public static class LlmServiceCollectionExtensions
             Profiles = options.Profiles,
             DefaultProfile = options.DefaultProfile
         });
+
+        var piBridgeOptions = configuration.GetSection("PiBridge").Get<PiBridgeOptions>()
+            ?? new PiBridgeOptions();
+        services.AddSingleton(piBridgeOptions);
+        services.AddSingleton<PiBridgeHttpClient>();
+        services.AddSingleton<IPiBridgeAdminClient>(
+            serviceProvider => serviceProvider.GetRequiredService<PiBridgeHttpClient>());
+        services.AddSingleton<ILlmProfileClientFactory, LlmProfileClientFactory>();
+        services.AddScoped<ILlmProfileResolver, DbLlmProfileResolver>();
+
         services.AddScoped<LlmGateway>();
         return services;
     }

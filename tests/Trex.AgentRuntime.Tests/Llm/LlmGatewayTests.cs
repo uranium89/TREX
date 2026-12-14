@@ -169,6 +169,62 @@ public sealed class LlmGatewayTests
             () => gateway.GetResponseAsync(Request("intent-1")));
     }
 
+    [Fact]
+    public async Task Database_profiles_take_precedence_over_static_configuration()
+    {
+        var staticProvider = new FakeProvider(
+            ("static", new FakeChatClient((_, _) => throw new InvalidOperationException("static must not run"))));
+        var databaseClient = new FakeChatClient((_, _) => TextResponse("from-pi"));
+        var resolver = new FakeProfileResolver(
+        [
+            new ResolvedLlmProfile(
+                Guid.NewGuid(), "pi-profile", "Pi", "auto", null, null, "auto", 60, 1, IsPiHarness: true)
+        ]);
+        var factory = new FakeProfileClientFactory(_ => databaseClient);
+        var gateway = new LlmGateway(
+            staticProvider,
+            new MemorySelectionStore(),
+            new LlmGatewayOptions
+            {
+                Profiles = new Dictionary<string, LlmProfile>
+                {
+                    ["default"] = new("default", staticProvider.ProviderNames)
+                },
+                DefaultProfile = "default"
+            },
+            resolver,
+            factory);
+
+        var response = await gateway.GetResponseAsync(Request("intent-1"));
+
+        Assert.Equal("pi-profile", response.Provider);
+        Assert.Equal("from-pi", response.Text);
+    }
+
+    [Fact]
+    public async Task Empty_database_resolution_falls_back_to_static_profiles()
+    {
+        var provider = new FakeProvider(("static", new FakeChatClient((_, _) => TextResponse("static"))));
+        var gateway = new LlmGateway(
+            provider,
+            new MemorySelectionStore(),
+            new LlmGatewayOptions
+            {
+                Profiles = new Dictionary<string, LlmProfile>
+                {
+                    ["default"] = new("default", provider.ProviderNames)
+                },
+                DefaultProfile = "default"
+            },
+            new FakeProfileResolver([]),
+            new FakeProfileClientFactory(_ => throw new InvalidOperationException("not used")));
+
+        var response = await gateway.GetResponseAsync(Request("intent-1"));
+
+        Assert.Equal("static", response.Provider);
+        Assert.Equal("static", response.Text);
+    }
+
     private static LlmGateway CreateGateway(
         IChatClientProvider provider,
         ILlmProviderSelectionStore store,
@@ -264,5 +320,21 @@ public sealed class LlmGatewayTests
             _items[(tenantId, engagementId, intentId)] = provider;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeProfileResolver(IReadOnlyList<ResolvedLlmProfile> profiles)
+        : ILlmProfileResolver
+    {
+        public Task<IReadOnlyList<ResolvedLlmProfile>> ResolveForEngagementAsync(
+            string tenantId,
+            Guid? engagementId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(profiles);
+    }
+
+    private sealed class FakeProfileClientFactory(Func<ResolvedLlmProfile, IChatClient> create)
+        : ILlmProfileClientFactory
+    {
+        public IChatClient Create(ResolvedLlmProfile profile) => create(profile);
     }
 }

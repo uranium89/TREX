@@ -20,6 +20,7 @@ public static class LlmAdminEndpoints
         system.MapDelete("/profiles/{id:guid}", DeleteAsync);
         system.MapGet("/retry-policy", GetRetryAsync);
         system.MapPut("/retry-policy", SetRetryAsync);
+        system.MapGet("/pi/status", GetPiStatusAsync);
 
         var governance = app.MapGroup("/api/governance").AddEndpointFilter<ActorEndpointFilter>();
         governance.MapGet("/engagements/{id:guid}/llm", GetEngagementAsync);
@@ -105,6 +106,11 @@ public static class LlmAdminEndpoints
         var caller = ApiCaller.From(http);
         return Results.Ok(await service.GetRetryPolicyAsync(caller.TenantId, cancellationToken));
     }
+
+    private static async Task<IResult> GetPiStatusAsync(
+        IPiBridgeAdminClient client,
+        CancellationToken cancellationToken) =>
+        Results.Ok(await client.GetStatusAsync(cancellationToken));
 
     private static async Task<IResult> SetRetryAsync(
         LlmRetryPolicyView policy,

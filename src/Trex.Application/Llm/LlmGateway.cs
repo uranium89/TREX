@@ -18,15 +18,21 @@ public sealed class LlmGateway
     private readonly IChatClientProvider _clients;
     private readonly ILlmProviderSelectionStore _selectionStore;
     private readonly LlmGatewayOptions _options;
+    private readonly ILlmProfileResolver? _profileResolver;
+    private readonly ILlmProfileClientFactory? _profileClientFactory;
 
     public LlmGateway(
         IChatClientProvider clients,
         ILlmProviderSelectionStore selectionStore,
-        LlmGatewayOptions options)
+        LlmGatewayOptions options,
+        ILlmProfileResolver? profileResolver = null,
+        ILlmProfileClientFactory? profileClientFactory = null)
     {
         _clients = clients ?? throw new ArgumentNullException(nameof(clients));
         _selectionStore = selectionStore ?? throw new ArgumentNullException(nameof(selectionStore));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _profileResolver = profileResolver;
+        _profileClientFactory = profileClientFactory;
     }
 
     public async Task<LlmResponse> GetResponseAsync(
@@ -38,9 +44,10 @@ public sealed class LlmGateway
         var (profile, candidates) = await BuildCandidatesAsync(request, cancellationToken).ConfigureAwait(false);
         var failures = new List<LlmProviderFailure>();
 
-        foreach (var provider in candidates)
+        foreach (var candidate in candidates)
         {
-            var client = _clients.GetClient(provider);
+            var provider = candidate.Name;
+            var client = candidate.Client;
             try
             {
                 var response = await client
@@ -73,9 +80,10 @@ public sealed class LlmGateway
         var (profile, candidates) = await BuildCandidatesAsync(request, cancellationToken).ConfigureAwait(false);
         var failures = new List<LlmProviderFailure>();
 
-        foreach (var provider in candidates)
+        foreach (var candidate in candidates)
         {
-            var client = _clients.GetClient(provider);
+            var provider = candidate.Name;
+            var client = candidate.Client;
             var emitted = false;
 
             await using var enumerator = client
@@ -147,10 +155,17 @@ public sealed class LlmGateway
         throw new LlmProviderChainException(profile.Name, failures);
     }
 
-    private async Task<(LlmProfile Profile, IReadOnlyList<string> Candidates)> BuildCandidatesAsync(
+    private async Task<(LlmProfile Profile, IReadOnlyList<ChatCandidate> Candidates)> BuildCandidatesAsync(
         LlmRequest request,
         CancellationToken cancellationToken)
     {
+        var database = await TryResolveDatabaseCandidatesAsync(request, cancellationToken)
+            .ConfigureAwait(false);
+        if (database is not null)
+        {
+            return database.Value;
+        }
+
         var profileName = request.Profile ?? _options.DefaultProfile;
         if (!_options.Profiles.TryGetValue(profileName, out var profile))
         {
@@ -159,6 +174,7 @@ public sealed class LlmGateway
 
         var available = profile.ProviderOrder
             .Where(name => _clients.ProviderNames.Contains(name, StringComparer.Ordinal))
+            .Select(name => new ChatCandidate(name, _clients.GetClient(name)))
             .ToArray();
 
         if (available.Length == 0)
@@ -168,31 +184,104 @@ public sealed class LlmGateway
                 [new LlmProviderFailure("<none>", "No configured provider is available for this profile.")]);
         }
 
-        var start = 0;
-        if (!string.IsNullOrWhiteSpace(request.IntentId))
-        {
-            var selected = await _selectionStore
-                .FindAsync(request.TenantId, request.EngagementId, request.IntentId, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (!string.IsNullOrWhiteSpace(selected))
-            {
-                var index = Array.FindIndex(available, name =>
-                    string.Equals(name, selected, StringComparison.Ordinal));
-                if (index >= 0)
-                {
-                    start = index;
-                }
-            }
-            else if (profile.Rotation == LlmRotationMode.DeterministicPerIntent)
-            {
-                start = StableIndex(request, available.Length);
-            }
-        }
-
+        var start = await ResolveStartIndexAsync(
+                request,
+                available.Select(item => item.Name).ToArray(),
+                profile.Rotation == LlmRotationMode.DeterministicPerIntent,
+                cancellationToken)
+            .ConfigureAwait(false);
         var candidates = available.Skip(start).Concat(available.Take(start)).ToArray();
         return (profile, candidates);
     }
+
+    /// <summary>
+    /// Resolves DB-backed profiles (engagement bindings first, then the active tenant default)
+    /// when a resolver and client factory are configured. Returns null to fall back to static
+    /// configuration when no profile applies.
+    /// </summary>
+    private async Task<(LlmProfile Profile, IReadOnlyList<ChatCandidate> Candidates)?> TryResolveDatabaseCandidatesAsync(
+        LlmRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (_profileResolver is null
+            || _profileClientFactory is null
+            || string.IsNullOrWhiteSpace(request.TenantId))
+        {
+            return null;
+        }
+
+        if (request.Profile is not null && _options.Profiles.ContainsKey(request.Profile))
+        {
+            return null;
+        }
+
+        var resolved = await _profileResolver
+            .ResolveForEngagementAsync(request.TenantId, request.EngagementId, cancellationToken)
+            .ConfigureAwait(false);
+        if (resolved.Count == 0)
+        {
+            return null;
+        }
+
+        var usedNames = new HashSet<string>(StringComparer.Ordinal);
+        var candidates = new List<ChatCandidate>(resolved.Count);
+        foreach (var profile in resolved)
+        {
+            var baseName = string.IsNullOrWhiteSpace(profile.Name) ? "database-profile" : profile.Name;
+            var name = baseName;
+            var suffix = 2;
+            while (!usedNames.Add(name))
+            {
+                name = $"{baseName}#{suffix}";
+                suffix++;
+            }
+
+            candidates.Add(new ChatCandidate(name, _profileClientFactory.Create(profile)));
+        }
+
+        var start = await ResolveStartIndexAsync(
+                request,
+                candidates.Select(item => item.Name).ToArray(),
+                rotateWhenUnselected: true,
+                cancellationToken)
+            .ConfigureAwait(false);
+        var ordered = candidates.Skip(start).Concat(candidates.Take(start)).ToArray();
+        var gatewayProfile = new LlmProfile(
+            "database",
+            ordered.Select(item => item.Name).ToArray(),
+            LlmRotationMode.DeterministicPerIntent);
+        return (gatewayProfile, ordered);
+    }
+
+    private async Task<int> ResolveStartIndexAsync(
+        LlmRequest request,
+        string[] available,
+        bool rotateWhenUnselected,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.IntentId))
+        {
+            return 0;
+        }
+
+        var selected = await _selectionStore
+            .FindAsync(request.TenantId, request.EngagementId, request.IntentId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(selected))
+        {
+            var index = Array.FindIndex(available, name =>
+                string.Equals(name, selected, StringComparison.Ordinal));
+            if (index >= 0)
+            {
+                return index;
+            }
+        }
+
+        return rotateWhenUnselected ? StableIndex(request, available.Length) : 0;
+    }
+
+    private sealed record ChatCandidate(string Name, IChatClient Client);
 
     private static ChatOptions BuildOptions(LlmRequest request)
     {
