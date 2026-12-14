@@ -13,7 +13,6 @@ protection for `main`:
 | --- | --- |
 | `Build, test, format` | Locked restore, Release build, full test suite, and `dotnet format --verify-no-changes`. The architecture tests also verify documentation integrity: required open-source/wiki files exist (`Trex.Architecture.Tests/DocumentationTests`) and every relative Markdown link across the root docs and `docs/` resolves to an existing file or directory (external URLs skipped; fenced code blocks ignored). |
 | `Frontend build, lint, and test` | `npm ci` from the committed lockfile, TypeScript strict typecheck, ESLint with `--max-warnings 0`, Vitest suite, and the Vite production build for `frontend/`. |
-| `Playwright end-to-end` | Builds the API and web images, starts the disposable `trex-e2e` Compose stack (loopback-only ports, header fallback disabled), seeds synthetic accounts, and runs the Playwright suite against the built UI. On failure the HTML report and `test-results` (traces/screenshots/videos) are uploaded as 7-day artifacts. See [`testing-playwright.md`](testing-playwright.md). |
 | `CodeQL` | C# code scanning with the `security-and-quality` query suite; results upload to code scanning. |
 | `Dependency review` | Pull requests fail on newly introduced dependencies with high or critical advisories. |
 | `CycloneDX SBOM` | A CycloneDX JSON SBOM is generated and uploaded as a workflow artifact for every run. |
@@ -54,6 +53,15 @@ npm --prefix frontend run test:e2e:install   # one time: Chromium
 ./deploy/e2e/run.sh                          # full suite
 ./deploy/e2e/run.sh --grep smoke             # subset
 ```
+
+### Browser proof runs locally, not in CI
+
+The Playwright suite is **local-only by design**. CI does not run it: every spec
+signs in against the real API, and the login rate limiter (10 attempts/minute
+per client IP + email, `LoginAttemptLimiter`) makes a shared runner a poor fit
+for a full multi-actor suite. CI instead enforces the deterministic gates above,
+and the browser proof is produced locally by the author/agent and pasted into the
+pull request (see [Agent proof contract](testing-playwright.md#agent-proof-contract)).
 
 See [`testing-playwright.md`](testing-playwright.md) for modes, debugging, and the
 spec-writing checklist.

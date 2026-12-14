@@ -18,7 +18,7 @@ npm ci
 npm run test:e2e:install   # downloads Chromium (one time)
 ```
 
-## Mode 1 — Compose stack (recommended, used by CI)
+## Mode 1 — Compose stack (recommended)
 
 One command builds the stack, seeds accounts, runs the suite, and tears
 everything down (volumes included):

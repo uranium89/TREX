@@ -52,7 +52,8 @@ npm run build
 ```
 
 Browser end-to-end tests (real stack: PostgreSQL + `Trex.Api` + built UI, seeded
-synthetic accounts, torn down automatically):
+synthetic accounts, torn down automatically). These run **locally only** — CI
+enforces the deterministic gates and does not run this suite:
 
 ```sh
 npm --prefix frontend run test:e2e:install   # one time: Chromium

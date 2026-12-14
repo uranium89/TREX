@@ -7,15 +7,16 @@ curl-based Compose smoke test cannot do on their own.
 
 > **Agents:** if your change touches authentication, routing, session behavior,
 > or any persistence path, jsdom-only evidence is **not** sufficient. Run the
-> relevant specs and paste the exact command and result into the pull request
-> "Verification" section (see [Agent proof contract](#agent-proof-contract)).
+> relevant specs **locally** and paste the exact command and result into the pull
+> request "Verification" section (see [Agent proof contract](#agent-proof-contract)).
+> CI does not run this suite.
 
 ## What to run for which change
 
 | Change touches | Required evidence |
 | --- | --- |
 | Component rendering, props, formatting, pure logic | `npm --prefix frontend test` (Vitest, jsdom) |
-| Auth, login/logout, redirects, session, navigation, API wiring, persistence | Vitest **and** `./deploy/e2e/run.sh --grep <spec>` |
+| Auth, login/logout, redirects, session, navigation, API wiring, persistence | Vitest **and** `./deploy/e2e/run.sh --grep <spec>` (run locally) |
 | Deployment wiring, images, Compose, Nginx proxying | `./deploy/docker/smoke.sh` (curl smoke) and/or the E2E suite |
 | Docs only | No code evidence; explain why in the PR |
 
@@ -112,10 +113,10 @@ this checklist:
 
 ## Flake policy
 
-- Fix flakiness in the same pull request; do not merge with retries masking it.
+- Playwright runs with **zero retries**, so a flaky test fails every time it
+  flakes instead of hiding behind a retry. Fix it in the same pull request.
 - If a spec must be quarantined, mark it `test.fixme` with a linked issue and an
-  owner. Never rely on "retry until green" as a merge strategy (CI retries exist
-  to absorb infrastructure noise, not to hide real failures).
+  owner. Never treat a retried pass as proof.
 
 ## Artifacts and data handling
 
@@ -125,6 +126,21 @@ as private artifacts with **7-day retention**. They must never be committed:
 `frontend/test-results/`, `frontend/playwright-report/`, and
 `frontend/blob-report/` are git-ignored. Never attach them to issues, PRs, or
 external services.
+
+## Why this runs locally, not in CI
+
+The suite is **local-only by design**, and CI deliberately does not run it:
+
+- Every spec signs in against the real API. The login rate limiter allows **10
+  attempts per minute per client IP + email** (`LoginAttemptLimiter`), and a
+  shared CI runner retrying a multi-actor suite can exhaust that window — which
+  turns a proof tool into a flaky gate.
+- CI already enforces the deterministic gates (`Build, test, format`, `Frontend
+  build, lint, and test`, CodeQL, SBOM, container scan, Compose smoke). The
+  browser proof is the human/agent step that shows the change actually works.
+
+So the evidence model is: **run it locally, paste the command and result into the
+pull request.** Reviewers may ask for a re-run; a red suite is never merged.
 
 ## Agent proof contract
 
@@ -143,17 +159,10 @@ Rules:
 - Prefer the smallest `--grep` that covers the change, but run the full suite
   (`./deploy/e2e/run.sh`) before merging changes that touch shared auth, seeding,
   or the runner.
-- If CI fails, debug from the uploaded `playwright-report` /
-  `playwright-test-results` artifacts — never weaken a spec, retry count, or
-  timeout to force green without explaining the reason in the PR.
-
-## CI job
-
-`.github/workflows/ci.yml` runs the `Playwright end-to-end` job on every push and
-pull request (`playwright install --with-deps chromium`, then
-`./deploy/e2e/run.sh`) and uploads the HTML report plus failure evidence. Adding
-the job to the repository ruleset as a required check is a maintainer action; see
-[CI and supply-chain checks](ci.md).
+- If a spec fails, fix the change or the spec — never weaken an assertion, retry
+  count, or timeout to force green without explaining the reason in the PR.
+- Never paste traces, videos, screenshots, or the HTML report: they can contain
+  typed text. Describe the failure instead.
 
 ## Related
 
