@@ -42,6 +42,7 @@ Closes #
 - [ ] `dotnet test Trex.sln --configuration Release --no-build`
 - [ ] `dotnet format Trex.sln --verify-no-changes --no-restore`
 - [ ] `cd frontend && npm ci && npm run typecheck && npm run lint && npm test && npm run build`
+- [ ] Playwright E2E — `./deploy/e2e/run.sh --grep <specs>` (real stack, Chromium): `<n>` passed — paste the command and result
 - [ ] Not applicable (docs-only), with reasoning:
 
 ## Deployment notes

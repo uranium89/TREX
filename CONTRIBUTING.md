@@ -27,6 +27,7 @@ its safety invariants are non-negotiable and every pull request is reviewed agai
 - .NET SDK 10 (see `global.json` for the exact feature band).
 - Node.js 22 with npm (for `frontend/`).
 - Docker (for Testcontainers-backed integration tests and the Compose smoke test).
+- Chromium for Playwright (one time): `npm --prefix frontend run test:e2e:install`.
 
 ## Local setup and verification
 
@@ -49,6 +50,19 @@ npm run lint
 npm test
 npm run build
 ```
+
+Browser end-to-end tests (real stack: PostgreSQL + `Trex.Api` + built UI, seeded
+synthetic accounts, torn down automatically):
+
+```sh
+npm --prefix frontend run test:e2e:install   # one time: Chromium
+./deploy/e2e/run.sh                          # full suite
+./deploy/e2e/run.sh --grep <spec>            # relevant subset
+```
+
+Changes to authentication, routing, session handling, or persistence must include
+the Playwright command and result in the pull request. See
+[docs/testing-playwright.md](docs/testing-playwright.md).
 
 All checks must pass with **0 warnings** — CI enforces the same commands (see
 [docs/ci.md](docs/ci.md)). CI never contacts real models or real assessment targets, and
