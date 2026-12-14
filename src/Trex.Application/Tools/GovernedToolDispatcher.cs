@@ -256,6 +256,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 tool,
                 arguments,
                 host,
+                port,
                 roe,
                 actor,
                 correlationId,
@@ -344,11 +345,14 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
         ToolDefinition tool,
         JsonElement arguments,
         string host,
+        int port,
         RulesOfEngagement roe,
         ActorContext actor,
         string correlationId,
         CancellationToken cancellationToken)
     {
+        var context = new ToolExecutionContext(
+            tenantId, engagementId, correlationId, host, port);
         var policy = HostNoisePolicy.FromRoe(roe.RateLimits);
         for (var attempt = 1; ; attempt++)
         {
@@ -376,7 +380,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
             try
             {
                 execution = await _sandbox
-                    .ExecuteAsync(tool, arguments, cancellationToken)
+                    .ExecuteAsync(tool, arguments, context, cancellationToken)
                     .ConfigureAwait(false);
             }
             finally

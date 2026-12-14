@@ -13,7 +13,9 @@ using Trex.Api.Mcp;
 using Trex.Api.Ops;
 using Trex.Api.Registry;
 using Trex.Api.Security;
+using Trex.Application.Sandbox;
 using Trex.Application.Security;
+using Trex.Application.Tools;
 using Trex.Infrastructure.Agent;
 using Trex.Infrastructure.Archive;
 using Trex.Infrastructure.Audit;
@@ -29,6 +31,7 @@ using Trex.Infrastructure.Observability;
 using Trex.Infrastructure.Persistence;
 using Trex.Infrastructure.Reporting;
 using Trex.Infrastructure.Retention;
+using Trex.Infrastructure.Sandbox;
 using Trex.Infrastructure.Scope;
 using Trex.Infrastructure.Security;
 using Trex.Infrastructure.Tools;
@@ -50,6 +53,31 @@ builder.Services.AddTrexBudgets();
 builder.Services.AddTrexGraph();
 builder.Services.AddTrexTools();
 builder.Services.AddTrexMcp();
+
+// Sandbox composition is explicit and fail-closed: Disabled keeps the unconfigured sandbox.
+var sandboxMode = builder.Configuration.GetValue("Sandbox:Mode", SandboxMode.Disabled);
+var sandboxProxyBindAddress = builder.Configuration["Sandbox:ProxyBindAddress"] ?? "127.0.0.1";
+var sandboxContainerProxyHost =
+    builder.Configuration["Sandbox:ContainerProxyHost"] ?? "host.docker.internal";
+builder.Services.AddSingleton(new SandboxExecutionOptions
+{
+    Mode = sandboxMode,
+    CatalogPath = builder.Configuration["Sandbox:CatalogPath"] ?? "deploy/tools/catalog.json",
+    ProxyBindAddress = sandboxProxyBindAddress,
+    ContainerProxyHost = sandboxContainerProxyHost
+});
+if (sandboxMode == SandboxMode.Docker)
+{
+    builder.Services.AddTrexSandbox(
+        new DockerSandboxOptions { HostGatewayAlias = sandboxContainerProxyHost });
+    builder.Services.AddTrexEgressAuthorization();
+    builder.Services.AddScoped<EgressProxyLeaseManager>();
+    builder.Services.AddScoped<IToolExecutionSandbox, SandboxedToolExecutionAdapter>();
+}
+else if (sandboxMode == SandboxMode.Mcp)
+{
+    builder.Services.AddTrexLocalLabTools();
+}
 builder.Services.AddScoped<Trex.Application.Findings.IFindingRepository,
     Trex.Infrastructure.Findings.EfFindingRepository>();
 builder.Services.AddScoped<Trex.Application.Export.FindingExportService>();

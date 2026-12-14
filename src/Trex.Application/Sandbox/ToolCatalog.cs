@@ -106,6 +106,71 @@ public static class ToolCatalogValidator
             : ToolCatalogValidationResult.Failure(errors);
     }
 
+    /// <summary>
+    /// Resolves the digest-pinned image for a tool. The catalog must validate first; matching
+    /// is exact tool name, then an explicit override, then the longest catalog name that is a
+    /// dot-prefixed namespace of the tool name (for example image <c>web</c> for
+    /// <c>web.http_inspect</c>). Anything else fails closed.
+    /// </summary>
+    public static SandboxImage ResolveImage(
+        string catalogPath,
+        string toolName,
+        IReadOnlyDictionary<string, string>? overrides = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogPath, nameof(catalogPath));
+        ArgumentException.ThrowIfNullOrWhiteSpace(toolName, nameof(toolName));
+
+        var validation = Validate(catalogPath);
+        if (!validation.IsValid)
+        {
+            throw new SandboxException(
+                $"The tool catalog is invalid: {string.Join(" | ", validation.Errors)}");
+        }
+
+        ToolCatalogDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<ToolCatalogDocument>(
+                File.ReadAllText(catalogPath),
+                JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new SandboxException("The tool catalog is not valid JSON.", exception);
+        }
+
+        var entries = document?.Images;
+        if (entries is null || entries.Count == 0)
+        {
+            throw new SandboxException("The tool catalog contains no pinned images.");
+        }
+
+        ToolCatalogEntry? entry = null;
+        if (overrides is not null
+            && overrides.TryGetValue(toolName, out var mappedName)
+            && !string.IsNullOrWhiteSpace(mappedName))
+        {
+            entry = entries.FirstOrDefault(
+                item => string.Equals(item.Name, mappedName.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        entry ??= entries.FirstOrDefault(
+            item => string.Equals(item.Name, toolName, StringComparison.OrdinalIgnoreCase));
+
+        entry ??= entries
+            .Where(item => toolName.StartsWith(item.Name + ".", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(item => item.Name.Length)
+            .FirstOrDefault();
+
+        if (entry is null)
+        {
+            throw new SandboxException(
+                $"No pinned sandbox image is registered for tool '{toolName}'.");
+        }
+
+        return SandboxImage.Parse(entry.Reference);
+    }
+
     private static void ValidateEntry(
         ToolCatalogEntry entry,
         string directory,

@@ -22,6 +22,9 @@ public sealed record DockerSandboxOptions
 
     public bool UseReadOnlyRootFilesystem { get; init; } = true;
 
+    /// <summary>Host alias injected into sandbox containers that must reach the egress proxy.</summary>
+    public string HostGatewayAlias { get; init; } = "host.docker.internal";
+
     /// <summary>
     /// Create the engagement network without a default route so sandboxes cannot bypass the
     /// egress proxy. A proxy must be attached to the same network to provide connectivity.
