@@ -1,0 +1,10 @@
+# Test-only Compose override for the Playwright E2E stack (M14, #270).
+#
+# The only change vs compose.yaml is publishing PostgreSQL on loopback so the
+# host-side Trex.Admin CLI can seed accounts. Real deployments must NOT use
+# this file: there, PostgreSQL stays unpublished (see compose.yaml and
+# docs/wiki/Configuration-and-Deployment.md).
+services:
+  db:
+    ports:
+      - "127.0.0.1:${TREX_E2E_DB_PORT:-15432}:5432"
