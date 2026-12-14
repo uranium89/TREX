@@ -10,6 +10,7 @@ import {
   Input,
   Modal,
   Row,
+  Select,
   Space,
   Switch,
   Tabs,
@@ -23,10 +24,11 @@ import {
   createLlmProfile,
   deleteLlmProfile,
   getLlmRetryPolicy,
+  getPiBridgeStatus,
   listLlmProfiles,
   setLlmRetryPolicy
 } from '../../api/system';
-import type { LlmProfile, LlmRetryPolicy } from '../../api/types';
+import type { LlmProfile, LlmRetryPolicy, PiBridgeStatus } from '../../api/types';
 import ConfirmActionModal from '../../components/common/ConfirmActionModal';
 import PageSkeleton from '../../components/common/PageSkeleton';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -53,6 +55,17 @@ interface RetryValues {
   poolFailoverEnabled: boolean;
 }
 
+const PROVIDER_OPTIONS = [
+  { value: 'Pi', label: 'Pi Harness (No API Key)' },
+  { value: 'OpenAi', label: 'OpenAI' },
+  { value: 'Anthropic', label: 'Anthropic' },
+  { value: 'AzureOpenAi', label: 'Azure OpenAI' },
+  { value: 'Ollama', label: 'Ollama' },
+  { value: 'OpenAiCompatible', label: 'OpenAI compatible' }
+];
+
+const PI_THINKING_MODES = ['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+
 function loadErrorText(caught: unknown): string {
   if (caught instanceof ApiError && caught.status === 403) {
     return `403 Forbidden — ${caught.message} (an administrative capability is required.)`;
@@ -67,25 +80,33 @@ export default function SystemLlmPage() {
   const [retryForm] = Form.useForm<RetryValues>();
   const [profiles, setProfiles] = useState<LlmProfile[]>([]);
   const [retry, setRetry] = useState<LlmRetryPolicy | null>(null);
+  const [piStatus, setPiStatus] = useState<PiBridgeStatus | null>(null);
   const [tab, setTab] = useState('profiles');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createPresetPi, setCreatePresetPi] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<LlmProfile | null>(null);
+  const providerKind = Form.useWatch('providerKind', profileForm);
+  const isPiProfile = providerKind === 'Pi';
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
       try {
-        const [loadedProfiles, loadedRetry] = await Promise.all([
+        const [loadedProfiles, loadedRetry, loadedPiStatus] = await Promise.all([
           listLlmProfiles(signal),
-          getLlmRetryPolicy(signal)
+          getLlmRetryPolicy(signal),
+          // The Pi status endpoint is optional: an older API or a disabled
+          // bridge must never break profile management.
+          getPiBridgeStatus(signal).catch(() => null)
         ]);
         if (!signal?.aborted) {
           setProfiles(loadedProfiles);
           setRetry(loadedRetry);
+          setPiStatus(loadedPiStatus);
           retryForm.setFieldsValue(loadedRetry);
         }
       } catch (caught) {
@@ -107,16 +128,22 @@ export default function SystemLlmPage() {
     return () => controller.abort();
   }, [load]);
 
+  function openCreate(kind?: string): void {
+    setCreatePresetPi(kind === 'Pi');
+    setCreateOpen(true);
+  }
+
   async function handleCreate(values: CreateProfileValues): Promise<void> {
     setBusy(true);
     setError(null);
     try {
+      const isPi = values.providerKind === 'Pi';
       await createLlmProfile({
         name: values.name,
         providerKind: values.providerKind,
         modelId: values.modelId,
         baseUrl: values.baseUrl?.trim() ? values.baseUrl.trim() : null,
-        apiKey: values.apiKey?.trim() ? values.apiKey : null,
+        apiKey: isPi || !values.apiKey?.trim() ? null : values.apiKey,
         requestsPerMinute: values.requestsPerMinute,
         requestsPerSecond: values.requestsPerSecond,
         priority: values.priority,
@@ -199,7 +226,7 @@ export default function SystemLlmPage() {
             LLM
           </Title>
           <Space wrap>
-            <Button type="primary" onClick={() => setCreateOpen(true)}>
+            <Button type="primary" onClick={() => openCreate()}>
               + Create profile
             </Button>
             <Button onClick={() => void load()} disabled={loading}>
@@ -221,14 +248,57 @@ export default function SystemLlmPage() {
               label: 'Model profiles',
               children: loading ? (
                 <PageSkeleton rows={4} label="Loading profiles…" />
-              ) : profiles.length === 0 ? (
-                <Alert
-                  type="info"
-                  showIcon
-                  title="No LLM profiles configured."
-                />
               ) : (
-                <Row gutter={[16, 16]}>
+                <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+                  <Card
+                    size="small"
+                    title="Pi Harness Status"
+                    aria-label="Pi harness status"
+                  >
+                    {piStatus === null ? (
+                      <Text type="secondary">Pi bridge status is unavailable.</Text>
+                    ) : (
+                      <Space orientation="vertical" size="small">
+                        <Space wrap>
+                          <Tag
+                            color={
+                              piStatus.reachable
+                                ? 'success'
+                                : piStatus.configured
+                                  ? 'warning'
+                                  : 'default'
+                            }
+                          >
+                            {piStatus.reachable
+                              ? 'Connected'
+                              : piStatus.configured
+                                ? 'Offline'
+                                : 'Disabled'}
+                          </Tag>
+                          {piStatus.piVersion ? (
+                            <Text type="secondary">Pi {piStatus.piVersion}</Text>
+                          ) : null}
+                          {piStatus.authenticatedProviders.map((provider) => (
+                            <Tag key={provider}>{provider}</Tag>
+                          ))}
+                        </Space>
+                        {piStatus.diagnostic ? (
+                          <Text type="secondary">{piStatus.diagnostic}</Text>
+                        ) : null}
+                        <Button onClick={() => openCreate('Pi')}>
+                          Use Pi Harness (No API Key)
+                        </Button>
+                      </Space>
+                    )}
+                  </Card>
+                  {profiles.length === 0 ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="No LLM profiles configured."
+                    />
+                  ) : (
+                    <Row gutter={[16, 16]}>
                   {profiles.map((profile) => (
                     <Col key={profile.id} xs={24} md={12} xl={8}>
                       <Card
@@ -247,8 +317,11 @@ export default function SystemLlmPage() {
                         }
                       >
                         <Paragraph type="secondary" style={{ fontSize: 12 }}>
-                          {profile.modelId} · ...{profile.keySuffix} ·{' '}
-                          {profile.requestsPerSecond}/s ·{' '}
+                          {profile.modelId} ·{' '}
+                          {profile.providerKind === 'Pi'
+                            ? 'Pi Harness (OAuth/Local)'
+                            : `...${profile.keySuffix}`}{' '}
+                          · {profile.requestsPerSecond}/s ·{' '}
                           {profile.requestsPerMinute}/min · Priority{' '}
                           {profile.priority}
                         </Paragraph>
@@ -282,7 +355,9 @@ export default function SystemLlmPage() {
                       </Card>
                     </Col>
                   ))}
-                </Row>
+                    </Row>
+                  )}
+                </Space>
               )
             },
             {
@@ -345,7 +420,10 @@ export default function SystemLlmPage() {
             priority: 100,
             requestsPerMinute: 60,
             requestsPerSecond: 1,
-            thinkingMode: 'auto'
+            thinkingMode: 'auto',
+            ...(createPresetPi
+              ? { providerKind: 'Pi', modelId: 'auto' }
+              : {})
           }}
         >
           <Form.Item
@@ -358,23 +436,52 @@ export default function SystemLlmPage() {
           <Form.Item
             label="Provider"
             name="providerKind"
-            rules={[{ required: true, message: 'Enter the provider kind.' }]}
+            rules={[{ required: true, message: 'Select the provider kind.' }]}
           >
-            <Input placeholder="OpenAi" />
+            <Select options={PROVIDER_OPTIONS} placeholder="Select a provider" />
           </Form.Item>
           <Form.Item
             label="Model"
             name="modelId"
             rules={[{ required: true, message: 'Enter the model ID.' }]}
           >
-            <Input />
+            {isPiProfile ? (
+              <Select
+                showSearch
+                optionFilterProp="label"
+                options={[
+                  { value: 'auto', label: 'auto (Pi default)' },
+                  ...(piStatus?.availableModels ?? [])
+                    .filter((model) => model.modelId !== 'auto')
+                    .map((model) => ({
+                      value: model.modelId,
+                      label: `${model.displayName} (${model.provider})${
+                        model.authenticated ? '' : ' - not authenticated'
+                      }`
+                    }))
+                ]}
+              />
+            ) : (
+              <Input />
+            )}
           </Form.Item>
-          <Form.Item label="Base URL (optional)" name="baseUrl">
-            <Input />
-          </Form.Item>
-          <Form.Item label="API key" name="apiKey">
-            <Input.Password autoComplete="off" />
-          </Form.Item>
+          {isPiProfile ? (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title="Authenticated via Pi harness (~/.pi/agent/auth.json); no API key needed."
+            />
+          ) : (
+            <>
+              <Form.Item label="Base URL (optional)" name="baseUrl">
+                <Input />
+              </Form.Item>
+              <Form.Item label="API key" name="apiKey">
+                <Input.Password autoComplete="off" />
+              </Form.Item>
+            </>
+          )}
           <Form.Item label="Priority" name="priority">
             <Input type="number" />
           </Form.Item>
@@ -385,7 +492,13 @@ export default function SystemLlmPage() {
             <Input type="number" min={1} />
           </Form.Item>
           <Form.Item label="Thinking mode" name="thinkingMode">
-            <Input />
+            {isPiProfile ? (
+              <Select
+                options={PI_THINKING_MODES.map((mode) => ({ value: mode, label: mode }))}
+              />
+            ) : (
+              <Input />
+            )}
           </Form.Item>
           <Space>
             <Button onClick={() => setCreateOpen(false)}>Cancel</Button>

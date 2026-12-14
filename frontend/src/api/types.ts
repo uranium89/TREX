@@ -1181,6 +1181,22 @@ export interface LlmRetryPolicy {
   poolFailoverEnabled: boolean;
 }
 
+export interface PiBridgeModelItem {
+  provider: string;
+  modelId: string;
+  displayName: string;
+  authenticated: boolean;
+}
+
+export interface PiBridgeStatus {
+  configured: boolean;
+  reachable: boolean;
+  piVersion: string | null;
+  authenticatedProviders: string[];
+  availableModels: PiBridgeModelItem[];
+  diagnostic: string | null;
+}
+
 export interface SystemLogEntry {
   sequence: number;
   timestampUtc: string;

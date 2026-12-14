@@ -23,6 +23,7 @@ import type {
   McpServer,
   NotificationChannel,
   NotificationTestResult,
+  PiBridgeStatus,
   RegisterCustomToolRequest,
   RegisterMcpServerRequest,
   SkillDefinition,
@@ -147,6 +148,12 @@ export function getLlmRetryPolicy(
   signal?: AbortSignal
 ): Promise<LlmRetryPolicy> {
   return apiGet<LlmRetryPolicy>('/api/system/llm/retry-policy', signal);
+}
+
+export function getPiBridgeStatus(
+  signal?: AbortSignal
+): Promise<PiBridgeStatus> {
+  return apiGet<PiBridgeStatus>('/api/system/llm/pi/status', signal);
 }
 
 export function setLlmRetryPolicy(

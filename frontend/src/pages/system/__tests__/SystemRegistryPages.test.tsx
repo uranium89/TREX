@@ -143,8 +143,44 @@ function installFetchMock(): void {
               circuitOpen: false,
               circuitTrippedUntilUtc: null,
               failureCount: 0
+            },
+            {
+              id: 'prof-pi',
+              name: 'Pi Harness',
+              providerKind: 'Pi',
+              modelId: 'auto',
+              baseUrl: null,
+              keySuffix: 'pi-oauth',
+              requestsPerMinute: 60,
+              requestsPerSecond: 1,
+              priority: 5,
+              thinkingMode: 'auto',
+              isActiveDefault: false,
+              circuitOpen: false,
+              circuitTrippedUntilUtc: null,
+              failureCount: 0
             }
           ])
+        );
+      }
+
+      if (path === '/api/system/llm/pi/status') {
+        return Promise.resolve(
+          jsonResponse(200, {
+            configured: true,
+            reachable: true,
+            piVersion: '1.10.0',
+            authenticatedProviders: ['openai'],
+            availableModels: [
+              {
+                provider: 'openai',
+                modelId: 'gpt-x',
+                displayName: 'GPT X',
+                authenticated: true
+              }
+            ],
+            diagnostic: null
+          })
         );
       }
 
@@ -306,6 +342,53 @@ describe('registry pages', () => {
     expect(await screen.findByText('Primary')).toBeInTheDocument();
     expect(screen.getByText(/gpt-test · \.\.\.wxyz/)).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
+  });
+
+  it('SystemLlmPage renders Pi harness status and Pi profile cards', async () => {
+    installFetchMock();
+    renderPage(<SystemLlmPage />);
+
+    expect(await screen.findByText('Pi Harness Status')).toBeInTheDocument();
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.getByText('Pi 1.10.0')).toBeInTheDocument();
+    expect(screen.getByText('openai')).toBeInTheDocument();
+    expect(screen.getByText(/Pi Harness \(OAuth\/Local\)/)).toBeInTheDocument();
+  });
+
+  it('SystemLlmPage creates a Pi profile without an API key', async () => {
+    installFetchMock();
+    renderPage(<SystemLlmPage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Use Pi Harness (No API Key)' })
+    );
+
+    expect(
+      await screen.findByText(/Authenticated via Pi harness/)
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'pi-profile' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.url === '/api/system/llm/profiles' && call.method === 'POST'
+        )
+      ).toBe(true)
+    );
+    const create = calls.find(
+      (call) => call.url === '/api/system/llm/profiles' && call.method === 'POST'
+    );
+    expect(create?.body).toMatchObject({
+      providerKind: 'Pi',
+      apiKey: null,
+      modelId: 'auto'
+    });
   });
 
   it('SystemNotificationsPage validates a channel', async () => {
