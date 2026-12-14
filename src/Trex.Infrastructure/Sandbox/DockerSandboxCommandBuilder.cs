@@ -108,6 +108,16 @@ public static partial class DockerSandboxCommandBuilder
             arguments.Add($"/tmp:rw,noexec,nosuid,size={options.TemporaryFileSystemSize}");
         }
 
+        // The engagement network is internal (no default route). When a proxy is injected the
+        // container may only reach the host-side proxy through the explicit host gateway.
+        if (spec.Environment.Keys.Any(key =>
+                string.Equals(key, "HTTP_PROXY", StringComparison.Ordinal)
+                || string.Equals(key, "HTTPS_PROXY", StringComparison.Ordinal)))
+        {
+            arguments.Add("--add-host");
+            arguments.Add($"{options.HostGatewayAlias}:host-gateway");
+        }
+
         foreach (var (key, value) in spec.Environment.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             arguments.Add("--env");

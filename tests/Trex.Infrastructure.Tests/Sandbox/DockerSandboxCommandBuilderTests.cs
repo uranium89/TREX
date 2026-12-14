@@ -46,6 +46,37 @@ public sealed class DockerSandboxCommandBuilderTests
     }
 
     [Fact]
+    public void Run_arguments_add_the_host_gateway_only_when_a_proxy_is_injected()
+    {
+        var proxied = new SandboxSpec(
+            "tenant-a",
+            Guid.Parse("11111111-1111-1111-1111-111111111111"),
+            Image,
+            new Dictionary<string, string>
+            {
+                ["HTTP_PROXY"] = "http://host.docker.internal:1234",
+                ["HTTPS_PROXY"] = "http://host.docker.internal:1234"
+            });
+        var arguments = DockerSandboxCommandBuilder.BuildRun(
+            "trex-run-abc",
+            "trex-net-abc",
+            proxied,
+            new SandboxExecutionRequest(["true"]),
+            new DockerSandboxOptions());
+
+        var text = string.Join(' ', arguments);
+        Assert.Contains("--add-host host.docker.internal:host-gateway", text, StringComparison.Ordinal);
+
+        var direct = DockerSandboxCommandBuilder.BuildRun(
+            "trex-run-abc",
+            "trex-net-abc",
+            Spec(),
+            new SandboxExecutionRequest(["true"]),
+            new DockerSandboxOptions());
+        Assert.DoesNotContain("--add-host", direct);
+    }
+
+    [Fact]
     public void Run_arguments_enforce_least_privilege_and_resource_limits()
     {
         var request = new SandboxExecutionRequest(EchoCommand);

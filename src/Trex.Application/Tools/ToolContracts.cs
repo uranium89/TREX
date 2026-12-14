@@ -115,6 +115,56 @@ public interface IToolExecutionSandbox
         ToolDefinition tool,
         JsonElement arguments,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Engagement-aware execution entry point. Adapters that need tenant/engagement/target
+    /// context override this; MCP-style adapters keep the legacy behavior by default.
+    /// </summary>
+    Task<ToolExecutionResult> ExecuteAsync(
+        ToolDefinition tool,
+        JsonElement arguments,
+        ToolExecutionContext context,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(tool, arguments, cancellationToken);
+}
+
+/// <summary>Trusted engagement context for one governed tool execution.</summary>
+public sealed record ToolExecutionContext
+{
+    public ToolExecutionContext(
+        string tenantId,
+        Guid engagementId,
+        string correlationId,
+        string targetHost,
+        int targetPort)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId, nameof(tenantId));
+        if (engagementId == Guid.Empty)
+        {
+            throw new ArgumentException("A tool execution requires an engagement id.", nameof(engagementId));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(correlationId, nameof(correlationId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetHost, nameof(targetHost));
+        ArgumentOutOfRangeException.ThrowIfLessThan(targetPort, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(targetPort, 65535);
+
+        TenantId = tenantId.Trim();
+        EngagementId = engagementId;
+        CorrelationId = correlationId.Trim();
+        TargetHost = targetHost.Trim();
+        TargetPort = targetPort;
+    }
+
+    public string TenantId { get; }
+
+    public Guid EngagementId { get; }
+
+    public string CorrelationId { get; }
+
+    public string TargetHost { get; }
+
+    public int TargetPort { get; }
 }
 
 public sealed record ToolEvidenceCaptureResult(

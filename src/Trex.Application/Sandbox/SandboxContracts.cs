@@ -269,3 +269,48 @@ public interface ISandboxRunner
 /// <summary>An explicit, non-permissive sandbox failure suitable for audit and logs.</summary>
 public sealed class SandboxException(string message, Exception? innerException = null)
     : Exception(message, innerException);
+
+/// <summary>How governed tool execution is wired. Disabled is the fail-closed default.</summary>
+public enum SandboxMode
+{
+    Disabled = 0,
+    Docker = 1,
+    Mcp = 2
+}
+
+/// <summary>
+/// Runtime composition for the tool sandbox. Values are validated where they are consumed so
+/// an invalid or missing configuration fails closed instead of silently degrading.
+/// </summary>
+public sealed record SandboxExecutionOptions
+{
+    public SandboxMode Mode { get; init; } = SandboxMode.Disabled;
+
+    public string CatalogPath { get; init; } = "deploy/tools/catalog.json";
+
+    public SandboxLimits Limits { get; init; } = SandboxLimits.Default;
+
+    /// <summary>Host address the per-engagement egress proxy listens on.</summary>
+    public string ProxyBindAddress { get; init; } = "127.0.0.1";
+
+    /// <summary>Name containers use to reach the host-side egress proxy.</summary>
+    public string ContainerProxyHost { get; init; } = "host.docker.internal";
+
+    /// <summary>Optional tool-name to catalog-entry-name overrides.</summary>
+    public IReadOnlyDictionary<string, string> ToolImageOverrides { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public SandboxExecutionOptions EnsureValid()
+    {
+        if (!Enum.IsDefined(Mode))
+        {
+            throw new ArgumentException("Unknown sandbox mode.", nameof(Mode));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(CatalogPath, nameof(CatalogPath));
+        ArgumentException.ThrowIfNullOrWhiteSpace(ProxyBindAddress, nameof(ProxyBindAddress));
+        ArgumentException.ThrowIfNullOrWhiteSpace(ContainerProxyHost, nameof(ContainerProxyHost));
+        ArgumentNullException.ThrowIfNull(Limits, nameof(Limits));
+        return this;
+    }
+}
