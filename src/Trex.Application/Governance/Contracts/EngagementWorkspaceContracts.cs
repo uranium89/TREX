@@ -30,7 +30,8 @@ public sealed record EngagementWorkspaceRow(
     int HighCount,
     int MediumCount,
     int LowCount,
-    bool IsArchived);
+    bool IsArchived,
+    string? TargetUrl = null);
 
 public sealed record EngagementWorkspacePage(
     IReadOnlyList<EngagementWorkspaceRow> Items,
@@ -52,6 +53,36 @@ public sealed record CreateWorkspaceEngagementRequest(
     string? Goal = null,
     Guid? CategoryId = null,
     Guid? TemplateId = null);
+
+/// <summary>Web assessment depth. Neither profile may ever include intrusive or destructive classes.</summary>
+public enum WebAssessmentProfile
+{
+    PassiveRecon = 0,
+    StandardWebAssessment = 1
+}
+
+public sealed record CreateUrlEngagementRequest(
+    string TargetUrl,
+    string? Name,
+    string AuthorizingParty,
+    string DocumentHash,
+    string SignatureMetadata,
+    DateTimeOffset ValidFromUtc,
+    DateTimeOffset ValidUntilUtc,
+    string TimeZoneId,
+    WebAssessmentProfile Profile = WebAssessmentProfile.StandardWebAssessment,
+    bool IncludeSubdomains = false,
+    Guid? CategoryId = null,
+    Guid? TemplateId = null);
+
+public sealed record UrlEngagementSetupResponse(
+    EngagementWorkspaceRow Engagement,
+    RoeSummary DraftRoe,
+    ActionPolicySummary ActionPolicy,
+    string NormalizedTargetUrl,
+    string TargetHost,
+    int TargetPort,
+    string NextRequiredAction);
 
 public sealed record UpdateEngagementMetadataRequest(
     string? Description,
@@ -133,5 +164,17 @@ public interface IEngagementWorkspaceService
 
     Task<IReadOnlyList<EngagementArchiveSummary>> ListArchivesAsync(
         string tenantId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Stores the normalized target URL of a URL-staged assessment.</summary>
+    Task<EngagementWorkspaceRow> AttachTargetUrlAsync(
+        string tenantId,
+        Guid engagementId,
+        string targetUrl,
+        CancellationToken cancellationToken = default);
+
+    Task<string?> GetTargetUrlAsync(
+        string tenantId,
+        Guid engagementId,
         CancellationToken cancellationToken = default);
 }

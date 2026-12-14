@@ -3,6 +3,7 @@ using System.Net;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using Trex.Api.Identity;
 using Trex.Application.Agent;
 using Trex.Application.Archive;
 using Trex.Application.Audit;
@@ -12,6 +13,7 @@ using Trex.Application.Findings;
 using Trex.Application.Governance;
 using Trex.Application.Governance.Contracts;
 using Trex.Application.Graph;
+using Trex.Application.Identity;
 using Trex.Application.Reporting;
 using Trex.Application.Scope;
 using Trex.Application.Time;
@@ -37,6 +39,7 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}", GetEngagementAsync);
         group.MapPost("/engagements", CreateEngagementAsync);
         group.MapPost("/engagements/workspace", CreateWorkspaceEngagementAsync);
+        group.MapPost("/engagements/from-url", CreateUrlEngagementAsync);
         group.MapPut("/engagements/{id:guid}/metadata", UpdateEngagementMetadataAsync);
         group.MapPost("/engagements/{id:guid}/star", ToggleStarAsync);
         group.MapGet("/categories", ListCategoriesAsync);
@@ -500,11 +503,38 @@ internal static class GovernanceEndpoints
         ApprovalService approvals,
         KillSwitchService killSwitch,
         TemplateService templates,
+        IEngagementWorkspaceService workspace,
         CancellationToken cancellationToken)
     {
         var detail = await BuildDetailAsync(
-            id, http, engagements, roe, policies, approvals, killSwitch, templates, cancellationToken);
+            id, http, engagements, roe, policies, approvals, killSwitch, templates, workspace, cancellationToken);
         return detail is null ? Results.NotFound() : Results.Ok(detail);
+    }
+
+    private static async Task<IResult> CreateUrlEngagementAsync(
+        CreateUrlEngagementRequest request,
+        HttpContext http,
+        UrlEngagementSetupService setup,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        if (http.Items[IdentityEndpoints.UserItemKey] is AuthenticatedUser user
+            && !user.Has(Capability.ManageEngagements))
+        {
+            return Results.Problem(
+                title: "Creating an engagement requires ManageEngagements.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var response = await setup.CreateFromUrlAsync(
+            caller.TenantId,
+            caller.Actor,
+            request,
+            Guid.NewGuid().ToString("N"),
+            cancellationToken);
+        return Results.Created(
+            $"/api/governance/engagements/{response.Engagement.Id}",
+            response);
     }
 
     private static async Task<IResult> CreateEngagementAsync(
@@ -1771,6 +1801,7 @@ internal static class GovernanceEndpoints
         ApprovalService approvals,
         KillSwitchService killSwitch,
         TemplateService templates,
+        IEngagementWorkspaceService workspace,
         CancellationToken cancellationToken)
     {
         var caller = ApiCaller.From(http);
@@ -1792,6 +1823,7 @@ internal static class GovernanceEndpoints
                 ? globalStop
                 : null;
         var pending = await approvals.ListPendingAsync(caller.TenantId, id, cancellationToken);
+        var targetUrl = await workspace.GetTargetUrlAsync(caller.TenantId, id, cancellationToken);
         BudgetSummary? budget = null;
         if (engagement.TemplateId is not null)
         {
@@ -1805,6 +1837,7 @@ internal static class GovernanceEndpoints
             }
         }
 
-        return GovernanceMapper.ToDetail(engagement, approved, policy, budget, stop, pending);
+        return GovernanceMapper.ToDetail(
+            engagement, approved, policy, budget, stop, pending, targetUrl);
     }
 }

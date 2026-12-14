@@ -443,6 +443,66 @@ public sealed partial class EfEngagementWorkspaceService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<EngagementWorkspaceRow> AttachTargetUrlAsync(
+        string tenantId,
+        Guid engagementId,
+        string targetUrl,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        var normalized = Normalize(targetUrl, 2048, nameof(targetUrl))
+            ?? throw new ArgumentException("A target URL is required.", nameof(targetUrl));
+
+        var engagement = await dbContext.Engagements
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                item => item.TenantId == tenantId && item.Id == engagementId,
+                cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new EngagementNotFoundException(tenantId, engagementId);
+
+        var metadata = await dbContext.EngagementMetadata
+            .FirstOrDefaultAsync(
+                item => item.TenantId == tenantId && item.EngagementId == engagementId,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (metadata is null)
+        {
+            metadata = new EngagementMetadataRecord
+            {
+                TenantId = tenantId,
+                EngagementId = engagementId,
+                UpdatedAtUtc = clock.UtcNow
+            };
+            dbContext.EngagementMetadata.Add(metadata);
+        }
+
+        metadata.TargetUrl = normalized;
+        metadata.UpdatedAtUtc = clock.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        var category = metadata.CategoryId is { } categoryId
+            ? await dbContext.EngagementCategories.AsNoTracking()
+                .FirstOrDefaultAsync(
+                    item => item.TenantId == tenantId && item.Id == categoryId,
+                    cancellationToken)
+                .ConfigureAwait(false)
+            : null;
+
+        return Map(engagement, metadata, category, isArchived: false, []);
+    }
+
+    public async Task<string?> GetTargetUrlAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.EngagementMetadata
+            .AsNoTracking()
+            .Where(item => item.TenantId == tenantId && item.EngagementId == engagementId)
+            .Select(item => item.TargetUrl)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
     private static EngagementWorkspaceRow Map(
         EngagementRecord engagement,
         EngagementMetadataRecord? metadata,
@@ -471,7 +531,8 @@ public sealed partial class EfEngagementWorkspaceService(
             scores.Count(score => score is >= 7.0m and < 9.0m),
             scores.Count(score => score is >= 4.0m and < 7.0m),
             scores.Count(score => score > 0m && score < 4.0m),
-            isArchived);
+            isArchived,
+            metadata?.TargetUrl);
     }
 
     private static string? Normalize(string? value, int maxLength, string parameterName)

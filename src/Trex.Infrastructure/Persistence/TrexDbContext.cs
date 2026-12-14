@@ -260,6 +260,7 @@ public sealed class TrexDbContext : DbContext
         metadata.Property(item => item.Description).HasColumnName("description").HasMaxLength(500);
         metadata.Property(item => item.Goal).HasColumnName("goal").HasMaxLength(1000);
         metadata.Property(item => item.CategoryId).HasColumnName("category_id");
+        metadata.Property(item => item.TargetUrl).HasColumnName("target_url").HasMaxLength(2048);
         metadata.Property(item => item.IsStarred).HasColumnName("is_starred");
         metadata.Property(item => item.UpdatedAtUtc).HasColumnName("updated_at_utc");
 

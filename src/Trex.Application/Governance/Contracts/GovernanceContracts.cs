@@ -29,7 +29,8 @@ public sealed record EngagementDetailView(
     ActionPolicySummary? ActionPolicy,
     BudgetSummary? Budget,
     StopSummary? Stop,
-    IReadOnlyList<ApprovalSummary> PendingApprovals);
+    IReadOnlyList<ApprovalSummary> PendingApprovals,
+    string? TargetUrl = null);
 
 public sealed record RoeSummary(
     Guid Id,

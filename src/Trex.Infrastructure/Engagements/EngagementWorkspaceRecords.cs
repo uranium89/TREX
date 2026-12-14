@@ -13,6 +13,9 @@ public sealed class EngagementMetadataRecord
 
     public Guid? CategoryId { get; set; }
 
+    /// <summary>Normalized origin + path of a URL-staged assessment target. Never credentials.</summary>
+    public string? TargetUrl { get; set; }
+
     public bool IsStarred { get; set; }
 
     public DateTimeOffset UpdatedAtUtc { get; set; }

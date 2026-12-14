@@ -30,6 +30,7 @@ public static class GovernanceServiceCollectionExtensions
             EfDashboardQueryService>();
         services.AddScoped<Trex.Application.Governance.Contracts.IEngagementWorkspaceService,
             EfEngagementWorkspaceService>();
+        services.AddScoped<UrlEngagementSetupService>();
         return services;
     }
 }
