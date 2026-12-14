@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // Dev-only: proxy API/auth traffic to Trex.Api so the HttpOnly session cookie
 // works unchanged in local development. Optional dev identity headers are
@@ -28,6 +28,9 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'jsdom',
+      // Playwright specs (frontend/e2e) run in a real browser via
+      // playwright.config.ts; Vitest must never pick them up.
+      exclude: [...configDefaults.exclude, 'e2e/**'],
       setupFiles: ['./src/test/setup.ts'],
       // Ant Design rendering/motion in jsdom is slow; allow generous findBy waits.
       testTimeout: 120000
