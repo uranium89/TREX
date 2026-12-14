@@ -74,6 +74,9 @@ Notes:
 | `trex.list_approvals` | List approval requests. |
 | `trex.pending_approvals` | Count/list approvals awaiting a human. |
 | `trex.list_audit` | Tenant audit records (requires `ViewAudit`). |
+| `trex.get_engagement_context` | Non-secret operational context: target URL, state, approved-RoE flag, permitted action classes, scope rule count. |
+| `trex.list_tools` | Enabled, version-matched tools allowlisted for one engagement. |
+| `trex.list_traffic` | Paged redacted HTTP flow summaries (no raw headers, cookies, or credentials). |
 
 Read tools expose summaries only — no RoE hashes, credentials, or raw evidence.
 
@@ -108,6 +111,37 @@ policy requires approval, `trex.run_tool` returns `Approval required` (below).
 If the approval is denied or expires, the re-run is refused with the same generic
 denial reporting as any policy refusal. Build agents to stop and surface the denial
 to a human rather than retrying variations around it.
+
+## Driving TREX from Pi (autonomous harness, no API key)
+
+[`earendil-works/pi`](https://github.com/earendil-works/pi) can act as TREX's autonomous outer
+agent through the `pi-bridge` sidecar. Pi keeps its own authenticated provider session, so no
+raw LLM API key is stored in TREX. The bridge always runs Pi with `--no-tools`: Pi's built-in
+shell/file tools are disabled and the only tools it can call are the governed `trex.*` MCP
+tools above. See [ADR 0048](../adr/0048-pi-autonomous-harness-sidecar.md).
+
+1. **Authenticate Pi**: run `pi` on the host and use `/login`. The session lives in
+   `~/.pi/agent/auth.json`.
+2. **Create a TREX agent key** at `/system/agent-keys` with `ReadEvidence` plus
+   `RunEngagement` if Pi will drive assessment cycles. Store the plaintext in your secret
+   manager; it is shown once.
+3. **Start the bridge**:
+   - From source: `npm --prefix services/pi-bridge ci && npm --prefix services/pi-bridge run build`,
+     then run `node services/pi-bridge/dist/src/server.js` with `TREX_MCP_URL`,
+     `TREX_MCP_API_KEY`, `PI_CODING_AGENT_DIR`, and (recommended) `PI_BRIDGE_AUTH_TOKEN`.
+   - With Compose: set `TREX_PI_BRIDGE_ENABLED=true`, `PI_BRIDGE_AUTH_TOKEN`,
+     `TREX_MCP_API_KEY`, and `PI_AGENT_DIR` in `.env`, then
+     `docker compose --profile pi up -d`.
+4. **Enable it in TREX**: `PiBridge:Enabled=true`, `PiBridge:BaseUrl`, and
+   `PiBridge:AuthToken` (same value as `PI_BRIDGE_AUTH_TOKEN`).
+5. **Create and activate a `Pi` profile** in `/system/llm` (no API key required), then run a
+   cycle from the engagement stepper or let the assessment runner do it.
+
+The harness still stops at every governance boundary: scope, allowlists, approvals, stop
+state, rate limits, budgets, and audit all apply. When a tool returns `Approval required`, Pi
+stops and reports it; a human decides, then the run can be retried with the approval id.
+Disabling `PiBridge:Enabled` or stopping the bridge fails closed - it never falls back to an
+ungoverned execution path.
 
 ## Hardening
 

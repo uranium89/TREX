@@ -90,3 +90,55 @@ dotnet test tests/Trex.AgentRuntime.Tests --filter FullyQualifiedName~LiveProvid
 
 The smoke test is marked skipped by default because live credentials, endpoints, and spend
 authorization are environment-specific. Never commit keys or provider response bodies.
+
+## Pi Autonomous Harness (No API Key)
+
+`ProviderKind = "Pi"` profiles delegate to [`earendil-works/pi`](https://github.com/earendil-works/pi)
+through the `pi-bridge` service. Pi uses the operator's own authenticated session, so TREX
+stores no LLM provider API key for these profiles. See
+[ADR 0048](adr/0048-pi-autonomous-harness-sidecar.md) for the trust boundaries.
+
+### Setup
+
+1. **Authenticate Pi on the host** (not inside TREX): run `pi`, then `/login`. The session is
+   written to `~/.pi/agent/auth.json`.
+2. **Create a least-privilege TREX agent key** at `/system/agent-keys` with `ReadEvidence`
+   (and `RunEngagement` when Pi should drive assessment cycles). Copy the plaintext once.
+3. **Run the bridge**, either from source or with Compose:
+
+   ```sh
+   npm --prefix services/pi-bridge ci
+   npm --prefix services/pi-bridge run build
+   PI_BRIDGE_AUTH_TOKEN='<random>' \
+   TREX_MCP_URL='http://127.0.0.1:8080/mcp' \
+   TREX_MCP_API_KEY='<agent key>' \
+   PI_CODING_AGENT_DIR="$HOME/.pi/agent" \
+   node services/pi-bridge/dist/src/server.js
+   ```
+
+   ```sh
+   # .env: TREX_PI_BRIDGE_ENABLED=true, PI_BRIDGE_AUTH_TOKEN=..., TREX_MCP_API_KEY=...
+   docker compose --profile pi up -d
+   ```
+
+4. **Configure the API** with `PiBridge:Enabled=true`, `PiBridge:BaseUrl`
+   (Compose: `http://pi-bridge:8090`), and `PiBridge:AuthToken` equal to
+   `PI_BRIDGE_AUTH_TOKEN`.
+5. **Create and activate a `Pi` profile** in `/system/llm`. The API key field is hidden;
+   the model list comes from the harness and `auto` is the default.
+
+### Settings
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `PiBridge:Enabled` | `false` | Fail closed until an operator opts in. |
+| `PiBridge:BaseUrl` | `http://127.0.0.1:8090` | pi-bridge HTTP endpoint. |
+| `PiBridge:AuthToken` | empty | Bearer token for `/v1/*`; never logged. |
+| `PiBridge:TimeoutSeconds` | `60` | HTTP timeout for bridge calls. |
+| `PiBridge:MaxTurnsPerCycle` | `40` | Turn ceiling for one autonomous cycle. |
+| `AssessmentRunner:PiMaxTurns` | `20` | Coordinator-side turn bound per cycle. |
+
+`GET /api/system/llm/pi/status` reports whether the bridge is configured/reachable, the Pi
+version, authenticated provider names, and discovered models. It never returns tokens, key
+material, or `auth.json` contents. When the bridge is disabled or unreachable it returns
+`configured`/`reachable` false with a short diagnostic instead of failing the request.

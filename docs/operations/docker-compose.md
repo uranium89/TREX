@@ -12,6 +12,7 @@ may be tested without written authorization.
 | `db` | always | PostgreSQL 17, internal only, persistent named volume |
 | `api` | always | TREX governance API, bound to `127.0.0.1` |
 | `web` | optional `ui` profile | React governance workspace (non-root Nginx static + `/api`/`/auth` reverse proxy), bound to `127.0.0.1` |
+| `pi-bridge` | optional `pi` profile | Pi autonomous harness bridge (Node.js sidecar wrapping `pi --mode rpc --no-session --no-tools`); internal network only, no host port |
 
 The current architecture has **no independently deployable worker or egress-proxy host**, so
 this Compose stack deliberately does not start assessment workers or the Docker socket. There
@@ -92,6 +93,19 @@ Enabling execution is a reviewed configuration change:
 4. Keep the Docker socket out of the API container. The sandbox adapter needs a Docker
    endpoint that is provisioned deliberately (for example a dedicated runner host), not a
    blanket socket mount in this Compose file.
+
+## Pi harness (opt-in)
+
+`docker compose --profile pi up -d` adds the `pi-bridge` sidecar. It wraps
+`pi --mode rpc --no-session --no-tools` and can only act through TREX's governed `trex.*` MCP
+tools; it never receives LLM provider API keys. Enable it in the API with
+`TREX_PI_BRIDGE_ENABLED=true` (default `false`) and configure the same
+`PI_BRIDGE_AUTH_TOKEN` on both sides. `TREX_MCP_API_KEY` is a capability-bound agent key from
+`/system/agent-keys`; `PI_AGENT_DIR` is the host directory holding the authenticated Pi
+session (`auth.json`). There is no published host port: the API reaches the bridge at
+`http://pi-bridge:8090` on the internal `trex` network. See
+[ADR 0048](../adr/0048-pi-autonomous-harness-sidecar.md) and
+[llm.md](../llm.md).
 
 ## Network exposure
 

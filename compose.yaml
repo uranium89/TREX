@@ -79,6 +79,11 @@ services:
       # requires a validated deploy/tools catalog and a reachable egress proxy.
       Sandbox__Mode: ${TREX_SANDBOX_MODE:-Disabled}
       AssessmentRunner__Enabled: ${TREX_ASSESSMENT_RUNNER_ENABLED:-false}
+      # Pi autonomous harness bridge (opt-in, disabled by default). The pi-bridge
+      # service only starts with `--profile pi`; without it these settings are inert.
+      PiBridge__Enabled: ${TREX_PI_BRIDGE_ENABLED:-false}
+      PiBridge__BaseUrl: ${TREX_PI_BRIDGE_BASE_URL:-http://pi-bridge:8090}
+      PiBridge__AuthToken: ${PI_BRIDGE_AUTH_TOKEN:-}
     ports:
       - "127.0.0.1:${TREX_API_PORT:-8080}:8080"
     volumes:
@@ -149,6 +154,56 @@ services:
       - ALL
     mem_limit: ${TREX_WEB_MEM_LIMIT:-512m}
     cpus: ${TREX_WEB_CPUS:-0.5}
+    pids_limit: 256
+    networks:
+      - trex
+
+  # Opt-in Pi autonomous harness sidecar (`docker compose --profile pi`). Wraps
+  # `pi --mode rpc --no-session --no-tools` and exposes only TREX's governed
+  # trex.* MCP tools. It never receives LLM provider API keys: Pi uses the
+  # operator's authenticated session mounted from PI_AGENT_DIR. No host port is
+  # published; Trex.Api reaches it on the internal trex network.
+  pi-bridge:
+    profiles:
+      - pi
+    build:
+      context: ./services/pi-bridge
+      dockerfile: Dockerfile
+    image: ${TREX_PI_BRIDGE_IMAGE:-trex-pi-bridge:local}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8090
+      PI_CODING_AGENT_DIR: /var/lib/pi-agent
+      PI_BRIDGE_AUTH_TOKEN: ${PI_BRIDGE_AUTH_TOKEN:-}
+      TREX_MCP_URL: http://api:8080/mcp
+      TREX_MCP_API_KEY: ${TREX_MCP_API_KEY:-}
+    volumes:
+      - ${PI_AGENT_DIR:-~/.pi/agent}:/var/lib/pi-agent
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:8090/health').then((response) =>
+          process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${TREX_PI_BRIDGE_MEM_LIMIT:-512m}
+    cpus: ${TREX_PI_BRIDGE_CPUS:-0.5}
     pids_limit: 256
     networks:
       - trex
