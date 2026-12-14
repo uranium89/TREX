@@ -3,11 +3,15 @@
 The operator console is a standalone React + TypeScript + Ant Design (antd v6) SPA under
 `frontend/` (M12, see [ADR 0046](adr/0046-decoupled-ant-design-frontend.md)). It exposes:
 
-- `/dashboard`, `/engagements` (Tasks), `/templates` — entry-point operator pages.
+- `/dashboard`, `/engagements` (Tasks), `/templates` — entry-point operator pages. Both
+  entry points expose **Scan Website URL** / **Quick Website Assessment**, which stages a
+  Draft engagement and Draft RoE from a URL.
 - `/engagements/{id}` — lifecycle actions, approved RoE summary, action policy, approval
   queue, RoE drafting, scope check, stop controls, recent audit records, broadcast, report,
   and the operational tabs (exploration graph, asset coverage, findings, retests,
-  test assets, credentials, interception approval, sessions).
+  test assets, credentials, interception approval, sessions). URL-backed engagements also
+  show a 5-step **Web assessment** stepper (target/RoE, independent approval, ready,
+  running with live runner status, completed).
 - `/engagements/{id}/runtime` — redirects to `/engagements/{id}?tab=exploration-graph`.
 - `/findings`, `/traffic`, `/chat` — analyst workspace.
 - `/tool-execution`, `/llm-recording`, `/assets`, `/asset-sync`, `/workspace`, `/browser` —
@@ -79,6 +83,10 @@ is required.
 - The UI does not use browser storage, client-side logging, or URLs to carry RoE contents,
   credentials, evidence, or target data. Only engagement ids, a `tab` slug, and numeric
   audit limits appear in URLs.
+- The quick URL scan flow requires an authorization attestation (party, validity window,
+  document SHA-256, signature reference). The optional file helper computes the hash
+  in-memory with Web Crypto and never uploads the document. The created task always starts
+  as `Draft`; the stepper blocks self-approval and requires a second authorized reviewer.
 - Loading, empty, error, and success states use `role="status"`, `role="alert"`, and
   `aria-live`; tables have captions and column headers; the layout is responsive and
   keyboard focus is visible.

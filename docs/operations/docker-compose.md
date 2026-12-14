@@ -68,6 +68,30 @@ secret manager or protected environment; do not bake them into images or commit 
 | `TREX_API_IMAGE` / `TREX_WEB_IMAGE` | Pin a signed release digest instead of a local build. |
 | `TREX_*_MEM_LIMIT` / `TREX_*_CPUS` | Resource bounds for the single-host stack. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional operator-controlled collector. |
+| `TREX_SANDBOX_MODE` | `Disabled` (default), `Docker`, or `Mcp`. `Disabled` keeps tool execution fail-closed. |
+| `TREX_ASSESSMENT_RUNNER_ENABLED` | `false` by default. `true` starts the background runner that advances `Running` engagements. |
+
+## Assessment execution (opt-in)
+
+The default stack cannot execute assessment tools: `TREX_SANDBOX_MODE=Disabled` leaves the
+tool sandbox unconfigured, which fails closed. This is intentional. Entering a URL in TREX does
+**not** authorize scanning a third-party site; written authorization and independent approval of
+the Rules of Engagement remain mandatory.
+
+Enabling execution is a reviewed configuration change:
+
+1. Populate and review `deploy/tools/catalog.json` with digest-pinned images and SBOM/scan
+   evidence (see `deploy/tools/README.md`), and validate it with
+   `dotnet run --project src/Trex.Sandbox.Runner -- tools validate --catalog deploy/tools/catalog.json`.
+2. Set `TREX_SANDBOX_MODE=Docker`. The API composes the Docker sandbox runner, the per-engagement
+   egress proxy, and the tool catalog adapter. The sandbox network is internal; all target
+   traffic must pass the egress proxy and the approved RoE scope.
+3. Optionally set `TREX_ASSESSMENT_RUNNER_ENABLED=true` to let the background runner advance
+   `Running` engagements automatically. Operators can also trigger one cycle from the
+   engagement stepper (`Run Step Now`).
+4. Keep the Docker socket out of the API container. The sandbox adapter needs a Docker
+   endpoint that is provisioned deliberately (for example a dedicated runner host), not a
+   blanket socket mount in this Compose file.
 
 ## Network exposure
 
@@ -168,8 +192,9 @@ compose config` and the same smoke test.
 ## Limitations
 
 - Single-host only; no HA, planner leadership, or multi-replica API.
-- No independently deployable worker/egress-proxy service; assessment execution is
-  fail-closed in this deployment.
+- Assessment execution is opt-in (`TREX_SANDBOX_MODE`, `TREX_ASSESSMENT_RUNNER_ENABLED`) and
+  fail-closed by default; this deployment does not bundle an independently deployable
+  worker/egress-proxy host.
 - The optional web UI is a development-identity client; production UI access requires OIDC.
 - Docker Compose is not a substitute for an approved Rules of Engagement or target
   authorization.
