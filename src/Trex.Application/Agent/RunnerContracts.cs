@@ -15,12 +15,21 @@ public sealed record AssessmentRunnerOptions
     /// </summary>
     public bool AllowDeterministicFallback { get; init; } = true;
 
+    /// <summary>Upper bound on Pi turns for one autonomous cycle.</summary>
+    public int PiMaxTurns { get; init; } = 20;
+
     public AssessmentRunnerOptions Validate()
     {
         if (PollIntervalSeconds is < 1 or > 300)
         {
             throw new InvalidOperationException(
                 "AssessmentRunner:PollIntervalSeconds must be between 1 and 300.");
+        }
+
+        if (PiMaxTurns is < 1 or > 200)
+        {
+            throw new InvalidOperationException(
+                "AssessmentRunner:PiMaxTurns must be between 1 and 200.");
         }
 
         return this;
