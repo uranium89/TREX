@@ -1,14 +1,6 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
 
-// Fail loudly on uncaught page errors instead of hiding them behind retries.
-function collectPageErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => {
-    errors.push(error.message);
-  });
-  return errors;
-}
+import { collectPageErrors } from './support/auth';
 
 test.describe('app shell smoke', () => {
   test('redirects unauthenticated users to the login page', async ({ page }) => {
