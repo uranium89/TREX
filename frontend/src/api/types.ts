@@ -151,6 +151,7 @@ export interface EngagementWorkspaceRow {
   mediumCount: number;
   lowCount: number;
   isArchived: boolean;
+  targetUrl?: string | null;
 }
 
 export interface EngagementWorkspacePage {
@@ -338,12 +339,68 @@ export interface EngagementDetail {
   budget: BudgetSummary | null;
   stop: StopSummary | null;
   pendingApprovals: ApprovalSummary[];
+  targetUrl?: string | null;
 }
 
 export interface UpdateEngagementMetadataRequest {
   description: string | null;
   goal: string | null;
   categoryId: string | null;
+}
+
+export type WebAssessmentProfile = 'PassiveRecon' | 'StandardWebAssessment';
+
+export interface CreateUrlEngagementRequest {
+  targetUrl: string;
+  name: string | null;
+  authorizingParty: string;
+  documentHash: string;
+  signatureMetadata: string;
+  validFromUtc: string;
+  validUntilUtc: string;
+  timeZoneId: string;
+  profile: WebAssessmentProfile;
+  includeSubdomains: boolean;
+  categoryId?: string | null;
+  templateId?: string | null;
+}
+
+export interface UrlEngagementSetupResponse {
+  engagement: EngagementWorkspaceRow;
+  draftRoe: RoeSummary;
+  actionPolicy: ActionPolicySummary;
+  normalizedTargetUrl: string;
+  targetHost: string;
+  targetPort: number;
+  nextRequiredAction: string;
+}
+
+export type RunnerCycleStatus = 'Completed' | 'NoWork' | 'Blocked' | 'Failed';
+
+export interface RunnerCycleSummary {
+  engagementId: string;
+  state: EngagementState;
+  status: RunnerCycleStatus;
+  reason: string;
+  plannedIntents: number;
+  executedIntents: number;
+  completedIntents: number;
+  failedIntents: number;
+  capturedFlows: number;
+  proposedFindings: number;
+  completedAtUtc: string;
+}
+
+export interface RunnerStatusView {
+  engagementId: string;
+  state: EngagementState;
+  pendingIntents: number;
+  runningIntents: number;
+  completedIntents: number;
+  failedIntents: number;
+  capturedFlowsCount: number;
+  proposedFindingsCount: number;
+  lastActivityAtUtc: string | null;
 }
 
 export interface BroadcastItem {

@@ -33,6 +33,7 @@ import {
   getEngagement,
   listAudit,
   listRoes,
+  runAssessmentCycle,
   stopEngagement,
   stopGlobal,
   transitionEngagement
@@ -59,6 +60,7 @@ import PolicyAndScopePanel from '../../components/engagements/PolicyAndScopePane
 import ReportsAndExportPanel from '../../components/engagements/ReportsAndExportPanel';
 import RoePanel from '../../components/engagements/RoePanel';
 import StopAndAuditPanel from '../../components/engagements/StopAndAuditPanel';
+import WebAssessmentStepper from '../../components/engagements/WebAssessmentStepper';
 import ConfirmActionModal from '../../components/common/ConfirmActionModal';
 import PageSkeleton from '../../components/common/PageSkeleton';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -728,6 +730,60 @@ export default function EngagementDetailPage() {
         ) : null}
         {actionError !== null ? (
           <Alert type="error" showIcon role="alert" title={actionError} />
+        ) : null}
+
+        {detail.targetUrl ? (
+          <WebAssessmentStepper
+            detail={detail}
+            roes={roes}
+            currentSubject={session?.subject ?? null}
+            busy={busy}
+            onApproveRoe={async (version) => {
+              await execute(async () => {
+                await approveRoe(engagementId, version);
+                succeed(`RoE v${version} approved.`);
+                await load();
+              });
+            }}
+            onApproveEngagement={async () => {
+              await execute(async () => {
+                await transitionEngagement(engagementId, 'approve');
+                succeed('Engagement approved.');
+                await load();
+              });
+            }}
+            onSubmitEngagement={async () => {
+              await execute(async () => {
+                await transitionEngagement(engagementId, 'submit');
+                succeed('Engagement submitted for approval.');
+                await load();
+              });
+            }}
+            onStart={async () => {
+              await execute(async () => {
+                await transitionEngagement(engagementId, 'start');
+                succeed('Assessment started.');
+                await load();
+              });
+            }}
+            onRunCycle={async () => {
+              await execute(async () => {
+                const summary = await runAssessmentCycle(engagementId);
+                succeed(
+                  `Runner ${summary.status}: ${summary.plannedIntents} planned, ${summary.executedIntents} executed.`
+                );
+                await load();
+              });
+            }}
+            onStop={async () => {
+              await execute(async () => {
+                await stopEngagement(engagementId, 'Stopped from web assessment stepper.');
+                succeed('Assessment stopped.');
+                await load();
+              });
+            }}
+            onOpenTab={(tab) => setSearchParams({ tab }, { replace: true })}
+          />
         ) : null}
 
         <Tabs

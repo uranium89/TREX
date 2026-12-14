@@ -26,6 +26,7 @@ import type { DashboardSummary } from '../api/types';
 import ConfirmActionModal from '../components/common/ConfirmActionModal';
 import PageSkeleton from '../components/common/PageSkeleton';
 import StatusBadge from '../components/common/StatusBadge';
+import QuickUrlScanModal from '../components/engagements/QuickUrlScanModal';
 import { formatUtc, shortId } from '../lib/format';
 
 const { Title } = Typography;
@@ -54,6 +55,7 @@ export default function DashboardPage() {
     useState<PendingTransition | null>(null);
   const [confirmStop, setConfirmStop] = useState(false);
   const [confirmClearStop, setConfirmClearStop] = useState(false);
+  const [quickScanOpen, setQuickScanOpen] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -177,9 +179,21 @@ export default function DashboardPage() {
   return (
     <main>
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-        <Title level={2} style={{ margin: 0 }}>
-          Dashboard
-        </Title>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 12
+          }}
+        >
+          <Title level={2} style={{ margin: 0, flex: 1 }}>
+            Dashboard
+          </Title>
+          <Button type="primary" onClick={() => setQuickScanOpen(true)}>
+            Quick Website Assessment
+          </Button>
+        </div>
 
         {actionError !== null ? (
           <Alert type="error" showIcon role="alert" title={actionError} />
@@ -483,6 +497,11 @@ export default function DashboardPage() {
         busy={busy}
         onConfirm={() => confirmClearGlobalStop()}
         onCancel={() => setConfirmClearStop(false)}
+      />
+      <QuickUrlScanModal
+        open={quickScanOpen}
+        onClose={() => setQuickScanOpen(false)}
+        onCreated={(engagementId) => navigate(`/engagements/${engagementId}`)}
       />
     </main>
   );

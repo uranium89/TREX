@@ -46,6 +46,7 @@ import type {
 import ConfirmActionModal from '../components/common/ConfirmActionModal';
 import PageSkeleton from '../components/common/PageSkeleton';
 import StatusBadge from '../components/common/StatusBadge';
+import QuickUrlScanModal from '../components/engagements/QuickUrlScanModal';
 import { formatUtc, shortId } from '../lib/format';
 
 const { Title, Text } = Typography;
@@ -94,6 +95,7 @@ export default function EngagementsPage() {
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [quickScanOpen, setQuickScanOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -413,6 +415,11 @@ export default function EngagementsPage() {
             {row.isStarred ? '★' : '☆'}
           </Button>
           <Link to={`/engagements/${row.id}`}>{row.name}</Link>
+          {row.targetUrl ? (
+            <Tag color="geekblue" title={row.targetUrl}>
+              {targetHost(row.targetUrl)}
+            </Tag>
+          ) : null}
           {row.categoryName ? <Tag color={row.categoryColorHex ?? undefined}>{row.categoryName}</Tag> : null}
         </Space>
       )
@@ -571,6 +578,9 @@ export default function EngagementsPage() {
           </Button>
           <Button type="primary" onClick={() => setDrawerOpen(true)}>
             New task
+          </Button>
+          <Button type="primary" ghost onClick={() => setQuickScanOpen(true)}>
+            Scan Website URL
           </Button>
         </div>
 
@@ -913,6 +923,23 @@ export default function EngagementsPage() {
         onConfirm={() => executeConfirmed()}
         onCancel={() => setPendingConfirm(null)}
       />
+
+      <QuickUrlScanModal
+        open={quickScanOpen}
+        onClose={() => setQuickScanOpen(false)}
+        onCreated={(engagementId) => {
+          void loadWorkspace();
+          navigate(`/engagements/${engagementId}`);
+        }}
+      />
     </main>
   );
+}
+
+function targetHost(targetUrl: string): string {
+  try {
+    return new URL(targetUrl).host;
+  } catch {
+    return targetUrl;
+  }
 }
