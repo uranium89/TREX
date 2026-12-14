@@ -25,6 +25,9 @@ public static class McpServiceCollectionExtensions
         services.AddScoped<IMcpTool, ListApprovalsTool>();
         services.AddScoped<IMcpTool, PendingApprovalsTool>();
         services.AddScoped<IMcpTool, ListAuditTool>();
+        services.AddScoped<IMcpTool, GetEngagementContextTool>();
+        services.AddScoped<IMcpTool, ListEngagementToolsTool>();
+        services.AddScoped<IMcpTool, ListTrafficTool>();
         services.AddScoped<IMcpTool, RunToolTool>();
         services.AddScoped<IMcpTool, TransitionEngagementTool>();
 

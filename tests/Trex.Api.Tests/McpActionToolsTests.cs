@@ -2,10 +2,15 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Trex.Application.Engagements;
+using Trex.Application.Governance.Contracts;
 using Trex.Application.Identity;
 using Trex.Application.Mcp;
 using Trex.Application.Mcp.Tools;
@@ -229,4 +234,231 @@ public sealed class McpTransitionToolTests(ApiFactory factory)
     private static string NewTenant() => $"tenant-{Guid.NewGuid():N}";
 
     private sealed record CallOutcome(bool IsError, string Text);
+}
+/// <summary>
+/// Integration checks that <c>trex.run_tool</c> ingests allowed <c>web.*</c> output through the
+/// real <c>WebAssessmentResultIngestor</c> and leaves denied, approval-gated, and non-web results
+/// untouched. The governed dispatcher is replaced so the test isolates the MCP ingestion wiring
+/// from the sandbox, while scope evaluation, persistence, and redaction stay real.
+/// </summary>
+[Collection(ApiTestGroup.Name)]
+public sealed class RunToolIngestionTests(ApiFactory factory)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    [Fact]
+    public async Task Allowed_web_output_is_ingested_once_and_other_outcomes_are_not()
+    {
+        var dispatcher = new QueuedDispatcher();
+        using var custom = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IGovernedToolDispatcher>();
+                services.AddSingleton<IGovernedToolDispatcher>(dispatcher);
+            }));
+
+        var tenant = NewTenant();
+        using var creator = Client(custom, "operator-1", tenant);
+        using var reviewer = Client(custom, "reviewer-1", tenant);
+        const int port = 8099;
+        var setup = await CreateFromUrlAsync(creator, $"http://127.0.0.1:{port}/");
+        await ApproveEngagementAndRoeAsync(creator, reviewer, setup);
+
+        using var mcp = await McpClientAsync(
+            custom, tenant, new HashSet<Capability> { Capability.RunEngagement });
+        var engagementId = setup.Engagement.Id.ToString("D");
+
+        dispatcher.Enqueue(new ToolDispatchResult(
+            ToolDispatchOutcome.Allowed,
+            "Tool executed.",
+            "web.http_inspect",
+            1,
+            null,
+            new ToolExecutionResult(false, WebPayload(port), [Guid.NewGuid().ToString("D")])));
+        var allowed = await CallToolAsync(
+            mcp, "trex.run_tool", new { engagementId, toolName = "web.http_inspect" });
+        Assert.False(allowed.IsError);
+        Assert.Contains("\"ingestSummary\":", allowed.Text);
+        Assert.Contains("\"flowsPersisted\":1", allowed.Text);
+
+        dispatcher.Enqueue(new ToolDispatchResult(
+            ToolDispatchOutcome.Denied, "Out of scope.", "web.http_inspect", 1, null, null));
+        var denied = await CallToolAsync(
+            mcp, "trex.run_tool", new { engagementId, toolName = "web.http_inspect" });
+        Assert.True(denied.IsError);
+        Assert.Contains("Denied: Out of scope.", denied.Text);
+
+        dispatcher.Enqueue(new ToolDispatchResult(
+            ToolDispatchOutcome.RequireApproval, "Needs human approval.", "web.http_inspect", 1, null, null));
+        var approval = await CallToolAsync(
+            mcp, "trex.run_tool", new { engagementId, toolName = "web.http_inspect" });
+        Assert.True(approval.IsError);
+        Assert.Contains("Approval required: Needs human approval.", approval.Text);
+
+        dispatcher.Enqueue(new ToolDispatchResult(
+            ToolDispatchOutcome.Allowed,
+            "Tool executed.",
+            "http.get",
+            1,
+            null,
+            new ToolExecutionResult(false, "banner", [])));
+        var nonWeb = await CallToolAsync(
+            mcp, "trex.run_tool", new { engagementId, toolName = "http.get" });
+        Assert.False(nonWeb.IsError);
+        Assert.DoesNotContain("ingestSummary", nonWeb.Text);
+
+        var traffic = await creator.GetFromJsonAsync<JsonElement>(
+            $"/api/traffic?engagementId={setup.Engagement.Id:D}", JsonOptions);
+        Assert.Equal(1, traffic.GetProperty("total").GetInt32());
+        var flow = Assert.Single(traffic.GetProperty("items").EnumerateArray());
+        Assert.Equal("127.0.0.1", flow.GetProperty("host").GetString());
+        Assert.DoesNotContain(
+            "secret-token",
+            flow.GetProperty("redactedRequestHeaders").GetString(),
+            StringComparison.Ordinal);
+    }
+
+    private static string WebPayload(int port) => $$"""
+        {
+          "flows": [
+            {
+              "method": "GET",
+              "url": "http://127.0.0.1:{{port}}/",
+              "host": "127.0.0.1",
+              "port": {{port}},
+              "statusCode": 200,
+              "contentType": "text/html",
+              "responseSizeBytes": 120,
+              "requestHeaders": { "Authorization": "Bearer secret-token" },
+              "responseHeaders": { "Set-Cookie": "session=secret-cookie" },
+              "responseBodyExcerpt": "<html>ok</html>"
+            }
+          ],
+          "observations": [],
+          "candidateFindings": [],
+          "discoveredEndpoints": []
+        }
+        """;
+
+    private static async Task<UrlEngagementSetupResponse> CreateFromUrlAsync(
+        HttpClient client,
+        string targetUrl)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var response = await client.PostAsJsonAsync(
+            "/api/governance/engagements/from-url",
+            new CreateUrlEngagementRequest(
+                targetUrl,
+                null,
+                "Example Customer Security",
+                new string('d', 64),
+                "signature-id=m17",
+                now.AddHours(-1),
+                now.AddHours(2),
+                "UTC"),
+            JsonOptions);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<UrlEngagementSetupResponse>(JsonOptions))!;
+    }
+
+    private static async Task ApproveEngagementAndRoeAsync(
+        HttpClient creator,
+        HttpClient reviewer,
+        UrlEngagementSetupResponse setup)
+    {
+        var id = setup.Engagement.Id;
+        await EnsureSuccessAsync(await creator.PostAsJsonAsync(
+            $"/api/governance/engagements/{id}/submit", new { }, JsonOptions));
+        await EnsureSuccessAsync(await reviewer.PostAsJsonAsync(
+            $"/api/governance/engagements/{id}/approve", new { }, JsonOptions));
+        await EnsureSuccessAsync(await reviewer.PostAsJsonAsync(
+            $"/api/governance/engagements/{id}/roe/{setup.DraftRoe.Version}/approve", new { }, JsonOptions));
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        Assert.True(
+            response.IsSuccessStatusCode,
+            $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+    }
+
+    private static async Task<HttpClient> McpClientAsync(
+        WebApplicationFactory<Program> custom,
+        string tenant,
+        IReadOnlySet<Capability> capabilities)
+    {
+        using var scope = custom.Services.CreateScope();
+        var created = await scope.ServiceProvider
+            .GetRequiredService<ApiKeyService>()
+            .CreateAsync(
+                tenant,
+                "mcp-ingest-test",
+                capabilities,
+                null,
+                new ActorContext("admin", AuditActorCategory.Human),
+                Guid.NewGuid().ToString("N"));
+
+        var client = custom.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", created.PlaintextKey);
+        return client;
+    }
+
+    private static HttpClient Client(
+        WebApplicationFactory<Program> custom,
+        string actor,
+        string tenant)
+    {
+        var client = custom.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-Actor-Id", actor);
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-Tenant-Id", tenant);
+        return client;
+    }
+
+    private static async Task<CallOutcome> CallToolAsync(
+        HttpClient client,
+        string name,
+        object arguments)
+    {
+        var response = await client.PostAsJsonAsync(
+            "/mcp",
+            new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name, arguments } },
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var result = document.RootElement.GetProperty("result");
+        var isError = result.TryGetProperty("isError", out var isErrorElement)
+            && isErrorElement.GetBoolean();
+        var content = result.GetProperty("content");
+        var text = content.GetArrayLength() > 0
+            ? content[0].GetProperty("text").GetString() ?? string.Empty
+            : string.Empty;
+        return new CallOutcome(isError, text);
+    }
+
+    private static string NewTenant() => $"tenant-{Guid.NewGuid():N}";
+
+    private sealed record CallOutcome(bool IsError, string Text);
+
+    private sealed class QueuedDispatcher : IGovernedToolDispatcher
+    {
+        private readonly Queue<ToolDispatchResult> _results = new();
+
+        public void Enqueue(ToolDispatchResult result) => _results.Enqueue(result);
+
+        public Task<ToolDispatchResult> InvokeAsync(
+            string tenantId,
+            Guid engagementId,
+            string toolName,
+            JsonElement arguments,
+            ActorContext actor,
+            string correlationId,
+            Guid? approvalId = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(_results.Dequeue());
+    }
 }

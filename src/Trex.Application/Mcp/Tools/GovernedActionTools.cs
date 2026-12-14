@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Trex.Application.Agent;
 using Trex.Application.Engagements;
 using Trex.Application.Governance;
 using Trex.Application.Identity;
@@ -12,9 +13,13 @@ namespace Trex.Application.Mcp.Tools;
 /// <summary>
 /// Governed action tool: executes an allowlisted assessment tool exclusively through
 /// <see cref="IGovernedToolDispatcher"/>, which enforces scope, approval, stop state, rate
-/// limits, evidence capture, and audit. Agents can never bypass that path.
+/// limits, evidence capture, and audit. Agents can never bypass that path. Allowed
+/// <c>web.*</c> output is additionally ingested into redacted traffic, the graph, and
+/// <c>Proposed</c> findings by <see cref="WebAssessmentResultIngestor"/>.
 /// </summary>
-public sealed class RunToolTool(IGovernedToolDispatcher dispatcher) : McpGovernedToolBase
+public sealed class RunToolTool(
+    IGovernedToolDispatcher dispatcher,
+    WebAssessmentResultIngestor? ingestor = null) : McpGovernedToolBase
 {
     public override string Name => "trex.run_tool";
 
@@ -51,6 +56,7 @@ public sealed class RunToolTool(IGovernedToolDispatcher dispatcher) : McpGoverne
         }
 
         var approvalId = ReadOptionalGuid(arguments, "approvalId");
+        var correlationId = Guid.NewGuid().ToString("N");
 
         var result = await dispatcher
             .InvokeAsync(
@@ -59,26 +65,65 @@ public sealed class RunToolTool(IGovernedToolDispatcher dispatcher) : McpGoverne
                 toolName,
                 toolArguments.Value,
                 context.Actor,
-                Guid.NewGuid().ToString("N"),
+                correlationId,
                 approvalId,
                 cancellationToken)
             .ConfigureAwait(false);
 
+        WebAssessmentIngestSummary? ingestSummary = null;
+        if (result.Outcome == ToolDispatchOutcome.Allowed
+            && result.Execution is not null
+            && ingestor is not null
+            && toolName.StartsWith("web.", StringComparison.Ordinal))
+        {
+            ingestSummary = await ingestor
+                .IngestAsync(
+                    context.TenantId,
+                    engagementId.Value,
+                    toolName,
+                    result.Execution,
+                    context.Actor,
+                    correlationId,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         return result.Outcome switch
         {
-            ToolDispatchOutcome.Allowed => McpResult.Ok(new
+            ToolDispatchOutcome.Allowed => AllowedResult(result, ingestSummary),
+            ToolDispatchOutcome.RequireApproval => McpResult.Error($"Approval required: {result.Reason}"),
+            ToolDispatchOutcome.Denied => McpResult.Error($"Denied: {result.Reason}"),
+            _ => McpResult.Error($"Failed: {result.Reason}")
+        };
+    }
+
+    private static CallToolResult AllowedResult(
+        ToolDispatchResult result,
+        WebAssessmentIngestSummary? ingestSummary) =>
+        ingestSummary is null
+            ? McpResult.Ok(new
             {
                 outcome = "allowed",
                 toolName = result.ToolName,
                 toolVersion = result.ToolVersion,
                 output = result.Execution?.Output,
                 evidenceReferences = result.Execution?.EvidenceReferences
-            }),
-            ToolDispatchOutcome.RequireApproval => McpResult.Error($"Approval required: {result.Reason}"),
-            ToolDispatchOutcome.Denied => McpResult.Error($"Denied: {result.Reason}"),
-            _ => McpResult.Error($"Failed: {result.Reason}")
-        };
-    }
+            })
+            : McpResult.Ok(new
+            {
+                outcome = "allowed",
+                toolName = result.ToolName,
+                toolVersion = result.ToolVersion,
+                output = result.Execution?.Output,
+                evidenceReferences = result.Execution?.EvidenceReferences,
+                ingestSummary = new
+                {
+                    accepted = ingestSummary.Accepted,
+                    ingestSummary.FlowsPersisted,
+                    ingestSummary.EndpointsAdded,
+                    ingestSummary.FindingsProposed
+                }
+            });
 
     private static JsonElement? ParseArguments(string? raw)
     {

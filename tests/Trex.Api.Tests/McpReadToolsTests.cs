@@ -94,6 +94,74 @@ public sealed class McpReadToolsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Engagement_context_is_tenant_scoped_and_never_exposes_roe_secrets()
+    {
+        var tenant = NewTenant();
+        var engagementId = await SeedEngagementAsync(tenant, "Context Engagement");
+        using var client = await McpClientAsync(
+            tenant, new HashSet<Capability> { Capability.ReadEvidence });
+
+        var context = await CallToolAsync(
+            client, "trex.get_engagement_context", new { engagementId = engagementId.ToString("D") });
+
+        Assert.False(context.IsError);
+        Assert.Contains("hasApprovedRoe", context.Text);
+        Assert.Contains("permittedActionClasses", context.Text);
+        Assert.Contains("scopeRulesCount", context.Text);
+        Assert.DoesNotContain("DocumentHash", context.Text);
+        Assert.DoesNotContain("SignatureMetadata", context.Text);
+
+        using var other = await McpClientAsync(
+            NewTenant(), new HashSet<Capability> { Capability.ReadEvidence });
+        var crossTenant = await CallToolAsync(
+            other, "trex.get_engagement_context", new { engagementId = engagementId.ToString("D") });
+        Assert.True(crossTenant.IsError);
+        Assert.Equal("Engagement not found.", crossTenant.Text);
+    }
+
+    [Fact]
+    public async Task List_tools_and_traffic_are_empty_for_a_new_engagement()
+    {
+        var tenant = NewTenant();
+        var engagementId = await SeedEngagementAsync(tenant, "Empty Engagement");
+        using var client = await McpClientAsync(
+            tenant, new HashSet<Capability> { Capability.ReadEvidence });
+
+        var tools = await CallToolAsync(
+            client, "trex.list_tools", new { engagementId = engagementId.ToString("D") });
+        Assert.False(tools.IsError);
+        Assert.Equal("[]", tools.Text);
+
+        var traffic = await CallToolAsync(
+            client, "trex.list_traffic", new { engagementId = engagementId.ToString("D") });
+        Assert.False(traffic.IsError);
+        Assert.Contains("\"total\":0", traffic.Text);
+
+        var invalidPage = await CallToolAsync(
+            client,
+            "trex.list_traffic",
+            new { engagementId = engagementId.ToString("D"), pageSize = 51 });
+        Assert.True(invalidPage.IsError);
+    }
+
+    [Fact]
+    public async Task New_read_tools_require_read_evidence()
+    {
+        var tenant = NewTenant();
+        var engagementId = await SeedEngagementAsync(tenant, "Guarded Engagement");
+        using var client = await McpClientAsync(
+            tenant, new HashSet<Capability> { Capability.RunEngagement });
+
+        foreach (var tool in new[] { "trex.get_engagement_context", "trex.list_tools", "trex.list_traffic" })
+        {
+            var result = await CallToolAsync(
+                client, tool, new { engagementId = engagementId.ToString("D") });
+            Assert.True(result.IsError);
+            Assert.Equal("Not authorized.", result.Text);
+        }
+    }
+
+    [Fact]
     public async Task Unknown_schema_field_is_rejected()
     {
         var tenant = NewTenant();
