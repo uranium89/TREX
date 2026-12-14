@@ -181,6 +181,19 @@ else
         }));
 }
 builder.Services.AddTrexAgentRuntime();
+builder.Services.AddScoped<Trex.Application.Agent.WebAssessmentResultIngestor>();
+var assessmentRunner = new Trex.Application.Agent.AssessmentRunnerOptions
+{
+    Enabled = builder.Configuration.GetValue("AssessmentRunner:Enabled", false),
+    PollIntervalSeconds = builder.Configuration.GetValue("AssessmentRunner:PollIntervalSeconds", 5),
+    AllowDeterministicFallback = builder.Configuration.GetValue(
+        "AssessmentRunner:AllowDeterministicFallback", true)
+};
+builder.Services.AddSingleton(assessmentRunner);
+if (assessmentRunner.Enabled)
+{
+    builder.Services.AddHostedService<Trex.Infrastructure.Agent.EngagementRunnerHostedService>();
+}
 builder.Services.AddTrexTraces();
 builder.Services.AddHealthChecks();
 

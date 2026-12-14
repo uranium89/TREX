@@ -36,6 +36,39 @@ public sealed class PlannerTriggerBuffer
     }
 
     public bool TryDequeue(out PlannerTrigger? trigger) => _queue.TryDequeue(out trigger);
+
+    /// <summary>
+    /// Dequeues the first trigger for one engagement, re-queueing unrelated entries. The
+    /// buffer is in-process and best-effort; durable plan idempotency covers replays.
+    /// </summary>
+    public bool TryDequeue(
+        string tenantId,
+        Guid engagementId,
+        out PlannerTrigger? trigger)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        trigger = null;
+        var count = _queue.Count;
+        for (var index = 0; index < count; index++)
+        {
+            if (!_queue.TryDequeue(out var candidate) || candidate is null)
+            {
+                continue;
+            }
+
+            if (trigger is null
+                && string.Equals(candidate.TenantId, tenantId, StringComparison.Ordinal)
+                && candidate.EngagementId == engagementId)
+            {
+                trigger = candidate;
+                continue;
+            }
+
+            _queue.Enqueue(candidate);
+        }
+
+        return trigger is not null;
+    }
 }
 
 /// <summary>
@@ -59,6 +92,25 @@ public sealed class PlannerTriggerService
     public async Task<PlanResult?> ProcessNextAsync(CancellationToken cancellationToken = default)
     {
         if (!_queue.TryDequeue(out var trigger) || trigger is null)
+        {
+            return null;
+        }
+
+        return await _planner.PlanAsync(
+            trigger.TenantId,
+            trigger.EngagementId,
+            trigger.Request,
+            trigger.Actor,
+            trigger.CorrelationId,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PlanResult?> ProcessNextForAsync(
+        string tenantId,
+        Guid engagementId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_queue.TryDequeue(tenantId, engagementId, out var trigger) || trigger is null)
         {
             return null;
         }

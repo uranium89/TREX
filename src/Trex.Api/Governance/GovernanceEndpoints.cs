@@ -92,8 +92,9 @@ internal static class GovernanceEndpoints
 
         group.MapPost("/engagements/{id:guid}/start", (
                 Guid id, TransitionRequest request, HttpContext http,
-                EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Start, request, engagements, roe, clock));
+                EngagementService engagements, RoeService roe, IClock clock,
+                PlannerTriggerService triggers, IEngagementWorkspaceService workspace) =>
+            TransitionAsync(http, id, EngagementTransitionKind.Start, request, engagements, roe, clock, triggers, workspace));
 
         group.MapPost("/engagements/{id:guid}/pause", (
                 Guid id, TransitionRequest request, HttpContext http,
@@ -102,8 +103,9 @@ internal static class GovernanceEndpoints
 
         group.MapPost("/engagements/{id:guid}/resume", (
                 Guid id, TransitionRequest request, HttpContext http,
-                EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Resume, request, engagements, roe, clock));
+                EngagementService engagements, RoeService roe, IClock clock,
+                PlannerTriggerService triggers, IEngagementWorkspaceService workspace) =>
+            TransitionAsync(http, id, EngagementTransitionKind.Resume, request, engagements, roe, clock, triggers, workspace));
 
         group.MapPost("/engagements/{id:guid}/complete", (
                 Guid id, TransitionRequest request, HttpContext http,
@@ -114,6 +116,9 @@ internal static class GovernanceEndpoints
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
             TransitionAsync(http, id, EngagementTransitionKind.Abort, request, engagements, roe, clock));
+
+        group.MapPost("/engagements/{id:guid}/run-cycle", RunCycleAsync);
+        group.MapGet("/engagements/{id:guid}/runner-status", RunnerStatusAsync);
 
         group.MapGet("/engagements/{id:guid}/roe", ListRoeAsync);
         group.MapPost("/engagements/{id:guid}/roe", CreateRoeAsync);
@@ -568,7 +573,9 @@ internal static class GovernanceEndpoints
         TransitionRequest request,
         EngagementService engagements,
         RoeService roe,
-        IClock clock)
+        IClock clock,
+        PlannerTriggerService? triggers = null,
+        IEngagementWorkspaceService? workspace = null)
     {
         var caller = ApiCaller.From(http);
         var correlationId = Guid.NewGuid().ToString("N");
@@ -596,7 +603,77 @@ internal static class GovernanceEndpoints
             authorization,
             http.RequestAborted);
 
+        if (kind is EngagementTransitionKind.Start or EngagementTransitionKind.Resume
+            && triggers is not null
+            && workspace is not null)
+        {
+            var targetUrl = await workspace
+                .GetTargetUrlAsync(caller.TenantId, id, http.RequestAborted)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(targetUrl))
+            {
+                triggers.Enqueue(
+                    PlannerTriggerKind.EngagementStateChanged,
+                    caller.TenantId,
+                    id,
+                    new PlanRequest(targetUrl, $"Assess {targetUrl}", "runner-v1", []),
+                    caller.Actor,
+                    correlationId);
+            }
+        }
+
         return Results.Ok(GovernanceMapper.ToListItem(engagement));
+    }
+
+    private static async Task<IResult> RunCycleAsync(
+        Guid id,
+        HttpContext http,
+        EngagementRunnerCoordinator runner,
+        CancellationToken cancellationToken)
+    {
+        if (DenyRunner(http) is { } denied)
+        {
+            return denied;
+        }
+
+        var caller = ApiCaller.From(http);
+        var summary = await runner
+            .RunCycleAsync(
+                caller.TenantId,
+                id,
+                caller.Actor,
+                Guid.NewGuid().ToString("N"),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return summary.Status == RunnerCycleStatus.Blocked
+            ? Results.Problem(title: summary.Reason, statusCode: StatusCodes.Status409Conflict)
+            : Results.Ok(summary);
+    }
+
+    private static async Task<IResult> RunnerStatusAsync(
+        Guid id,
+        HttpContext http,
+        EngagementRunnerCoordinator runner,
+        CancellationToken cancellationToken)
+    {
+        var caller = ApiCaller.From(http);
+        return Results.Ok(
+            await runner.GetStatusAsync(caller.TenantId, id, cancellationToken)
+                .ConfigureAwait(false));
+    }
+
+    private static IResult? DenyRunner(HttpContext http)
+    {
+        if (http.Items[IdentityEndpoints.UserItemKey] is not AuthenticatedUser user)
+        {
+            return null;
+        }
+
+        return user.Has(Capability.RunEngagement)
+            ? null
+            : Results.Problem(
+                title: "Running an assessment requires RunEngagement.",
+                statusCode: StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> ListRoeAsync(

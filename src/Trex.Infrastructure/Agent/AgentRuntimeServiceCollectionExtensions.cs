@@ -18,6 +18,7 @@ public static class AgentRuntimeServiceCollectionExtensions
         services.AddScoped<PlannerService>();
         services.AddScoped<PlannerTriggerService>();
         services.AddScoped<WorkerService>();
+        services.AddScoped<EngagementRunnerCoordinator>();
         return services;
     }
 }
