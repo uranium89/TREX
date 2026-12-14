@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using Trex.Application.Agent;
 using Trex.Application.Llm;
 
 namespace Trex.Infrastructure.Llm;
@@ -41,6 +42,7 @@ public static class LlmServiceCollectionExtensions
             serviceProvider => serviceProvider.GetRequiredService<PiBridgeHttpClient>());
         services.AddSingleton<ILlmProfileClientFactory, LlmProfileClientFactory>();
         services.AddScoped<ILlmProfileResolver, DbLlmProfileResolver>();
+        services.AddScoped<IPiAutonomousRunner, PiBridgeAutonomousRunner>();
 
         services.AddScoped<LlmGateway>();
         return services;
