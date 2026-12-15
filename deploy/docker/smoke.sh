@@ -55,6 +55,9 @@ echo "SPA shell served by the web container."
 curl --fail --silent --show-error "http://127.0.0.1:${web_port}/auth/config" >/dev/null
 echo "API proxying through the web container passed."
 
+curl --fail --silent --show-error "http://127.0.0.1:${web_port}/upstream-health" >/dev/null
+echo "Web upstream readiness passed."
+
 response="$(curl --fail --silent --show-error \
   --request POST \
   --header 'Content-Type: application/json' \
@@ -74,5 +77,57 @@ curl --fail --silent --show-error \
   --header 'X-Tenant-Id: compose-smoke' \
   "http://127.0.0.1:${api_port}/api/governance/engagements/${engagement_id}" >/dev/null
 echo "Persistence check passed across a stack restart."
+
+# Fail-fast: with a dead upstream the web container must report unhealthy,
+# /health must stay 200, /upstream-health must return 503, and proxied routes
+# must render the actionable 502 page. Short healthcheck timings keep this fast.
+echo "Checking fail-fast behavior with a dead API upstream..."
+dead_override="$(mktemp)"
+cat >"$dead_override" <<'EOF'
+services:
+  web:
+    environment:
+      TREX_API_UPSTREAM: http://127.0.0.1:9
+    healthcheck:
+      interval: 2s
+      timeout: 2s
+      retries: 2
+      start_period: 0s
+EOF
+compose_dead=(docker compose --profile ui -f compose.yaml -f "$dead_override")
+"${compose_dead[@]}" up --detach --no-deps --force-recreate web
+rm -f "$dead_override"
+
+curl --fail --silent --show-error "http://127.0.0.1:${web_port}/health" >/dev/null
+upstream_code="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${web_port}/upstream-health")"
+[[ "$upstream_code" == "503" ]] || {
+  echo "Expected /upstream-health to return 503 with a dead upstream (got ${upstream_code})." >&2
+  exit 1
+}
+
+body="$(mktemp)"
+proxy_code="$(curl --silent --output "$body" --write-out '%{http_code}' "http://127.0.0.1:${web_port}/auth/config")"
+[[ "$proxy_code" == "502" ]] || {
+  echo "Expected /auth/config to return 502 with a dead upstream (got ${proxy_code})." >&2
+  exit 1
+}
+grep -q "TREX API unreachable" "$body" || {
+  echo "Expected the actionable 502 guidance page on /auth/config." >&2
+  exit 1
+}
+rm -f "$body"
+
+web_container="$("${compose[@]}" ps --format '{{.Name}}' web)"
+health=""
+for _ in $(seq 1 30); do
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$web_container" 2>/dev/null || true)"
+  [[ "$health" == "unhealthy" ]] && break
+  sleep 1
+done
+[[ "$health" == "unhealthy" ]] || {
+  echo "Expected the web container to become unhealthy with a dead upstream (got ${health:-none})." >&2
+  exit 1
+}
+echo "Fail-fast checks passed: web unhealthy, /health 200, /upstream-health 503, actionable 502 page."
 
 echo "Compose smoke test passed."

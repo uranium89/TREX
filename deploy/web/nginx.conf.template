@@ -26,6 +26,39 @@ server {
         return 200 '{"status":"healthy"}';
     }
 
+    # Upstream readiness: proxies the API's liveness endpoint so the container
+    # healthcheck reflects whether the API upstream is reachable, not just
+    # whether nginx is running. Returns 200 when the upstream answers and 503
+    # when it does not; no API data beyond the upstream /health status is
+    # exposed and the route is unauthenticated.
+    location = /upstream-health {
+        access_log off;
+        proxy_pass ${TREX_API_UPSTREAM}/health;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Connection "";
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 2s;
+        proxy_send_timeout 2s;
+        proxy_next_upstream off;
+        proxy_intercept_errors on;
+        error_page 502 503 504 = @upstream_unavailable;
+    }
+
+    location @upstream_unavailable {
+        access_log off;
+        default_type application/json;
+        return 503 '{"status":"upstream-unavailable"}';
+    }
+
+    # Actionable page when the API upstream is unreachable (for example the
+    # ADR 0047 host-API topology without the host Trex.Api running).
+    error_page 502 /502.html;
+
+    location = /502.html {
+        internal;
+    }
+
     location /api/ {
         proxy_pass ${TREX_API_UPSTREAM};
         proxy_http_version 1.1;

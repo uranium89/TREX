@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TREX API unreachable</title>
+</head>
+<body>
+  <main>
+    <h1>TREX API unreachable</h1>
+    <p>The web UI cannot reach the TREX API upstream.</p>
+    <p>If you run the ADR 0047 host-API topology, start the host Trex.Api (port 8090)
+      or unset the Compose override.</p>
+    <p>For the default containerized topology, check the <code>api</code> service:
+      <code>docker compose ps</code> and <code>docker compose logs api</code>.</p>
+  </main>
+</body>
+</html>
