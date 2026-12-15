@@ -1,0 +1,27 @@
+# Opt-in Compose override for the ADR 0047 local evaluation topology:
+# Trex.Api runs on the host (127.0.0.1:8090) and the web container proxies to it.
+# See docs/operations/docker-compose.md and docs/adr/0047-governed-web-assessment-runtime.md.
+#
+# Usage (from the repository root, with TREX_DB_PASSWORD set in .env):
+#   docker compose -f compose.yaml -f deploy/compose/compose.hostapi.yaml up -d db
+#   deploy/tools/run-host-api.sh
+#   docker compose -f compose.yaml -f deploy/compose/compose.hostapi.yaml up -d --no-deps web
+#
+# Prerequisite: the host-api launch profile and deploy/tools/run-host-api.sh (#313).
+#
+# This file is NOT auto-loaded by `docker compose up`: Compose only auto-loads
+# docker-compose.override.yml from the project directory.
+#
+# LOCAL EVALUATION ONLY. The host API and its MCP endpoint bind to 127.0.0.1;
+# never use this topology on a network-exposed host.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"
+  web:
+    environment:
+      TREX_API_UPSTREAM: http://host.docker.internal:8090
+    # Docker Desktop resolves host.docker.internal automatically; Docker Engine
+    # on Linux needs the host-gateway mapping. It is harmless on Desktop.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -483,3 +483,7 @@ $RECYCLE.BIN/
 
 # Local SBOM output
 artifacts/
+
+# Compose auto-loads override files. The committed host-API topology lives in
+# deploy/compose/compose.hostapi.yaml; keep local overrides out of git.
+docker-compose.override.yml
