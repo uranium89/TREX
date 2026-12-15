@@ -134,13 +134,16 @@ services:
     ports:
       - "127.0.0.1:${TREX_WEB_PORT:-8081}:8080"
     healthcheck:
+      # Exercises the API upstream, not just nginx: "unhealthy" here means the
+      # API is unreachable, while the static /health route still distinguishes
+      # "nginx is up".
       test:
         - CMD
         - wget
         - -q
         - -O
         - /dev/null
-        - http://127.0.0.1:8080/health
+        - http://127.0.0.1:8080/upstream-health
       interval: 10s
       timeout: 3s
       retries: 12

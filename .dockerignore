@@ -8,6 +8,7 @@ deploy/web/*
 !deploy/web/nginx.conf.template
 !deploy/web/nginx.conf
 !deploy/web/docker-entrypoint.sh
+!deploy/web/502.html
 docs
 tests
 tools

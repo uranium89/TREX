@@ -24,6 +24,8 @@ COPY deploy/web/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/web/nginx.conf /usr/local/etc/nginx.conf
 COPY deploy/web/docker-entrypoint.sh /usr/local/bin/trex-entrypoint.sh
 COPY --from=build /frontend/dist /usr/share/nginx/html
+# Actionable page served on 502 when the API upstream is unreachable.
+COPY deploy/web/502.html /usr/share/nginx/html/502.html
 USER root
 RUN chmod 0755 /usr/local/bin/trex-entrypoint.sh
 
