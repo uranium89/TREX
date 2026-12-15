@@ -38,6 +38,24 @@ Point any Streamable HTTP MCP client at `/mcp` with a Bearer key:
 }
 ```
 
+## Which port does the MCP endpoint use?
+
+The MCP endpoint is served by whichever `Trex.Api` instance is running. Agent client
+configuration must match that instance:
+
+| Topology | MCP endpoint |
+| --- | --- |
+| Containerized API (`docker compose up`, default) | `http://127.0.0.1:8080/mcp` |
+| Host-run API (ADR 0047 local evaluation, `deploy/tools/run-host-api.sh`) | `http://127.0.0.1:8090/mcp` |
+
+A mismatch appears as a connection-refused error in the MCP client, not as a server-side
+error, so check the port first when an agent cannot connect. The same Bearer agent key works
+with either endpoint; keep it out of URLs and logs (in `.env` it is `TREX_MCP_API_KEY`, and
+it is never committed). Both endpoints are loopback only; never expose them beyond
+`127.0.0.1`. See
+[docker-compose.md](docker-compose.md#local-evaluation-topology-host-run-api-adr-0047) for
+the host-run topology.
+
 ## Available tools
 
 Read (require `ReadEvidence`, audit requires `ViewAudit`): `trex.list_engagements`,

@@ -107,10 +107,57 @@ session (`auth.json`). There is no published host port: the API reaches the brid
 [ADR 0048](../adr/0048-pi-autonomous-harness-sidecar.md) and
 [llm.md](../llm.md).
 
+## Local evaluation topology (host-run API, ADR 0047)
+
+The default stack runs the API in a container. The [ADR 0047](../adr/0047-governed-web-assessment-runtime.md)
+local evaluation topology instead runs `Trex.Api` on the host (Docker-sandbox assessment
+mode needs the host Docker CLI and the host-side egress proxy) and lets the web container
+proxy to it. It is committed as the optional override
+[`deploy/compose/compose.hostapi.yaml`](../../deploy/compose/compose.hostapi.yaml), which
+plain `docker compose up` does **not** load.
+
+- **Use it when** you are evaluating Docker-sandbox assessment mode, which needs the host
+  Docker CLI and the host-side egress proxy.
+- **Do not use it** for plain development: the default containerized `api` service is
+  simpler and isolated. This topology is for local evaluation only and must stay on
+  `127.0.0.1`.
+
+| Endpoint | Containerized default | Host-run topology (ADR 0047) |
+| --- | --- | --- |
+| API | `http://127.0.0.1:8080` | `http://127.0.0.1:8090` (host process) |
+| Web UI | `http://127.0.0.1:8081` | `http://127.0.0.1:8081` |
+| PostgreSQL | not published | `127.0.0.1:5433` |
+
+Startup order, from the repository root with `TREX_DB_PASSWORD` set in `.env`:
+
+```sh
+# 1. PostgreSQL published on 127.0.0.1:5433 for the host API.
+docker compose -f compose.yaml -f deploy/compose/compose.hostapi.yaml up -d db
+
+# 2. Trex.Api on the host, bound to 127.0.0.1:8090 (loops until Ctrl-C).
+deploy/tools/run-host-api.sh
+
+# 3. Web container proxying to the host API. --no-deps skips the containerized
+#    api service, which this topology does not use.
+docker compose -f compose.yaml -f deploy/compose/compose.hostapi.yaml up -d --no-deps web
+```
+
+Omitting `--no-deps` also starts the containerized `api` service; that is harmless but
+unnecessary here. The override maps `host.docker.internal` to the Docker host gateway.
+Docker Desktop routes that name to the host loopback, where the API listens; on Docker
+Engine for Linux it resolves to the bridge gateway, which cannot reach a loopback-only API.
+Use Docker Desktop for this topology (or a bridge-reachable forwarder) and never widen the
+API bind beyond `127.0.0.1`.
+
+The web healthcheck probes the API upstream, so with the host API stopped
+`docker compose ps` reports `web` as **unhealthy** instead of serving 502s at sign-in.
+
 ## Network exposure
 
-- PostgreSQL has no host port mapping.
+- PostgreSQL has no host port mapping by default.
 - The API and web UI bind to `127.0.0.1` by default.
+- The ADR 0047 host-run topology additionally publishes PostgreSQL on `127.0.0.1:5433`
+  and the host API on `127.0.0.1:8090`; both are loopback-only and for local evaluation.
 - Do not publish the database or internal worker/proxy ports.
 - Remote exposure is an explicit opt-in: put a TLS-terminating reverse proxy in front of the
   localhost ports, keep OIDC enabled, and review the firewall/network policy. The Compose
@@ -141,6 +188,7 @@ docker compose logs -f db
 | --- | --- |
 | API 401/403 | OIDC settings are correct, or the local fallback is explicitly enabled and the client sends the expected identity headers. |
 | API unhealthy | `docker compose logs api`; confirm `TREX_DB_PASSWORD` matches and the database is healthy. |
+| Web unhealthy / 502 at login | The API upstream is unreachable. In the host-run topology, start `deploy/tools/run-host-api.sh` (port `8090`) or unset the host-API override / a local `docker-compose.override.yml`; in the default topology check `docker compose logs api`. `curl http://127.0.0.1:8081/health` still returns 200 when only nginx is up. |
 | Web 401 from API | The UI uses header identity; configure OIDC or enable the localhost-only fallback. |
 | Port already in use | Change `TREX_API_PORT` / `TREX_WEB_PORT` in `.env`. |
 | Migration failure | Back up first, inspect logs, and see the upgrade/rollback section. Never run concurrent migrations. |
