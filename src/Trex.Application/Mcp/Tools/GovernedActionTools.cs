@@ -106,7 +106,7 @@ public sealed class RunToolTool(
                 outcome = "allowed",
                 toolName = result.ToolName,
                 toolVersion = result.ToolVersion,
-                output = result.Execution?.Output,
+                output = FrameToolOutput(result.Execution?.Output),
                 evidenceReferences = result.Execution?.EvidenceReferences
             })
             : McpResult.Ok(new
@@ -114,7 +114,7 @@ public sealed class RunToolTool(
                 outcome = "allowed",
                 toolName = result.ToolName,
                 toolVersion = result.ToolVersion,
-                output = result.Execution?.Output,
+                output = FrameToolOutput(result.Execution?.Output),
                 evidenceReferences = result.Execution?.EvidenceReferences,
                 ingestSummary = new
                 {
@@ -124,6 +124,15 @@ public sealed class RunToolTool(
                     ingestSummary.FindingsProposed
                 }
             });
+
+    /// <summary>
+    /// Tool output is target-derived and untrusted: it reaches the agent only as a
+    /// nonce-tagged, redacted, bounded data frame.
+    /// </summary>
+    private static string? FrameToolOutput(string? output) =>
+        output is null
+            ? null
+            : UntrustedContentPolicy.Frame("tool-output", output, maxLength: 16_000).FramedText;
 
     private static JsonElement? ParseArguments(string? raw)
     {

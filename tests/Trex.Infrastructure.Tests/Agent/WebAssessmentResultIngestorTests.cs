@@ -115,6 +115,37 @@ public sealed class WebAssessmentResultIngestorTests
     }
 
     [Fact]
+    public async Task Flow_url_must_match_the_scope_checked_host_and_port()
+    {
+        var harness = CreateHarness();
+        var payload = Payload().Replace(
+            "http://target.test:8080/", "http://other.test:9999/", StringComparison.Ordinal);
+
+        var summary = await harness.IngestAsync("web.http_inspect", payload);
+
+        Assert.True(summary.Accepted, summary.RejectionReason);
+        Assert.Empty(harness.Traffic.Flows);
+    }
+
+    [Fact]
+    public async Task Candidate_findings_outside_scope_are_dropped()
+    {
+        var harness = CreateHarness();
+        var candidate = """
+            {"title":"Out of scope","severity":"medium","affectedHost":"other.test",
+             "affectedPort":8080,"description":"No CSP.","evidenceQuote":"HTTP/1.1 200 OK"}
+            """;
+
+        var summary = await harness.IngestAsync(
+            "web.http_inspect",
+            Payload(findings: $"[{candidate}]"));
+
+        Assert.Equal(0, summary.FindingsProposed);
+        Assert.Equal(1, summary.DeniedHosts);
+        Assert.Empty(harness.Findings.Findings);
+    }
+
+    [Fact]
     public async Task Candidate_findings_are_proposed_and_deduplicated()
     {
         var harness = CreateHarness();
@@ -346,6 +377,14 @@ public sealed class WebAssessmentResultIngestorTests
             string tenantId, IReadOnlyList<Guid> flowIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<RecordedHttpFlow>>(
                 Flows.Where(flow => flowIds.Contains(flow.Id)).ToArray());
+
+        public Task<IReadOnlyList<Guid>> ListEngagementIdsAsync(
+            string tenantId, string? host, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>(
+                Flows.Where(flow => host is null || flow.Host == host)
+                    .Select(flow => flow.EngagementId)
+                    .Distinct()
+                    .ToArray());
     }
 
     private sealed class FakeGraphRepository : IGraphRepository

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Trex.Api.Security;
+namespace Trex.Application.Security;
 
 public static class OutboundUrlGuard
 {
