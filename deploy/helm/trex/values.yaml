@@ -101,12 +101,12 @@ existingSecret: trex-secrets
 
 networkPolicy:
   enabled: true
-  ingress:
-    - from:
-        - namespaceSelector: {}
-      ports:
-        - protocol: TCP
-          port: 8080
+  # Namespace of the ingress controller allowed to reach the API and web pods.
+  # The release's own pods can always reach each other (web -> API).
+  # Set to an empty string to drop the ingress-controller rule.
+  ingressControllerNamespace: ingress-nginx
+  # Additional ingress rules for this release's pods.
+  ingress: []
   egress:
     # DNS is required to resolve PostgreSQL, OIDC, Vault, and provider endpoints.
     - to:
