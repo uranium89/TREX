@@ -1,9 +1,11 @@
 using System.Text.Json;
 
+using Trex.Application.Engagements;
 using Trex.Application.Export;
 using Trex.Application.Findings;
 using Trex.Application.Identity;
 using Trex.Application.Time;
+using Trex.Domain.Engagements;
 using Trex.Domain.Evidence;
 using Trex.Domain.Findings;
 
@@ -69,6 +71,15 @@ public sealed class FindingExportServiceTests
     }
 
     [Fact]
+    public async Task Export_for_an_engagement_outside_the_tenant_is_not_found()
+    {
+        var service = CreateService();
+
+        await Assert.ThrowsAsync<EngagementNotFoundException>(
+            () => service.ExportJsonAsync(Admin, "tenant-a", Guid.NewGuid()));
+    }
+
+    [Fact]
     public void OpenApi_document_is_valid_json_and_documents_the_export()
     {
         using var document = JsonDocument.Parse(ExportOpenApi.Json);
@@ -78,7 +89,30 @@ public sealed class FindingExportServiceTests
     }
 
     private static FindingExportService CreateService() =>
-        new(new FakeFindingRepository(), new RbacAuthorizationService(), new FixedClock());
+        new(new FakeFindingRepository(), new FakeEngagementRepository(),
+            new RbacAuthorizationService(), new FixedClock());
+
+    private sealed class FakeEngagementRepository : IEngagementRepository
+    {
+        public Task<Engagement?> FindAsync(
+            string tenantId, Guid engagementId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Engagement?>(
+                tenantId == "tenant-a" && engagementId == EngagementId
+                    ? Engagement.Rehydrate(
+                        tenantId, engagementId, "lab", EngagementState.Running, Now, Now, "human-1", 0)
+                    : null);
+
+        public Task<IReadOnlyList<Engagement>> ListAsync(
+            string tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Engagement>>([]);
+
+        public Task AddAsync(Engagement engagement, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task SaveAsync(
+            Engagement engagement, long expectedVersion, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
 
     private sealed class FixedClock : IClock
     {

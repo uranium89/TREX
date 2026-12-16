@@ -18,6 +18,7 @@ public sealed class AccountAdminApiTests(ApiFactory factory)
     private static readonly string[] OperatorRole = ["Operator"];
     private static readonly string[] OperatorReviewerRoles = ["Operator", "Reviewer"];
     private static readonly string[] AdminRole = ["Admin"];
+    private static readonly string[] UnknownRole = ["Wizard"];
 
     [Fact]
     public async Task Admin_can_create_list_and_manage_an_account()
@@ -63,6 +64,29 @@ public sealed class AccountAdminApiTests(ApiFactory factory)
             new { email = "x@example.com", displayName = "X", password = Password, roles = OperatorRole },
             JsonOptions);
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unknown_role_is_a_structured_validation_error()
+    {
+        var admin = await AdminClientAsync();
+
+        var response = await admin.PostAsJsonAsync(
+            "/api/identity/accounts",
+            new
+            {
+                email = $"role-{Guid.NewGuid():N}@example.com",
+                displayName = "Bad Role",
+                password = Password,
+                roles = UnknownRole
+            },
+            JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var errors = problem.RootElement.GetProperty("errors").GetProperty("roles");
+        Assert.Contains("Wizard", errors[0].GetString());
+        Assert.Contains("Operator", errors[0].GetString());
     }
 
     [Fact]

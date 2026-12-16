@@ -16,9 +16,9 @@ public sealed record CreateAccountRequest(
     string Email,
     string DisplayName,
     string Password,
-    IReadOnlyList<TrexRole> Roles);
+    IReadOnlyList<string> Roles);
 
-public sealed record UpdateAccountRolesRequest(IReadOnlyList<TrexRole> Roles);
+public sealed record UpdateAccountRolesRequest(IReadOnlyList<string> Roles);
 
 public sealed record IssuedResetTokenView(
     Guid AccountId,

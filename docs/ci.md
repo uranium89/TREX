@@ -22,7 +22,8 @@ protection for `main`:
 `Dependency review` only runs for pull requests. The other checks run for both pushes and
 pull requests.
 
-Container scanning builds the API image from `Dockerfile` and runs the pinned Trivy action
+Container scanning builds the API image from `Dockerfile` and the web image from
+`Dockerfile.web`, then runs the pinned Trivy action
 with the same `.trivyignore.yaml` exception policy as the release workflow. Release tagging
 adds signing, SBOM publication, provenance, and install/upgrade/rollback verification; see
 [`docs/release-engineering/release-process.md`](release-engineering/release-process.md).

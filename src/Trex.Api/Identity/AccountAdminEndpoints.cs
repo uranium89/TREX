@@ -38,6 +38,11 @@ public static class AccountAdminEndpoints
         CancellationToken cancellationToken)
     {
         var user = User(context);
+        if (!TryParseRoles(request.Roles, out var roles, out var rolesError))
+        {
+            return rolesError!;
+        }
+
         try
         {
             var account = await accounts.CreateAsync(
@@ -45,7 +50,7 @@ public static class AccountAdminEndpoints
                 request.Email,
                 request.DisplayName,
                 request.Password,
-                request.Roles,
+                roles,
                 user.Actor,
                 Guid.NewGuid().ToString("N"),
                 cancellationToken);
@@ -76,12 +81,17 @@ public static class AccountAdminEndpoints
         CancellationToken cancellationToken)
     {
         var user = User(context);
+        if (!TryParseRoles(request.Roles, out var roles, out var rolesError))
+        {
+            return rolesError!;
+        }
+
         try
         {
             var account = await accounts.SetRolesAsync(
                 user.TenantId,
                 id,
-                request.Roles.ToHashSet(),
+                roles,
                 user.Actor,
                 Guid.NewGuid().ToString("N"),
                 cancellationToken);
@@ -191,6 +201,38 @@ public static class AccountAdminEndpoints
         {
             return Results.NotFound();
         }
+    }
+
+    /// <summary>
+    /// Parses role names strictly (case-insensitive, no numeric or combined values) and
+    /// returns a structured validation error instead of the empty 400 a binding failure
+    /// produces.
+    /// </summary>
+    private static bool TryParseRoles(
+        IReadOnlyList<string> values,
+        out HashSet<TrexRole> roles,
+        out IResult? error)
+    {
+        roles = [];
+        var known = Enum.GetNames<TrexRole>();
+        var unknown = values
+            .Where(value => !known.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase))
+            .ToArray();
+        if (unknown.Length > 0)
+        {
+            error = Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["roles"] =
+                [
+                    $"Unknown role(s): {string.Join(", ", unknown)}. Valid roles: {string.Join(", ", known)}."
+                ]
+            });
+            return false;
+        }
+
+        roles = values.Select(value => Enum.Parse<TrexRole>(value.Trim(), ignoreCase: true)).ToHashSet();
+        error = null;
+        return true;
     }
 
     private static AuthenticatedUser User(HttpContext context) =>

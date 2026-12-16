@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+
+using Trex.Application.Serialization;
 using Trex.Domain.Engagements;
 using Trex.Domain.Governance;
 using Trex.Domain.Scope;
@@ -114,8 +117,8 @@ public sealed record CreateRoeRequest(
     string AuthorizingParty,
     string DocumentHash,
     string SignatureMetadata,
-    DateTimeOffset ValidFromUtc,
-    DateTimeOffset ValidUntilUtc,
+    [property: JsonConverter(typeof(OffsetRequiredDateTimeOffsetConverter))] DateTimeOffset ValidFromUtc,
+    [property: JsonConverter(typeof(OffsetRequiredDateTimeOffsetConverter))] DateTimeOffset ValidUntilUtc,
     string TimeZoneId,
     IReadOnlyList<string> AllowRules,
     IReadOnlyList<string> DenyRules,

@@ -191,7 +191,7 @@ docker compose logs -f db
 | API 401/403 | OIDC settings are correct, or the local fallback is explicitly enabled and the client sends the expected identity headers. |
 | API unhealthy | `docker compose logs api`; confirm `TREX_DB_PASSWORD` matches and the database is healthy. |
 | Web unhealthy / 502 at login | The API upstream is unreachable. In the host-run topology, start `deploy/tools/run-host-api.sh` (port `8090`) or unset the host-API override / a local `docker-compose.override.yml`; in the default topology check `docker compose logs api`. `curl http://127.0.0.1:8081/health` still returns 200 when only nginx is up. |
-| Web 401 from API | The UI uses header identity; configure OIDC or enable the localhost-only fallback. |
+| Web 401 from API | The UI forwards the identity it has. Local accounts (`Auth__LocalAccountsEnabled`, default `true`) work without OIDC or the header fallback; configure OIDC for single sign-on, or enable the localhost-only header fallback only for development. |
 | Port already in use | Change `TREX_API_PORT` / `TREX_WEB_PORT` in `.env`. |
 | Migration failure | Back up first, inspect logs, and see the upgrade/rollback section. Never run concurrent migrations. |
 | Permission error on `/var/lib/trex` | Recreate the named volume and confirm the image user is `65534:65534`. |
