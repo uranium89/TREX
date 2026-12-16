@@ -17,7 +17,7 @@ RUN dotnet restore src/Trex.Api/Trex.Api.csproj --locked-mode \
         --no-restore \
         /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60 AS runtime
 # Apply the security update that is newer than the base image layer. Pin the exact package
 # versions so a missing package fails the build instead of silently drifting.
 RUN apt-get update \
