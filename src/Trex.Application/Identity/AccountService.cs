@@ -420,6 +420,29 @@ public sealed class AccountService(
         }
     }
 
+    public async Task<int> RevokeSessionsAsync(
+        string tenantId,
+        Guid accountId,
+        ActorContext actor,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        var account = await LoadAsync(tenantId, accountId, cancellationToken).ConfigureAwait(false);
+        var revoked = 0;
+        if (sessions is not null)
+        {
+            revoked = await sessions
+                .RevokeAllAsync(account.TenantId, account.Id.ToString("D"), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await AuditAccountAsync(
+            account, actor, "account.sessions.revoked",
+            $"{revoked} active session(s) revoked by an administrator.",
+            correlationId, AuditOutcome.Allowed, cancellationToken).ConfigureAwait(false);
+        return revoked;
+    }
+
     private async Task RevokeSessionsAsync(Account account, CancellationToken cancellationToken)
     {
         if (sessions is not null)
@@ -447,7 +470,7 @@ public sealed class AccountService(
                 OccurredAtUtc = clock.UtcNow,
                 CorrelationId = correlationId,
                 Outcome = outcome,
-                Reason = reason
+                Reason = $"Account {account.Id:D}: {reason}"
             },
             cancellationToken);
 

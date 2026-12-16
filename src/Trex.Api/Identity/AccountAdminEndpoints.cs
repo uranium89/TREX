@@ -168,19 +168,23 @@ public static class AccountAdminEndpoints
         Guid id,
         HttpContext context,
         AccountService accounts,
-        SessionService sessions,
         CancellationToken cancellationToken)
     {
         var user = User(context);
-        var account = await accounts.FindAsync(user.TenantId, id, cancellationToken);
-        if (account is null)
+        try
+        {
+            var revoked = await accounts.RevokeSessionsAsync(
+                user.TenantId,
+                id,
+                user.Actor,
+                Guid.NewGuid().ToString("N"),
+                cancellationToken);
+            return Results.Ok(new { revoked });
+        }
+        catch (InvalidCredentialsException)
         {
             return Results.NotFound();
         }
-
-        var count = await sessions.RevokeAllAsync(
-            user.TenantId, account.Id.ToString("D"), cancellationToken);
-        return Results.Ok(new { revoked = count });
     }
 
     private static async Task<IResult> MutateAsync(
