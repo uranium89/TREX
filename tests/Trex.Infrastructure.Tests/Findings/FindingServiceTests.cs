@@ -178,7 +178,7 @@ public sealed class FindingServiceTests
         var harness = new Harness("response body");
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<FindingVerificationException>(
             () => harness.Service.VerifyAsync(
@@ -197,7 +197,7 @@ public sealed class FindingServiceTests
         var harness = new Harness("response body", targetHost: "other.lab.example");
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<FindingVerificationException>(
             () => harness.Service.VerifyAsync(
@@ -217,7 +217,7 @@ public sealed class FindingServiceTests
             "response body", workerId: "traffic-inspector", toolName: "traffic.link");
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<FindingVerificationException>(
             () => harness.Service.VerifyAsync(
@@ -250,7 +250,7 @@ public sealed class FindingServiceTests
 
         await Assert.ThrowsAsync<Trex.Domain.Governance.SelfApprovalException>(() =>
             harness.Service.ReviewSeverityAsync(
-                "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review"));
+                "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review"));
     }
 
     [Fact]
