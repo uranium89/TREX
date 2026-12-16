@@ -22,8 +22,10 @@ Report privately through GitHub Security Advisories:
 3. Describe the issue, affected component/version, impact, and a minimal reproduction
    against a local instance.
 
-If GitHub private reporting is unavailable to you, contact the maintainers through
-GitHub and ask for a private advisory channel: `[CONFIRM CONTACT CHANNEL]`.
+If GitHub private reporting is unavailable to you, open a **Private security contact
+request** issue (see the issue chooser) that contains only a request for a private
+channel. Do not include vulnerability details, reproduction steps, or target data in
+that public issue; the maintainers will reply with a private channel.
 
 Please do not include real credentials, tokens, or third-party target data in reports.
 Redact anything you do not own.
