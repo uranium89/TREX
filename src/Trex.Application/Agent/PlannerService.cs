@@ -184,7 +184,10 @@ public sealed class PlannerService
                     IntentId = $"plan:{planKey}",
                     WorkerId = "planner",
                     Profile = request.Profile,
-                    EstimatedOutputTokens = Math.Max(1, request.EstimatedOutputTokens),
+                    MaxOutputTokens = AgentModelLimits.MaxOutputTokens,
+                    EstimatedOutputTokens = Math.Max(
+                        request.EstimatedOutputTokens,
+                        AgentModelLimits.MaxOutputTokens),
                     ResponseSchema = AgentProposalSchema.Json,
                     SchemaName = "agent_proposal",
                     SchemaDescription = "Bounded TREX planner proposal.",
