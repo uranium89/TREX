@@ -44,6 +44,8 @@ public sealed class McpServerService
             return null;
         }
 
+        // JSON-RPC notifications (no id) are processed but never answered.
+        var notification = request.Id is null;
         try
         {
             object result = request.Method switch
@@ -57,23 +59,23 @@ public sealed class McpServerService
                 _ => throw new McpMethodNotFoundException(request.Method),
             };
 
-            return Envelope(request.Id, result: result);
+            return notification ? null : Envelope(request.Id, result: result);
         }
         catch (McpMethodNotFoundException exception)
         {
-            return Envelope(request.Id, error: (-32601, exception.Message));
+            return notification ? null : Envelope(request.Id, error: (-32601, exception.Message));
         }
         catch (McpToolNotFoundException exception)
         {
-            return Envelope(request.Id, error: (-32602, exception.Message));
+            return notification ? null : Envelope(request.Id, error: (-32602, exception.Message));
         }
         catch (McpResourceNotFoundException exception)
         {
-            return Envelope(request.Id, error: (-32602, exception.Message));
+            return notification ? null : Envelope(request.Id, error: (-32602, exception.Message));
         }
         catch (McpInvalidParamsException exception)
         {
-            return Envelope(request.Id, error: (-32602, exception.Message));
+            return notification ? null : Envelope(request.Id, error: (-32602, exception.Message));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -81,7 +83,7 @@ public sealed class McpServerService
         }
         catch (Exception)
         {
-            return Envelope(request.Id, error: (-32603, "Internal error."));
+            return notification ? null : Envelope(request.Id, error: (-32603, "Internal error."));
         }
     }
 

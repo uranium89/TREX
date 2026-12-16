@@ -49,3 +49,5 @@ public sealed record CreateAgentKeyRequest(
 public sealed class AgentKeyAuthorizationException(string message) : Exception(message);
 
 public sealed class AgentKeyNotFoundException(string message) : Exception(message);
+
+public sealed class AgentKeyStateException(string message) : Exception(message);

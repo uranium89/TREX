@@ -144,6 +144,12 @@ public sealed record ApiKeyCredential
             throw new ArgumentException("Agent key hash must be 64 hex characters.", nameof(newKeyHash));
         }
 
+        if (RevokedAtUtc is not null)
+        {
+            throw new AgentKeyStateException(
+                "A revoked agent key cannot be rotated; create a new key instead.");
+        }
+
         return new(
             Id,
             TenantId,
