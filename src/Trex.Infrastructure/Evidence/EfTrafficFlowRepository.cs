@@ -129,10 +129,13 @@ public sealed class EfTrafficFlowRepository(TrexDbContext dbContext) : ITrafficF
     public Task<int> DeleteByHostAsync(
         string tenantId,
         string host,
-        CancellationToken cancellationToken = default) =>
-        dbContext.RecordedHttpFlows
-            .Where(flow => flow.TenantId == tenantId && flow.Host.Contains(host))
+        CancellationToken cancellationToken = default)
+    {
+        var exact = host.Trim();
+        return dbContext.RecordedHttpFlows
+            .Where(flow => flow.TenantId == tenantId && flow.Host == exact)
             .ExecuteDeleteAsync(cancellationToken);
+    }
 
     public Task<int> PurgeAsync(
         string tenantId,
@@ -158,5 +161,26 @@ public sealed class EfTrafficFlowRepository(TrexDbContext dbContext) : ITrafficF
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         return records.Select(record => record.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListEngagementIdsAsync(
+        string tenantId,
+        string? host,
+        CancellationToken cancellationToken = default)
+    {
+        var source = dbContext.RecordedHttpFlows
+            .AsNoTracking()
+            .Where(flow => flow.TenantId == tenantId);
+        if (!string.IsNullOrWhiteSpace(host))
+        {
+            var exact = host.Trim();
+            source = source.Where(flow => flow.Host == exact);
+        }
+
+        return await source
+            .Select(flow => flow.EngagementId)
+            .Distinct()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 }
