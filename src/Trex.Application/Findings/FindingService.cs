@@ -191,10 +191,19 @@ public sealed class FindingService
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(quote);
+        var trimmedQuote = quote.Trim();
 
         var finding = await LoadAsync(tenantId, findingId, cancellationToken).ConfigureAwait(false);
         try
         {
+            if (direction != EvidenceDirection.Response)
+            {
+                throw new FindingVerificationException(
+                    "Only response-side evidence can verify a finding; request content is caller-controlled.");
+            }
+
+            EnsureMeaningfulQuote(trimmedQuote);
+
             var content = await _evidence
                 .ReadAsync(
                     tenantId,
@@ -204,7 +213,28 @@ public sealed class FindingService
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            if (!content.Content.Contains(quote, StringComparison.Ordinal))
+            if (string.Equals(content.WorkerId, "traffic-inspector", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(content.ToolName, "traffic.link", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FindingVerificationException(
+                    "Evidence captured from manually ingested traffic cannot verify a finding.");
+            }
+
+            if (content.TargetHost is { } capturedHost
+                && !string.Equals(
+                    capturedHost.Trim(), finding.AffectedHost.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FindingVerificationException(
+                    "The evidence was captured for a different host than the finding.");
+            }
+
+            if (content.TargetPort is { } capturedPort && capturedPort != finding.AffectedPort)
+            {
+                throw new FindingVerificationException(
+                    "The evidence was captured for a different port than the finding.");
+            }
+
+            if (!content.Content.Contains(trimmedQuote, StringComparison.Ordinal))
             {
                 throw new FindingVerificationException(
                     "The exact quote was not found in the integrity-checked evidence content.");
@@ -217,7 +247,7 @@ public sealed class FindingService
                     evidenceId,
                     direction,
                     content.Sha256,
-                    quote,
+                    trimmedQuote,
                     now),
                 actor.Id,
                 now);
@@ -257,6 +287,30 @@ public sealed class FindingService
                 AuditOutcome.Denied,
                 cancellationToken).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private static void EnsureMeaningfulQuote(string quote)
+    {
+        if (quote.Length < FindingEvidenceReference.MinimumQuoteLength)
+        {
+            throw new FindingVerificationException(
+                $"A quote of at least {FindingEvidenceReference.MinimumQuoteLength} characters is required.");
+        }
+
+        if (quote.Contains("[REDACTED]", StringComparison.OrdinalIgnoreCase)
+            || quote.Contains("[TRUNCATED]", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new FindingVerificationException(
+                "A quote cannot include redaction or truncation markers.");
+        }
+
+        var token = quote.Trim();
+        if (token.StartsWith("HTTP/", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("content-type: text/html", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new FindingVerificationException(
+                "A protocol token is not meaningful evidence.");
         }
     }
 

@@ -150,7 +150,10 @@ public sealed class FindingExportService
                     {
                         artifactLocation = new
                         {
-                            uri = $"https://{finding.AffectedHost}:{finding.AffectedPort}/"
+                            uri = new UriBuilder(
+                                Uri.UriSchemeHttps,
+                                finding.AffectedHost,
+                                finding.AffectedPort).Uri.ToString()
                         }
                     }
                 }

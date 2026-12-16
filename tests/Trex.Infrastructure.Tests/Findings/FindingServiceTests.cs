@@ -111,7 +111,7 @@ public sealed class FindingServiceTests
                 finding.Id,
                 EvidenceId,
                 EvidenceDirection.Response,
-                "response",
+                "response body",
                 Actor,
                 "corr-verify"));
 
@@ -137,16 +137,18 @@ public sealed class FindingServiceTests
                 Actor,
                 "corr-verify"));
 
-        var verified = await harness.Service.VerifyAsync(
-            "tenant-a",
-            finding.Id,
-            EvidenceId,
-            EvidenceDirection.Response,
-            "\"password\":\"[REDACTED]\"",
-            Actor,
-            "corr-verify-2");
+        await Assert.ThrowsAsync<FindingVerificationException>(
+            () => harness.Service.VerifyAsync(
+                "tenant-a",
+                finding.Id,
+                EvidenceId,
+                EvidenceDirection.Response,
+                "\"password\":\"[REDACTED]\"",
+                Actor,
+                "corr-verify-2"));
 
-        Assert.Equal(FindingStatus.Verified, verified.Status);
+        var unchanged = await harness.Service.GetAsync("tenant-a", finding.Id);
+        Assert.Equal(FindingStatus.Proposed, unchanged!.Status);
         Assert.Equal(EvidenceCaptureStatus.Redacted, harness.Evidence.Status);
     }
 
@@ -165,7 +167,65 @@ public sealed class FindingServiceTests
                 finding.Id,
                 EvidenceId,
                 EvidenceDirection.Response,
-                "response",
+                "response body",
+                Actor,
+                "corr-verify"));
+    }
+
+    [Fact]
+    public async Task Request_side_evidence_cannot_verify()
+    {
+        var harness = new Harness("response body");
+        var finding = await harness.CreateAsync();
+        await harness.Service.ReviewSeverityAsync(
+            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+
+        await Assert.ThrowsAsync<FindingVerificationException>(
+            () => harness.Service.VerifyAsync(
+                "tenant-a",
+                finding.Id,
+                EvidenceId,
+                EvidenceDirection.Request,
+                "response body",
+                Actor,
+                "corr-verify"));
+    }
+
+    [Fact]
+    public async Task Evidence_for_another_host_cannot_verify()
+    {
+        var harness = new Harness("response body", targetHost: "other.lab.example");
+        var finding = await harness.CreateAsync();
+        await harness.Service.ReviewSeverityAsync(
+            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+
+        await Assert.ThrowsAsync<FindingVerificationException>(
+            () => harness.Service.VerifyAsync(
+                "tenant-a",
+                finding.Id,
+                EvidenceId,
+                EvidenceDirection.Response,
+                "response body",
+                Actor,
+                "corr-verify"));
+    }
+
+    [Fact]
+    public async Task Manually_ingested_traffic_evidence_cannot_verify()
+    {
+        var harness = new Harness(
+            "response body", workerId: "traffic-inspector", toolName: "traffic.link");
+        var finding = await harness.CreateAsync();
+        await harness.Service.ReviewSeverityAsync(
+            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+
+        await Assert.ThrowsAsync<FindingVerificationException>(
+            () => harness.Service.VerifyAsync(
+                "tenant-a",
+                finding.Id,
+                EvidenceId,
+                EvidenceDirection.Response,
+                "response body",
                 Actor,
                 "corr-verify"));
     }
@@ -224,7 +284,12 @@ public sealed class FindingServiceTests
 
     private sealed class Harness
     {
-        public Harness(string content)
+        public Harness(
+            string content,
+            string? targetHost = null,
+            int? targetPort = null,
+            string? workerId = null,
+            string? toolName = null)
         {
             Evidence = new StubEvidenceReader(new EvidenceContent(
                 EvidenceId,
@@ -235,7 +300,11 @@ public sealed class FindingServiceTests
                 content.Length,
                 content.Contains("[REDACTED]", StringComparison.Ordinal)
                     ? EvidenceCaptureStatus.Redacted
-                    : EvidenceCaptureStatus.Complete));
+                    : EvidenceCaptureStatus.Complete,
+                targetHost,
+                targetPort,
+                workerId,
+                toolName));
             Repository = new InMemoryFindingRepository();
             Audit = new CapturingAuditLog();
             var clock = new FixedClock();

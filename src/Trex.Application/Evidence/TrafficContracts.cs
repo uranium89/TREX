@@ -115,4 +115,13 @@ public interface ITrafficFlowRepository
         string tenantId,
         IReadOnlyList<Guid> flowIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Distinct engagement ids of the flows matching an optional exact host. Used to check
+    /// legal holds against every flow, not just one page.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListEngagementIdsAsync(
+        string tenantId,
+        string? host,
+        CancellationToken cancellationToken = default);
 }

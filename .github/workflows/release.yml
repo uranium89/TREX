@@ -19,8 +19,47 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
 jobs:
+  preflight:
+    name: Release preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the tag to point at a commit on main
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The release tag must point at a commit on main." >&2
+            exit 1
+          fi
+
+      - name: Require successful CI for the tagged commit
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=push&per_page=100" \
+            --jq '[.workflow_runs[] | select(.head_branch == "main")] | sort_by(.created_at) | last | .conclusion // "missing"')
+          if [ "$conclusion" != "success" ]; then
+            echo "CI on main for ${GITHUB_SHA} is '${conclusion}', not success." >&2
+            exit 1
+          fi
+
   build-scan-verify:
     name: Build, scan, verify
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -83,6 +122,32 @@ jobs:
           severity: CRITICAL,HIGH
           trivyignores: .trivyignore.yaml
 
+      # Unfixed Critical/High findings are reported (as the policy documents) but do not
+      # block; they require a time-bound risk acceptance before release.
+      - name: Report all API image vulnerabilities (non-blocking)
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.api_image }}:release-candidate
+          format: table
+          exit-code: "0"
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+
+      - name: Report all web image vulnerabilities (non-blocking)
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.web_image }}:release-candidate
+          format: table
+          exit-code: "0"
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+
       - name: Generate API SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -109,41 +174,43 @@ jobs:
           TREX_WEB_IMAGE: ${{ steps.meta.outputs.web_image }}:release-candidate
         run: ./deploy/docker/smoke.sh
 
-      - name: Push API image with provenance and SBOM attestation
+      - name: Log in to GHCR
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Push exactly the candidate that was scanned, SBOM'd and smoke-tested above;
+      # never rebuild for the release.
+      - name: Push the scanned API image
         if: startsWith(github.ref, 'refs/tags/v')
         id: push-api
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ./Dockerfile
-          push: true
-          tags: |
-            ${{ steps.meta.outputs.api_image }}:${{ github.ref_name }}
-            ${{ steps.meta.outputs.api_image }}:sha-${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ github.ref_name }}
-          provenance: mode=max
-          sbom: true
+        shell: bash
+        env:
+          API_IMAGE: ${{ steps.meta.outputs.api_image }}
+        run: |
+          docker tag "${API_IMAGE}:release-candidate" "${API_IMAGE}:${GITHUB_REF_NAME}"
+          docker tag "${API_IMAGE}:release-candidate" "${API_IMAGE}:sha-${GITHUB_SHA}"
+          docker push "${API_IMAGE}:${GITHUB_REF_NAME}"
+          docker push "${API_IMAGE}:sha-${GITHUB_SHA}"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "${API_IMAGE}:${GITHUB_REF_NAME}" | cut -d@ -f2)
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
-      - name: Push web image with provenance and SBOM attestation
+      - name: Push the scanned web image
         if: startsWith(github.ref, 'refs/tags/v')
         id: push-web
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ./Dockerfile.web
-          push: true
-          tags: |
-            ${{ steps.meta.outputs.web_image }}:${{ github.ref_name }}
-            ${{ steps.meta.outputs.web_image }}:sha-${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ github.ref_name }}
-          provenance: mode=max
-          sbom: true
+        shell: bash
+        env:
+          WEB_IMAGE: ${{ steps.meta.outputs.web_image }}
+        run: |
+          docker tag "${WEB_IMAGE}:release-candidate" "${WEB_IMAGE}:${GITHUB_REF_NAME}"
+          docker tag "${WEB_IMAGE}:release-candidate" "${WEB_IMAGE}:sha-${GITHUB_SHA}"
+          docker push "${WEB_IMAGE}:${GITHUB_REF_NAME}"
+          docker push "${WEB_IMAGE}:sha-${GITHUB_SHA}"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "${WEB_IMAGE}:${GITHUB_REF_NAME}" | cut -d@ -f2)
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Record image digests
         if: startsWith(github.ref, 'refs/tags/v')
@@ -224,6 +291,19 @@ jobs:
             --certificate-identity "$identity" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "${WEB_IMAGE}@${WEB_DIGEST}"
+
+      - name: Attest SBOMs for the signed digests
+        shell: bash
+        env:
+          API_IMAGE: ${{ steps.meta.outputs.api_image }}
+          API_DIGEST: ${{ needs.build-scan-verify.outputs.api-digest }}
+          WEB_IMAGE: ${{ steps.meta.outputs.web_image }}
+          WEB_DIGEST: ${{ needs.build-scan-verify.outputs.web-digest }}
+        run: |
+          cosign attest --yes --type spdxjson \
+            --predicate artifacts/trex-api.spdx.json "${API_IMAGE}@${API_DIGEST}"
+          cosign attest --yes --type spdxjson \
+            --predicate artifacts/trex-web.spdx.json "${WEB_IMAGE}@${WEB_DIGEST}"
 
       - name: Sign SBOMs
         shell: bash

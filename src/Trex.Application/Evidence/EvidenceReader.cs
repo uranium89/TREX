@@ -14,7 +14,11 @@ public sealed record EvidenceContent(
     string Content,
     string Sha256,
     long Length,
-    EvidenceCaptureStatus Status);
+    EvidenceCaptureStatus Status,
+    string? TargetHost = null,
+    int? TargetPort = null,
+    string? WorkerId = null,
+    string? ToolName = null);
 
 public sealed class EvidenceReadException(string message, Exception? innerException = null)
     : Exception(message, innerException);
@@ -132,6 +136,10 @@ public sealed class EvidenceReader(
             content,
             reference.Sha256,
             reference.Length,
-            reference.Status);
+            reference.Status,
+            record.TargetHost,
+            record.TargetPort,
+            record.WorkerId,
+            record.ToolName);
     }
 }
