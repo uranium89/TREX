@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
-# Node 22 LTS slim. The pi-bridge is a Node service; Trex.Api itself stays pure .NET.
-FROM node:22-slim AS build
+# Pinned multi-arch base image (manifest-list digest). Keep base-image pins in step
+# when bumping; resolve the current digest with:
+#   docker buildx imagetools inspect node:22-slim
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 WORKDIR /app
 ENV npm_config_audit=false \
     npm_config_fund=false
@@ -11,7 +13,12 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-slim AS runtime
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runtime
+# Apply Debian security updates available since the base image was built
+# (mirrors the runtime security update step in the other images).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8090 \
