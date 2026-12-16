@@ -2,10 +2,10 @@ using System.Net.Http.Json;
 
 using Trex.Api.Governance;
 using Trex.Api.Identity;
-using Trex.Api.Security;
 using Trex.Application.Audit;
 using Trex.Application.Graph;
 using Trex.Application.Identity;
+using Trex.Application.Security;
 using Trex.Domain.Governance;
 
 namespace Trex.Api.Graph;
@@ -29,6 +29,11 @@ public static class AssetSyncEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (DenyPreview(http) is { } denied)
+        {
+            return denied;
+        }
+
         var caller = ApiCaller.From(http);
         var payload = request.Payload;
         if (!string.IsNullOrWhiteSpace(request.ConnectorUrl))
@@ -45,7 +50,9 @@ public static class AssetSyncEndpoints
 
             try
             {
-                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                // Never follow redirects to a host the guard did not check.
+                using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
                 using var response = await client.GetAsync(request.ConnectorUrl, cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
@@ -152,6 +159,20 @@ public static class AssetSyncEndpoints
                 entry.Reason
             })
             .ToArray());
+    }
+
+    private static IResult? DenyPreview(HttpContext http)
+    {
+        if (http.Items[IdentityEndpoints.UserItemKey] is not AuthenticatedUser user)
+        {
+            return null;
+        }
+
+        return user.Has(Capability.ManageIntegrations)
+            ? null
+            : Results.Problem(
+                title: "Connector preview requires ManageIntegrations.",
+                statusCode: StatusCodes.Status403Forbidden);
     }
 
     private static IResult? DenyMutations(HttpContext http)

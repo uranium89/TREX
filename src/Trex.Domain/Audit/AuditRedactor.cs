@@ -18,6 +18,7 @@ public static partial class AuditRedactor
         }
 
         var redacted = BearerTokenRegex().Replace(value, $"Bearer {Redacted}");
+        redacted = CookieHeaderRegex().Replace(redacted, $"$1{Redacted}");
         redacted = KeyValueSecretRegex().Replace(
             redacted,
             match => $"{match.Groups["key"].Value}={Redacted}");
@@ -29,7 +30,12 @@ public static partial class AuditRedactor
     private static partial Regex BearerTokenRegex();
 
     [GeneratedRegex(
-        @"(?<key>password|passwd|pwd|secret|token|api[_-]?key|authorization|cookie|session[_-]?id)\s*[:=]\s*(?:Bearer\s+)?[^;\s,]+",
+        @"(?im)^(\s*(?:cookie|set-cookie)\s*:\s*).+$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex CookieHeaderRegex();
+
+    [GeneratedRegex(
+        @"(?<key>password|passwd|pwd|secret|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|authorization|cookie|session[_-]?id)[""']?\s*[:=]\s*(?:Bearer\s+|Basic\s+)?[^;\s,]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeyValueSecretRegex();
 

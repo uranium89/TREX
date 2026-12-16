@@ -66,6 +66,66 @@ public sealed class SensitiveDataRedactorTests
         Assert.Equal(SensitiveDataRedactor.RedactedValue, redacted);
     }
 
+    [Theory]
+    [InlineData("""{"password":"hunter2"}""", "hunter2")]
+    [InlineData("""{"access_token":"abc123"}""", "abc123")]
+    [InlineData("""{"client_secret":"s3cr3t-value"}""", "s3cr3t-value")]
+    public void Json_quoted_keys_are_redacted(string input, string secret)
+    {
+        var redacted = SensitiveDataRedactor.Redact(input);
+
+        Assert.NotNull(redacted);
+        Assert.DoesNotContain(secret, redacted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Authorization_credentials_are_redacted()
+    {
+        const string input = "Authorization: Basic dXNlcjpwYXNzd29yZA==";
+
+        var redacted = SensitiveDataRedactor.Redact(input);
+
+        Assert.NotNull(redacted);
+        Assert.DoesNotContain("dXNlcjpwYXNzd29yZA==", redacted, StringComparison.Ordinal);
+        Assert.Contains(SensitiveDataRedactor.RedactedValue, redacted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_cookie_in_a_header_is_redacted()
+    {
+        const string input = "Cookie: first=one; second=two; third=three";
+
+        var redacted = SensitiveDataRedactor.Redact(input);
+
+        Assert.NotNull(redacted);
+        Assert.DoesNotContain("second=two", redacted, StringComparison.Ordinal);
+        Assert.DoesNotContain("third=three", redacted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RedactBody_walks_json_by_key_regardless_of_content_type()
+    {
+        const string input =
+            """{"user":{"name":"Ana","password":"hunter2"},"access_token":"abc123","items":[{"token":"t0k3n"}]}""";
+
+        var redacted = SensitiveDataRedactor.RedactBody(input);
+
+        Assert.NotNull(redacted);
+        Assert.DoesNotContain("hunter2", redacted, StringComparison.Ordinal);
+        Assert.DoesNotContain("abc123", redacted, StringComparison.Ordinal);
+        Assert.DoesNotContain("t0k3n", redacted, StringComparison.Ordinal);
+        Assert.Contains("Ana", redacted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RedactBody_falls_back_to_text_for_non_json()
+    {
+        var redacted = SensitiveDataRedactor.RedactBody("password=hunter2 plain text");
+
+        Assert.NotNull(redacted);
+        Assert.DoesNotContain("hunter2", redacted, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Preserves_non_sensitive_values()
     {

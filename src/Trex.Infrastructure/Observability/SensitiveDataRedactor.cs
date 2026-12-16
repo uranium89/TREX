@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Trex.Infrastructure.Observability;
@@ -73,6 +75,8 @@ public static partial class SensitiveDataRedactor
         redacted = JwtPattern().Replace(redacted, RedactedValue);
         redacted = GitHubTokenPattern().Replace(redacted, RedactedValue);
         redacted = AwsAccessKeyPattern().Replace(redacted, RedactedValue);
+        redacted = CookieHeaderPattern().Replace(redacted, "$1" + RedactedValue);
+        redacted = AuthorizationHeaderPattern().Replace(redacted, "$1$2" + RedactedValue);
         redacted = SecretAssignmentPattern().Replace(redacted, "$1=" + RedactedValue);
         redacted = TargetAssignmentPattern().Replace(redacted, "$1=" + RedactedValue);
         redacted = ConnectionStringPasswordPattern().Replace(redacted, "password=" + RedactedValue);
@@ -81,6 +85,78 @@ public static partial class SensitiveDataRedactor
         redacted = PaymentCardPattern().Replace(redacted, RedactedValue);
 
         return redacted;
+    }
+
+    /// <summary>
+    /// Redacts a request/response body: JSON is walked by key (so quoted keys, nesting and
+    /// any content type are covered), anything else goes through <see cref="Redact"/>.
+    /// </summary>
+    public static string? RedactBody(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return body;
+        }
+
+        var trimmed = body.AsSpan().TrimStart();
+        if (trimmed.Length == 0 || (trimmed[0] != '{' && trimmed[0] != '['))
+        {
+            return Redact(body);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                WriteRedacted(document.RootElement, writer, propertyName: null);
+            }
+
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+        catch (JsonException)
+        {
+            return Redact(body);
+        }
+    }
+
+    private static void WriteRedacted(JsonElement element, Utf8JsonWriter writer, string? propertyName)
+    {
+        if (propertyName is not null && IsSensitiveKey(propertyName))
+        {
+            writer.WriteStringValue(RedactedValue);
+            return;
+        }
+
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteRedacted(property.Value, writer, property.Name);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    WriteRedacted(item, writer, propertyName: null);
+                }
+
+                writer.WriteEndArray();
+                break;
+            case JsonValueKind.String:
+                writer.WriteStringValue(Redact(element.GetString()));
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
     }
 
     private static bool IsSensitiveKey(string key)
@@ -100,10 +176,22 @@ public static partial class SensitiveDataRedactor
     private static partial Regex AwsAccessKeyPattern();
 
     [GeneratedRegex(
-        @"\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|cookie|set[_-]?cookie|client[_-]?secret)\b\s*[:=]\s*(""[^""]*""|'[^']*'|[^\s,;]+)",
+        @"\b(password|passwd|pwd|secret|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|authorization|cookie|set[_-]?cookie|client[_-]?secret|private[_-]?key)\b[""']?\s*[:=]\s*(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[^\s,;&]+)",
         RegexOptions.IgnoreCase | RegexOptions.NonBacktracking,
         250)]
     private static partial Regex SecretAssignmentPattern();
+
+    [GeneratedRegex(
+        @"(?im)^(\s*(?:cookie|set-cookie)\s*:\s*)[^\r\n]+",
+        RegexOptions.NonBacktracking,
+        250)]
+    private static partial Regex CookieHeaderPattern();
+
+    [GeneratedRegex(
+        @"(?im)^(\s*authorization\s*:\s*)([a-z]+\s+)?[^\r\n]+",
+        RegexOptions.NonBacktracking,
+        250)]
+    private static partial Regex AuthorizationHeaderPattern();
 
     [GeneratedRegex(
         @"\b(target|target_url|target_host|request_body|response_body|http_body|tool_output|tool_result|raw_output|evidence|payload)\b\s*[:=]\s*(""[^""]*""|'[^']*'|[^\s,;]+)",

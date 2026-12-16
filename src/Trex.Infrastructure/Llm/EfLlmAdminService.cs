@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 using Trex.Application.Llm;
+using Trex.Application.Security;
 using Trex.Infrastructure.Persistence;
 
 namespace Trex.Infrastructure.Llm;
@@ -42,6 +43,7 @@ public sealed class EfLlmAdminService(
         CancellationToken cancellationToken = default)
     {
         Validate(request);
+        await EnsureBaseUrlAllowedAsync(request.BaseUrl, cancellationToken).ConfigureAwait(false);
         var isPi = IsPi(request.ProviderKind);
         var apiKey = isPi || string.IsNullOrWhiteSpace(request.ApiKey) ? null : request.ApiKey;
         var now = timeProvider.GetUtcNow();
@@ -90,10 +92,17 @@ public sealed class EfLlmAdminService(
             return null;
         }
 
+        await EnsureBaseUrlAllowedAsync(request.BaseUrl, cancellationToken).ConfigureAwait(false);
+        var baseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? null : request.BaseUrl.Trim();
+        var providerKind = request.ProviderKind.Trim();
+        var endpointChanged =
+            !string.Equals(record.BaseUrl, baseUrl, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(record.ProviderKind, providerKind, StringComparison.OrdinalIgnoreCase);
+
         record.Name = request.Name.Trim();
-        record.ProviderKind = request.ProviderKind.Trim();
+        record.ProviderKind = providerKind;
         record.ModelId = NormalizedModelId(request);
-        record.BaseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? null : request.BaseUrl.Trim();
+        record.BaseUrl = baseUrl;
         if (isPi)
         {
             record.ProtectedApiKey = null;
@@ -104,8 +113,12 @@ public sealed class EfLlmAdminService(
             record.ProtectedApiKey = _protector.Protect(request.ApiKey);
             record.KeySuffix = request.ApiKey.Length < 4 ? string.Empty : request.ApiKey[^4..];
         }
-        else if (string.Equals(record.KeySuffix, "pi-oauth", StringComparison.Ordinal))
+        else if (endpointChanged
+            || string.Equals(record.KeySuffix, "pi-oauth", StringComparison.Ordinal))
         {
+            // A stored key must never follow a redirected endpoint: changing the base URL
+            // or provider clears it unless a new key arrives in the same request.
+            record.ProtectedApiKey = null;
             record.KeySuffix = string.Empty;
         }
 
@@ -280,6 +293,31 @@ public sealed class EfLlmAdminService(
         else
         {
             setting.Update(value, timeProvider.GetUtcNow());
+        }
+    }
+
+    private static async Task EnsureBaseUrlAllowedAsync(
+        string? baseUrl,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return;
+        }
+
+        var trimmed = baseUrl.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new ArgumentException("LLM base URL must be an absolute https URL.", nameof(baseUrl));
+        }
+
+        var (allowed, detail) = await OutboundUrlGuard
+            .CheckAsync(trimmed, cancellationToken)
+            .ConfigureAwait(false);
+        if (!allowed)
+        {
+            throw new ArgumentException($"LLM base URL is not allowed: {detail}", nameof(baseUrl));
         }
     }
 
