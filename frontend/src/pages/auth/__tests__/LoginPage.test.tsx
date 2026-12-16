@@ -92,18 +92,34 @@ function installFetchMock(): void {
   );
 }
 
-function renderLogin(): HTMLElement {
+function renderLogin(
+  entry: string | { pathname: string; state?: unknown } = '/login'
+): HTMLElement {
+  const initialEntry =
+    typeof entry === 'string' ? entry : { pathname: entry.pathname, state: entry.state };
   const view = render(
-    <MemoryRouter initialEntries={['/login']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={<div>DashboardHome</div>} />
+          <Route path="/engagements/:id" element={<div>EngagementPage</div>} />
         </Routes>
       </AuthProvider>
     </MemoryRouter>
   );
   return view.container;
+}
+
+async function submitCredentials(container: HTMLElement): Promise<void> {
+  fireEvent.change(await screen.findByPlaceholderText('operator@example.com'), {
+    target: { value: 'op@example.com' }
+  });
+  fireEvent.change(
+    container.querySelector<HTMLInputElement>('input[type="password"]') as HTMLInputElement,
+    { target: { value: 'correct horse battery' } }
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
 afterEach(() => {
@@ -198,5 +214,47 @@ describe('LoginPage', () => {
     const exchangeCall = calls.find((call) => call.url === '/auth/oidc/exchange');
     expect(exchangeCall?.body).toEqual({ idToken: 'header.payload.signature' });
     expect(window.localStorage.length).toBe(0);
+  });
+
+  it('returns to the protected destination saved before sign-in', async () => {
+    installFetchMock();
+    const container = renderLogin({
+      pathname: '/login',
+      state: { from: '/engagements/42?tab=assets' }
+    });
+
+    await submitCredentials(container);
+
+    expect(await screen.findByText('EngagementPage')).toBeInTheDocument();
+  });
+
+  it('ignores an off-site saved destination', async () => {
+    installFetchMock();
+    const container = renderLogin({
+      pathname: '/login',
+      state: { from: '//evil.example/phish' }
+    });
+
+    await submitCredentials(container);
+
+    expect(await screen.findByText('DashboardHome')).toBeInTheDocument();
+  });
+
+  it('shows the known message for a known error code', async () => {
+    installFetchMock();
+    renderLogin('/login?error=session_expired');
+
+    expect(
+      await screen.findByText('Your session expired. Sign in again.')
+    ).toBeInTheDocument();
+  });
+
+  it('never renders arbitrary error query text', async () => {
+    installFetchMock();
+    renderLogin('/login?error=TEST%20MESSAGE%20%3Cb%3Ebold%3C%2Fb%3E');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Sign-in failed. Please try again.');
+    expect(alert).not.toHaveTextContent('TEST MESSAGE');
   });
 });

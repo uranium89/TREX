@@ -10,13 +10,43 @@ import {
   Space,
   Typography
 } from 'antd';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 
 import { ApiError } from '../../api/client';
 import { exchangeOidcToken, loginAccount } from '../../api/identity';
 import { useAuth } from '../../auth/AuthContext';
 
 const { Title, Paragraph, Text } = Typography;
+
+/**
+ * Only these `?error=` codes are rendered. The query string is attacker
+ * controllable, so unknown codes fall back to a fixed message and the raw text
+ * is never displayed.
+ */
+const KNOWN_LOGIN_ERRORS: Record<string, string> = {
+  access_denied: 'Sign-in was cancelled or denied by the identity provider.',
+  oidc_failed: 'OpenID Connect sign-in failed. Try again or contact your administrator.',
+  session_expired: 'Your session expired. Sign in again.'
+};
+
+const DEFAULT_LOGIN_ERROR = 'Sign-in failed. Please try again.';
+
+/**
+ * Returns the destination saved by ProtectedRoute, but only for same-site
+ * absolute paths; anything else (external URLs, protocol-relative paths,
+ * backslash tricks) falls back to the dashboard.
+ */
+function safeReturnPath(from: unknown): string {
+  if (typeof from !== 'string' || !from.startsWith('/')) {
+    return '/dashboard';
+  }
+
+  if (from.startsWith('//') || from.startsWith('/\\')) {
+    return '/dashboard';
+  }
+
+  return from;
+}
 
 interface AccountFormValues {
   email: string;
@@ -30,6 +60,7 @@ interface OidcFormValues {
 export default function LoginPage() {
   const { session, authConfig, refreshSession, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [accountForm] = Form.useForm<AccountFormValues>();
   const [oidcForm] = Form.useForm<OidcFormValues>();
@@ -37,7 +68,14 @@ export default function LoginPage() {
   const [rateLimited, setRateLimited] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const queryError = searchParams.get('error');
+  const returnTo = safeReturnPath(
+    (location.state as { from?: unknown } | null)?.from
+  );
+  const queryErrorCode = searchParams.get('error');
+  const queryError =
+    queryErrorCode === null
+      ? null
+      : KNOWN_LOGIN_ERRORS[queryErrorCode] ?? DEFAULT_LOGIN_ERROR;
 
   async function handleAccountLogin(values: AccountFormValues): Promise<void> {
     setSubmitting(true);
@@ -46,7 +84,7 @@ export default function LoginPage() {
     try {
       await loginAccount(values.email, values.password);
       await refreshSession();
-      navigate('/dashboard', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 429) {
         setRateLimited(true);
@@ -69,7 +107,7 @@ export default function LoginPage() {
     try {
       await exchangeOidcToken(values.idToken);
       await refreshSession();
-      navigate('/dashboard', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : 'Token sign-in failed. Please try again.'
