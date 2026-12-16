@@ -321,6 +321,11 @@ public static class SystemRegistryEndpoints
         IMcpClient client,
         CancellationToken cancellationToken)
     {
+        if (DenyMutations(http) is { } denied)
+        {
+            return denied;
+        }
+
         var caller = ApiCaller.From(http);
         var server = await repository.FindServerAsync(caller.TenantId, id, cancellationToken);
         if (server is null)

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Trex.Api.Security;
+namespace Trex.Application.Security;
 
 public static class OutboundUrlGuard
 {
@@ -69,11 +69,16 @@ public static class OutboundUrlGuard
                 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
                 || (bytes[0] == 192 && bytes[1] == 168)
                 || (bytes[0] == 169 && bytes[1] == 254)
+                || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
+                || (bytes[0] == 198 && bytes[1] is 18 or 19)
                 || bytes[0] == 127
                 || bytes[0] == 0);
         }
 
-        return !(address.IsIPv6LinkLocal || address.IsIPv6SiteLocal
+        // fc00::/7 is the IPv6 unique-local space.
+        return !(address.IsIPv6LinkLocal
+            || address.IsIPv6SiteLocal
+            || (bytes[0] & 0xfe) == 0xfc
             || address.Equals(IPAddress.IPv6Loopback));
     }
 }
