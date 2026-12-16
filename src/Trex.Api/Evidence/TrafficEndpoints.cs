@@ -475,7 +475,7 @@ public static class TrafficEndpoints
             return $"[binary {direction} body omitted; contentType={contentType}]";
         }
 
-        var redacted = SensitiveDataRedactor.Redact(body) ?? string.Empty;
+        var redacted = SensitiveDataRedactor.RedactBody(body) ?? string.Empty;
         return redacted.Length <= PreviewLength ? redacted : redacted[..PreviewLength];
     }
 }

@@ -1,6 +1,6 @@
 using Trex.Api.Governance;
 using Trex.Api.Identity;
-using Trex.Api.Security;
+using Trex.Application.Security;
 using Trex.Application.Identity;
 using Trex.Application.Integrations;
 using Trex.Application.Integrations.Siem;
