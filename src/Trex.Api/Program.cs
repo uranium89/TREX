@@ -127,7 +127,7 @@ builder.Services.AddScoped<Trex.Application.Integrations.ITicketConnectionReposi
     Trex.Infrastructure.Integrations.EfTicketConnectionRepository>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingService>();
 builder.Services.AddScoped<Trex.Application.Findings.FindingRetestService>();
-builder.Services.AddDataProtection();
+builder.Services.AddTrexDataProtection(builder.Configuration);
 builder.Services.AddScoped<Trex.Application.Credentials.ICredentialStore,
     Trex.Infrastructure.Governance.EfCredentialStore>();
 builder.Services.AddScoped<Trex.Application.Evidence.IBrowserCaptureSessionStore,
@@ -224,6 +224,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var app = builder.Build();
+
+if (DataProtectionSetup.IsEphemeral(builder.Configuration) && !app.Environment.IsDevelopment())
+{
+    DataProtectionSetup.LogEphemeralKeyRing(app.Logger, DataProtectionSetup.KeysDirectorySetting);
+}
 
 await app.Services.MigrateTrexDatabaseAsync();
 
