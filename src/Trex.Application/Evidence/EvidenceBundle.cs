@@ -164,9 +164,14 @@ public sealed class EvidenceBundleService
                     continue;
                 }
 
-                var content = await _reader
-                    .ReadAsync(tenantId, engagementId, record.Id, direction, cancellationToken)
+                var content = await ReadOrNullAsync(
+                    tenantId, engagementId, record.Id, direction, limitations, cancellationToken)
                     .ConfigureAwait(false);
+                if (content is null)
+                {
+                    continue;
+                }
+
                 var path = $"evidence/{record.Id:D}-{direction}.txt";
                 files[path] = Encoding.UTF8.GetBytes(content.Content);
                 evidenceItems.Add(new BundleEvidenceItem(
@@ -238,6 +243,32 @@ public sealed class EvidenceBundleService
         }
 
         return new EvidenceBundleResult(output.ToArray(), manifest);
+    }
+
+    /// <summary>
+    /// Reads one evidence body, recording an unreadable item as a limitation instead of
+    /// aborting the whole bundle export.
+    /// </summary>
+    private async Task<EvidenceContent?> ReadOrNullAsync(
+        string tenantId,
+        Guid engagementId,
+        Guid evidenceId,
+        EvidenceDirection direction,
+        List<string> limitations,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _reader
+                .ReadAsync(tenantId, engagementId, evidenceId, direction, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (EvidenceReadException exception)
+        {
+            limitations.Add(
+                $"Evidence {evidenceId:D} {direction} could not be read: {exception.Message}");
+            return null;
+        }
     }
 
     private static void WriteEntry(ZipArchive archive, string path, byte[] bytes)

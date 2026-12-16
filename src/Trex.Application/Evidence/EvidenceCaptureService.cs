@@ -278,7 +278,10 @@ public sealed class EvidenceCaptureService
         var (limited, truncated) = Limit(redaction.Content, _options.MaxContentBytes);
         var bytes = Encoding.UTF8.GetBytes(limited);
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        var associatedData = $"{input.TenantId}|{input.EngagementId:D}|{evidenceId:D}|{direction}";
+        // Bind the shared, content-addressed blob to its tenant and hash only: the same
+        // content is stored once per tenant and read by many evidence items. Per-evidence
+        // binding stays in the evidence row that references this hash.
+        var associatedData = $"{input.TenantId}|{sha256}";
         var protectedContent = _protector.Protect(bytes, associatedData);
 
         var status = truncated
