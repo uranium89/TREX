@@ -39,7 +39,9 @@ See [docs/architecture.md](docs/architecture.md) for dependency rules.
 ## Prerequisites
 
 - .NET SDK 10.0.405 or a compatible .NET 10 feature band (see `global.json`).
-- Docker for PostgreSQL integration tests and, later, container builds.
+- Node.js 22 with npm for the `frontend/` SPA.
+- Docker for PostgreSQL integration tests and container builds; Chromium (one time,
+  `npm --prefix frontend run test:e2e:install`) only for the local browser end-to-end suite.
 
 ## Build and test
 

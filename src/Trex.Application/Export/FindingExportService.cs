@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Trex.Application.Engagements;
 using Trex.Application.Findings;
 using Trex.Application.Identity;
 using Trex.Application.Time;
@@ -28,7 +29,8 @@ public static class ExportOpenApi
         "responses": {
           "200": { "description": "Export document" },
           "401": { "description": "Authentication required" },
-          "403": { "description": "Export capability or tenant mismatch" }
+          "403": { "description": "Export capability or tenant mismatch" },
+          "404": { "description": "Engagement not found in the caller's tenant" }
         },
         "security": [ { "sessionCookie": [] } ]
       }
@@ -59,17 +61,20 @@ public sealed class FindingExportService
     };
 
     private readonly IFindingRepository _findings;
+    private readonly IEngagementRepository _engagements;
     private readonly IAuthorizationService _authorization;
     private readonly IClock _clock;
     private readonly ITenantContext? _tenant;
 
     public FindingExportService(
         IFindingRepository findings,
+        IEngagementRepository engagements,
         IAuthorizationService authorization,
         IClock clock,
         ITenantContext? tenant = null)
     {
         _findings = findings ?? throw new ArgumentNullException(nameof(findings));
+        _engagements = engagements ?? throw new ArgumentNullException(nameof(engagements));
         _authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _tenant = tenant;
@@ -190,6 +195,10 @@ public sealed class FindingExportService
         _authorization.EnsureTenant(user, tenantId);
         _authorization.EnsurePermission(user, Capability.ExportEvidence);
         TenantGuard.Ensure(_tenant, tenantId);
+        _ = await _engagements
+            .FindAsync(tenantId, engagementId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new EngagementNotFoundException(tenantId, engagementId);
         return await _findings
             .ListForEngagementAsync(tenantId, engagementId, cancellationToken)
             .ConfigureAwait(false);

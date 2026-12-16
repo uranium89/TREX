@@ -54,6 +54,7 @@ separates levels). "Sensitivity" marks values that must be treated as secrets.
 | `Evidence__EncryptionKeyBase64` | empty (archives disabled) | Base64 32-byte evidence encryption key. Generate with `openssl rand -base64 32`. | **Secret** |
 | `Evidence__EncryptionKeyId` | `evidence-v1` | Evidence key identifier. | — |
 | `Archive__RootDirectory` | `/var/lib/trex/archives` (Compose) | Local archive storage root. Archive endpoints fail closed (`503`) until both keys above are set. | — |
+| `DataProtection__KeysDirectory` | `/var/lib/trex/dataprotection` (Compose) | Directory for the ASP.NET Data Protection key ring. Without a durable directory, stored credentials and LLM API keys become unreadable after a restart; the API logs a warning outside Development. | — |
 
 Both encryption keys are required together: set only one and archiving stays disabled
 (fail closed) rather than degrading silently.
@@ -85,6 +86,16 @@ See [llm.md](../llm.md) for the full configuration shape and behavior.
 Agent credentials themselves are tenant-scoped API keys managed under
 `/system/agent-keys`, not environment configuration. See
 [MCP Agent Integration](MCP-Agent-Integration.md).
+
+### Assessment runtime and Pi bridge
+
+| Variable / key | Default | Purpose | Sensitivity |
+| --- | --- | --- | --- |
+| `Sandbox__Mode` | `Disabled` (Compose `TREX_SANDBOX_MODE`) | Sandbox used for assessment actions. Docker mode also needs the validated `deploy/tools` catalog and a reachable egress proxy. | — |
+| `AssessmentRunner__Enabled` | `false` (Compose `TREX_ASSESSMENT_RUNNER_ENABLED`) | Enables the assessment runner; execution stays behind governance, scope, and approval checks. | — |
+| `PiBridge__Enabled` | `false` (Compose `TREX_PI_BRIDGE_ENABLED`) | Enables the Pi autonomous-harness bridge; the `pi-bridge` service itself only starts with the `pi` Compose profile. | — |
+| `PiBridge__BaseUrl` | `http://pi-bridge:8090` (Compose `TREX_PI_BRIDGE_BASE_URL`) | Address of the pi-bridge sidecar. | — |
+| `PiBridge__AuthToken` | empty (Compose `PI_BRIDGE_AUTH_TOKEN`) | Shared bearer token between the API and pi-bridge. | **Secret** |
 
 ### Traffic recording and shared browser
 
