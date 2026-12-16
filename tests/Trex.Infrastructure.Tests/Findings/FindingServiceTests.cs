@@ -250,7 +250,7 @@ public sealed class FindingServiceTests
 
         await Assert.ThrowsAsync<Trex.Domain.Governance.SelfApprovalException>(() =>
             harness.Service.ReviewSeverityAsync(
-                "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review"));
+                "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review"));
     }
 
     [Fact]
