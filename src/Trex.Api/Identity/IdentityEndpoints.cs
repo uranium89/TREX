@@ -45,14 +45,14 @@ public static class IdentityEndpoints
                 {
                     user = await validator.ValidateAsync(request.IdToken, context.RequestAborted);
                 }
-                catch (OidcValidationException exception)
+                catch (OidcValidationException)
                 {
                     return Results.Problem(
                         title: "OIDC token validation failed.",
-                        detail: exception.Message,
                         statusCode: StatusCodes.Status401Unauthorized);
                 }
 
+                await RevokePresentedSessionAsync(context, sessions, options);
                 var ticket = await sessions.CreateAsync(user, context.RequestAborted);
                 AppendSessionCookie(context, ticket, options, environment);
 
@@ -108,6 +108,7 @@ public static class IdentityEndpoints
                         account.TenantId,
                         account.Roles,
                         account.DisplayName);
+                    await RevokePresentedSessionAsync(context, sessions, options);
                     var ticket = await sessions.CreateAsync(user, context.RequestAborted);
                     AppendSessionCookie(context, ticket, options, environment);
                     return Results.Ok(ToSessionPayload(user, ticket));
@@ -267,6 +268,18 @@ public static class IdentityEndpoints
                     subject = ((AuthenticatedUser)context.Items[UserItemKey]!).Subject
                 }))
             .AddEndpointFilter(new CapabilityEndpointFilter(Capability.ManageTenants));
+    }
+
+    private static async Task RevokePresentedSessionAsync(
+        HttpContext context,
+        SessionService sessions,
+        SessionOptions options)
+    {
+        var presented = context.Request.Cookies[options.CookieName];
+        if (!string.IsNullOrWhiteSpace(presented))
+        {
+            await sessions.RevokeAsync(presented, context.RequestAborted);
+        }
     }
 
     private static void AppendSessionCookie(

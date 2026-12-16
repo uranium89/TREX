@@ -44,6 +44,10 @@ separates levels). "Sensitivity" marks values that must be treated as secrets.
 | `Oidc__RequireHttpsMetadata` | `true` | Require HTTPS for OIDC discovery metadata. | — |
 | `Cors__AllowedOrigins` | empty (no CORS headers) | Allowlist-only CORS for separated SPA origins. Env form: `Cors__AllowedOrigins__0=https://app.example.com` (repeat per origin) or a comma-separated single value. Origins get credentialed CORS; never combine with a wildcard. Same-origin (reverse-proxy) deployments need no value. | — |
 | `Auth__EnforceOriginOnCookieMutations` | `true` outside Development/Testing | CSRF origin guard for cookie-authenticated mutations. Foreign `Origin`/`Referer` values are rejected with `403`. | — |
+| `Auth__Session__Lifetime` | `08:00:00` | Absolute session lifetime (maximum 24 hours). | — |
+| `Auth__Session__IdleTimeout` | `00:30:00` | A session with no activity for this long stops being valid. | — |
+| `Auth__Session__TouchInterval` | `00:01:00` | Minimum interval between last-seen writes for an active session. | — |
+| `Auth__Session__CookieName` | `trex_session` | Session cookie name. | — |
 
 ### Encryption, archives, and evidence
 

@@ -16,7 +16,7 @@ public enum PasswordVerificationResult
 /// </summary>
 public static class PasswordHasher
 {
-    public const int DefaultIterations = 210_000;
+    public const int DefaultIterations = 600_000;
     private const int SaltBytes = 16;
     private const int KeyBytes = 32;
     private const string Algorithm = "pbkdf2-sha256";

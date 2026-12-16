@@ -53,4 +53,52 @@ public sealed class AccountEndToEndTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/auth/me")).StatusCode);
     }
+
+    [Fact]
+    public async Task Signing_in_again_revokes_the_presented_session()
+    {
+        var tenant = $"tenant-{Guid.NewGuid():N}";
+        var email = $"relogin-{Guid.NewGuid():N}@example.com";
+        using (var scope = factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenant);
+            await scope.ServiceProvider.GetRequiredService<AccountService>().CreateAsync(
+                tenant,
+                email,
+                "Re-login Operator",
+                Password,
+                [TrexRole.Operator],
+                new Trex.Application.Engagements.ActorContext(
+                    "bootstrap", Trex.Domain.Audit.AuditActorCategory.Human),
+                "test");
+        }
+
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            HandleCookies = true
+        });
+        var login = await client.PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = Password }, JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var firstCookie = login.Headers.GetValues("Set-Cookie")
+            .Single(value => value.StartsWith("trex_session=", StringComparison.Ordinal))
+            .Split(';')[0];
+
+        // The first session is valid before the second sign-in.
+        var replayClient = factory.CreateClient();
+        async Task<HttpStatusCode> ReplayAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/auth/me");
+            request.Headers.Add("Cookie", firstCookie);
+            return (await replayClient.SendAsync(request)).StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await ReplayAsync());
+
+        var second = await client.PostAsJsonAsync(
+            "/auth/accounts/login", new { email, password = Password }, JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await ReplayAsync());
+    }
 }

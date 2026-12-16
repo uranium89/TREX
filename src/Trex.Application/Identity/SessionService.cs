@@ -131,6 +131,12 @@ public sealed record SessionOptions
 {
     public TimeSpan Lifetime { get; init; } = TimeSpan.FromHours(8);
 
+    /// <summary>A session with no activity for this long is no longer valid.</summary>
+    public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Minimum time between last-seen writes for an active session.</summary>
+    public TimeSpan TouchInterval { get; init; } = TimeSpan.FromMinutes(1);
+
     public int TokenBytes { get; init; } = 32;
 
     public string CookieName { get; init; } = "trex_session";
@@ -140,6 +146,18 @@ public sealed record SessionOptions
         if (Lifetime <= TimeSpan.Zero || Lifetime > TimeSpan.FromHours(24))
         {
             throw new InvalidOperationException("Session lifetime must be between 0 and 24 hours.");
+        }
+
+        if (IdleTimeout <= TimeSpan.Zero || IdleTimeout > Lifetime)
+        {
+            throw new InvalidOperationException(
+                "Session idle timeout must be between 0 and the session lifetime.");
+        }
+
+        if (TouchInterval < TimeSpan.Zero || TouchInterval > IdleTimeout)
+        {
+            throw new InvalidOperationException(
+                "Session touch interval must be between 0 and the idle timeout.");
         }
 
         if (TokenBytes is < 16 or > 64)
@@ -165,6 +183,12 @@ public interface IAuthSessionStore
         string tenantId,
         string subject,
         DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes sessions that are expired or idle, returning the row count.</summary>
+    Task<int> PurgeAsync(
+        DateTimeOffset expiredBeforeUtc,
+        DateTimeOffset idleBeforeUtc,
         CancellationToken cancellationToken = default);
 }
 
@@ -212,9 +236,26 @@ public sealed class SessionService
         }
 
         var session = await _store.FindAsync(Hash(token), cancellationToken).ConfigureAwait(false);
-        if (session is null || !session.IsActiveAt(_clock.UtcNow))
+        var now = _clock.UtcNow;
+        if (session is null
+            || !session.IsActiveAt(now)
+            || now - session.LastSeenAtUtc > _options.IdleTimeout)
         {
             return null;
+        }
+
+        // Record activity without a database write on every request.
+        if (now - session.LastSeenAtUtc >= _options.TouchInterval)
+        {
+            try
+            {
+                await _store.SaveAsync(session.Touch(now), cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                // The session was revoked or purged concurrently; the token is no longer valid.
+                return null;
+            }
         }
 
         try
@@ -326,6 +367,28 @@ public sealed class InMemoryAuthSessionStore : IAuthSessionStore
             }
 
             return Task.FromResult(revoked);
+        }
+    }
+
+    public Task<int> PurgeAsync(
+        DateTimeOffset expiredBeforeUtc,
+        DateTimeOffset idleBeforeUtc,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            var purged = 0;
+            foreach (var (hash, session) in _sessions.ToArray())
+            {
+                if (session.ExpiresAtUtc <= expiredBeforeUtc
+                    || session.LastSeenAtUtc <= idleBeforeUtc)
+                {
+                    _sessions.Remove(hash);
+                    purged++;
+                }
+            }
+
+            return Task.FromResult(purged);
         }
     }
 }
