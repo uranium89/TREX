@@ -378,6 +378,7 @@ internal static class GovernanceEndpoints
             statusCode: StatusCodes.Status503ServiceUnavailable);
 
     /// <summary>
+    /// <summary>
     /// The real signed-in principal. Only the development header fallback (never enabled on
     /// an exposed deployment) synthesizes a role, because it has no role model.
     /// </summary>
@@ -390,6 +391,27 @@ internal static class GovernanceEndpoints
             caller.Actor.Id,
             caller.TenantId,
             [Trex.Domain.Identity.TrexRole.EngagementLead]);
+
+    /// <summary>
+    /// Resolution for the scope badge. An unresolvable name is not an error there: the badge
+    /// falls back to a name-level check instead of claiming authorization.
+    /// </summary>
+    private static async Task<IPAddress[]> ResolveForBadgeAsync(
+        Trex.Application.Scope.IScopeResolver resolver,
+        string host,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var addresses = await resolver.ResolveAsync(host, cancellationToken)
+                .ConfigureAwait(false);
+            return addresses.ToArray();
+        }
+        catch (Trex.Application.Scope.ScopeResolutionException)
+        {
+            return [];
+        }
+    }
 
     private static EngagementArchiveSummary ToArchiveSummary(
         Trex.Application.Archive.EngagementArchive record) =>
@@ -1608,6 +1630,7 @@ internal static class GovernanceEndpoints
         EngagementService engagements,
         GraphService graph,
         RoeService roe,
+        Trex.Application.Scope.IScopeResolver resolver,
         CancellationToken cancellationToken)
     {
         var caller = ApiCaller.From(http);
@@ -1631,24 +1654,49 @@ internal static class GovernanceEndpoints
                 .FirstOrDefault(item => item.Id == asset.Id)?.Status
                 ?? Trex.Domain.Graph.ExplorationCoverage.Unknown;
             var gate = "PendingTargetApproval";
-            var host = asset.Type is Trex.Domain.Graph.AssetType.Host
-                or Trex.Domain.Graph.AssetType.IpAddress
-                ? asset.Value
-                : null;
-            if (host is not null && approved is not null)
+            var host = asset.Value;
+            var port = 443;
+            if (asset.Type == Trex.Domain.Graph.AssetType.Endpoint)
+            {
+                if (Uri.TryCreate(asset.Value, UriKind.Absolute, out var endpointUri))
+                {
+                    host = endpointUri.Host;
+                    port = endpointUri.Port;
+                }
+                else
+                {
+                    host = string.Empty;
+                }
+            }
+            else if (asset.Type is not (Trex.Domain.Graph.AssetType.Host
+                or Trex.Domain.Graph.AssetType.IpAddress))
+            {
+                host = string.Empty;
+            }
+
+            if (host.Length > 0 && approved is not null)
             {
                 try
                 {
-                    var port = 443;
                     var target = ScopeTarget.Create(host, port);
-                    var resolved = IPAddress.TryParse(host, out var address)
-                        ? new[] { address }
-                        : [];
+                    var isLiteral = IPAddress.TryParse(host, out var address);
+                    IPAddress[] resolved;
+                    if (isLiteral && address is not null)
+                    {
+                        resolved = [address];
+                    }
+                    else
+                    {
+                        resolved = await ResolveForBadgeAsync(resolver, host, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                     var denied = ScopeMatcher.Match(approved.DenyRules, target, resolved) is not null;
                     var allowed = ScopeMatcher.Match(approved.AllowRules, target, resolved) is not null;
                     gate = denied || coverageStatus == Trex.Domain.Graph.ExplorationCoverage.Denied
                         ? "Denied"
-                        : allowed ? "Authorized" : "PendingTargetApproval";
+                        : allowed
+                            ? (resolved.Length == 0 && !isLiteral ? "NameLevelCheck" : "Authorized")
+                            : "PendingTargetApproval";
                 }
                 catch (ArgumentException)
                 {
