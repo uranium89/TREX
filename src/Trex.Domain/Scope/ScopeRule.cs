@@ -36,10 +36,11 @@ public sealed record ScopeRule
         if (trimmed.Contains("://", StringComparison.Ordinal)
             || trimmed.Contains('?', StringComparison.Ordinal)
             || trimmed.Contains('#', StringComparison.Ordinal)
-            || trimmed.Contains('@', StringComparison.Ordinal))
+            || trimmed.Contains('@', StringComparison.Ordinal)
+            || trimmed.Contains('%', StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "Scope rules accept host/CIDR patterns only, not URLs or credentials.",
+                "Scope rules accept host/CIDR patterns only, not URLs, credentials, or zone ids.",
                 nameof(pattern));
         }
 

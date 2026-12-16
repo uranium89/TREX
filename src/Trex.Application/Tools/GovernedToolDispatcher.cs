@@ -28,6 +28,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
     private readonly IToolEvidenceCapture _evidence;
     private readonly AuditService _audit;
     private readonly IClock _clock;
+    private readonly IEngagementRepository? _engagements;
     private readonly HostNoiseGovernor? _noise;
     private readonly BoundedRetryPolicy _retry;
 
@@ -42,6 +43,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
         IToolEvidenceCapture evidence,
         AuditService audit,
         IClock clock,
+        IEngagementRepository? engagements = null,
         HostNoiseGovernor? noise = null,
         BoundedRetryPolicy? retry = null)
     {
@@ -55,6 +57,7 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
         _evidence = evidence ?? throw new ArgumentNullException(nameof(evidence));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _engagements = engagements;
         _noise = noise;
         _retry = retry ?? new BoundedRetryPolicy();
     }
@@ -127,6 +130,27 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
                 actor,
                 correlationId,
                 cancellationToken).ConfigureAwait(false);
+        }
+
+        if (_engagements is not null)
+        {
+            var engagement = await _engagements
+                .FindAsync(tenantId, engagementId, cancellationToken)
+                .ConfigureAwait(false);
+            if (engagement is null || engagement.State != Trex.Domain.Engagements.EngagementState.Running)
+            {
+                return await DenyAsync(
+                    tenantId,
+                    engagementId,
+                    tool.Name,
+                    tool.Version,
+                    engagement is null
+                        ? "Engagement was not found."
+                        : $"Engagement is not Running (state {engagement.State}).",
+                    actor,
+                    correlationId,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         try
@@ -394,6 +418,26 @@ public sealed class GovernedToolDispatcher : IGovernedToolDispatcher
             if (!_retry.ShouldRetry(attempt, execution.StatusCode))
             {
                 return (execution, string.Empty);
+            }
+
+            // A stop or an expired RoE must end retries immediately.
+            try
+            {
+                await _killSwitch
+                    .EnsureNotStoppedAsync(tenantId, engagementId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (WorkBlockedException exception)
+            {
+                return (null, exception.Message);
+            }
+
+            var currentRoe = await _roeRepository
+                .FindCurrentApprovedAsync(tenantId, engagementId, cancellationToken)
+                .ConfigureAwait(false);
+            if (currentRoe is null || !currentRoe.IsValidAt(_clock.UtcNow))
+            {
+                return (null, "The Rules of Engagement window is no longer valid; retry cancelled.");
             }
 
             await AuditAsync(

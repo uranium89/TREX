@@ -326,7 +326,7 @@ public sealed class WebAssessmentResultIngestorTests
         public Task<IReadOnlyList<IPAddress>> ResolveAsync(
             string host,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<IPAddress>>([IPAddress.Loopback]);
+            Task.FromResult<IReadOnlyList<IPAddress>>([IPAddress.Parse("93.184.216.34")]);
     }
 
     private sealed class UnusedEvidenceReader : IEvidenceReader

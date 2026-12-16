@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 
 using Trex.Application.Sandbox;
@@ -31,6 +32,13 @@ public sealed record EgressProxyOptions
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// When set, every client must present <c>Proxy-Authorization: Basic</c> for user
+    /// <c>lease</c> and this credential. The lease manager generates one secret per lease and
+    /// hands it only to that lease's container.
+    /// </summary>
+    public string? RequiredCredential { get; init; }
 }
 
 /// <summary>
@@ -221,6 +229,16 @@ public sealed class EgressProxyServer : IAsyncDisposable
         var (head, leftover) = await ReadHeadAsync(stream, token).ConfigureAwait(false);
         idle.Reset();
         var parsed = ParseHead(head);
+        if (_options.RequiredCredential is { Length: > 0 } requiredCredential
+            && !HasValidProxyCredential(parsed, requiredCredential))
+        {
+            await WriteErrorAsync(
+                stream,
+                407,
+                "Proxy authentication is required for this lease.",
+                token).ConfigureAwait(false);
+            return;
+        }
         if (parsed.Headers.TryGetValue("upgrade", out _))
         {
             await WriteErrorAsync(
@@ -767,9 +785,18 @@ public sealed class EgressProxyServer : IAsyncDisposable
 
             var name = line[..separator].Trim().ToLowerInvariant();
             var value = line[(separator + 1)..].Trim();
-            if (name.Contains('\0') || value.Contains('\0'))
+            if (name.Length == 0 || !name.All(IsTokenCharacter))
             {
-                throw new ProtocolException(400, "A request header contains a NUL byte.");
+                throw new ProtocolException(400, "A request header name is invalid.");
+            }
+
+            if (name.Contains('\0')
+                || value.Contains('\0')
+                || value.Contains('\r')
+                || value.Contains('\n'))
+            {
+                // Embedded CR/LF would smuggle a second request when written upstream.
+                throw new ProtocolException(400, "A request header contains a control character.");
             }
 
             if (headers.TryGetValue(name, out var existing)
@@ -784,6 +811,26 @@ public sealed class EgressProxyServer : IAsyncDisposable
 
         return new ParsedHead(requestLine[0].ToUpperInvariant(), requestLine[1], headers);
     }
+
+    private static bool HasValidProxyCredential(ParsedHead parsed, string expected)
+    {
+        if (!parsed.Headers.TryGetValue("proxy-authorization", out var provided)
+            || string.IsNullOrWhiteSpace(provided))
+        {
+            return false;
+        }
+
+        var expectedHeader = "Basic " + Convert.ToBase64String(
+            Encoding.UTF8.GetBytes($"lease:{expected}"));
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(provided.Trim()),
+            Encoding.UTF8.GetBytes(expectedHeader));
+    }
+
+    private static bool IsTokenCharacter(char character) =>
+        char.IsAsciiLetterOrDigit(character)
+        || character is '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-'
+            or '.' or '^' or '_' or '`' or '|' or '~';
 
     private static async Task WriteErrorAsync(
         Stream stream,

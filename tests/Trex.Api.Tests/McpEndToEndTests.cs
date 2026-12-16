@@ -70,7 +70,7 @@ public sealed class McpEndToEndTests(ApiFactory factory)
             {
                 engagementId = engagementId.ToString("D"),
                 toolName = "nope.tool",
-                arguments = """{"host":"localhost","port":443}"""
+                arguments = """{"host":"127.0.0.1","port":443}"""
             });
         Assert.True(denied.IsError);
         Assert.Contains("Denied: Tool is not registered or is disabled.", denied.Text);
@@ -81,7 +81,7 @@ public sealed class McpEndToEndTests(ApiFactory factory)
             {
                 engagementId = engagementId.ToString("D"),
                 toolName = "http.get",
-                arguments = """{"host":"localhost","port":443}"""
+                arguments = """{"host":"127.0.0.1","port":443}"""
             });
         // The governed path is proven by reaching the (test-unconfigured) sandbox: scope, allowlist,
         // approved RoE, and policy all passed, and only the sandbox adapter failed closed.
@@ -122,7 +122,7 @@ public sealed class McpEndToEndTests(ApiFactory factory)
                 ValidFromUtc = clock.UtcNow.AddHours(-1),
                 ValidUntilUtc = clock.UtcNow.AddHours(2),
                 TimeZoneId = "UTC",
-                AllowRules = [ScopeRule.Create(ScopeListKind.Allow, "localhost")],
+                AllowRules = [ScopeRule.Create(ScopeListKind.Allow, "127.0.0.1")],
                 DenyRules = [],
                 PermittedActionClasses = [ActionClass.Passive],
                 RateLimits = [RateLimit.Create("actions", 2, TimeSpan.FromMinutes(1))]

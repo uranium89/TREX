@@ -100,7 +100,9 @@ public sealed class SandboxedToolExecutionAdapterTests
         Assert.Equal(context.EngagementId, runner.Spec.EngagementId);
         Assert.True(
             runner.Spec.Environment["HTTP_PROXY"].StartsWith(
-                "http://host.docker.internal:", StringComparison.Ordinal),
+                "http://lease:", StringComparison.Ordinal)
+            && runner.Spec.Environment["HTTP_PROXY"].Contains(
+                "@host.docker.internal:", StringComparison.Ordinal),
             runner.Spec.Environment["HTTP_PROXY"]);
         Assert.Equal(runner.Spec.Environment["HTTP_PROXY"], runner.Spec.Environment["HTTPS_PROXY"]);
         Assert.Equal(runner.Spec.Environment["HTTP_PROXY"], runner.Spec.Environment["ALL_PROXY"]);
@@ -141,12 +143,33 @@ public sealed class SandboxedToolExecutionAdapterTests
             });
 
         await using var lease = leases.Acquire("tenant-a", EngagementId, "corr-deny");
+        var proxy = new Uri(lease.ProxyUrl);
+        var credential = Convert.ToBase64String(
+            Encoding.UTF8.GetBytes($"lease:{proxy.UserInfo.Split(':')[1]}"));
+
+        // Without the per-lease credential the proxy refuses the client outright.
+        using (var unauthenticated = new TcpClient())
+        {
+            await unauthenticated.ConnectAsync(
+                lease.Server.Endpoint!.Address, lease.Server.Endpoint.Port);
+            var unauthenticatedStream = unauthenticated.GetStream();
+            await unauthenticatedStream.WriteAsync(
+                Encoding.ASCII.GetBytes(
+                    "GET http://blocked.test/ HTTP/1.1\r\nHost: blocked.test\r\n\r\n"));
+            using var unauthenticatedReader =
+                new StreamReader(unauthenticatedStream, Encoding.ASCII, leaveOpen: true);
+            var unauthenticatedResponse = await unauthenticatedReader.ReadToEndAsync();
+            Assert.Contains("407", unauthenticatedResponse, StringComparison.Ordinal);
+            Assert.Empty(authorizer.Calls);
+        }
+
         using var client = new TcpClient();
         await client.ConnectAsync(lease.Server.Endpoint!.Address, lease.Server.Endpoint.Port);
         var stream = client.GetStream();
         await stream.WriteAsync(
             Encoding.ASCII.GetBytes(
-                "GET http://blocked.test/ HTTP/1.1\r\nHost: blocked.test\r\n\r\n"));
+                "GET http://blocked.test/ HTTP/1.1\r\nHost: blocked.test\r\n"
+                + $"Proxy-Authorization: Basic {credential}\r\n\r\n"));
         using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
         var response = await reader.ReadToEndAsync();
 

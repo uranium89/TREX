@@ -180,7 +180,7 @@ public sealed class FindingRetestServiceTests
             var audit = new AuditService(Audit, clock);
             var roeRepository = new FakeRoeRepository(roe);
             var resolver = new DelegateResolver(candidate => candidate == "app.lab.example"
-                ? [IPAddress.Parse("10.0.0.5")]
+                ? [IPAddress.Parse("93.184.216.34")]
                 : throw new ScopeResolutionException(candidate, new InvalidOperationException("NXDOMAIN")));
             var scope = new ScopeEvaluator(
                 roeRepository, resolver, audit, clock, new ScopeEvaluationOptions());

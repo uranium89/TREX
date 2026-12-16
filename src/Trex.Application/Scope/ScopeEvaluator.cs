@@ -5,6 +5,7 @@ using Trex.Application.Engagements;
 using Trex.Application.Governance;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
+using Trex.Domain.Governance;
 using Trex.Domain.Scope;
 
 namespace Trex.Application.Scope;
@@ -203,11 +204,39 @@ public sealed class ScopeEvaluator
         var allowed = ScopeMatcher.Match(roe.AllowRules, target, normalizedAddresses);
         if (allowed is not null)
         {
+            // A name-level allow must not authorize private/loopback addresses, and a
+            // CIDR allow must not authorize addresses outside it: hand the egress
+            // boundary only the addresses this decision actually covers.
+            var allowedAddresses = normalizedAddresses
+                .Where(address => IsAllowedAddress(roe, allowed, address))
+                .ToArray();
+            if (allowedAddresses.Length == 0)
+            {
+                return await RecordAsync(
+                    Deny(
+                        host,
+                        port,
+                        $"Allowlist rule '{Describe(allowed)}' matched the name but no resolved address is allowed.",
+                        target,
+                        allowed,
+                        resolved,
+                        roe.AuthorizationReference,
+                        now),
+                    tenantId,
+                    engagementId,
+                    actor,
+                    correlationId,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var filtered = normalizedAddresses.Length - allowedAddresses.Length;
+            var reason = $"Allowed by allowlist rule '{Describe(allowed)}'."
+                + (filtered > 0 ? $" {filtered} resolved address(es) filtered out." : string.Empty);
             var decision = ScopeDecision.Allow(
                 target,
-                $"Allowed by allowlist rule '{Describe(allowed)}'.",
+                reason,
                 allowed,
-                resolved,
+                allowedAddresses.Select(address => address.ToString()).ToArray(),
                 roe.AuthorizationReference,
                 now,
                 now.Add(_options.DecisionTtl));
@@ -236,6 +265,45 @@ public sealed class ScopeEvaluator
             correlationId,
             cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// One resolved address is allowed when the matched rule names it, when it is public
+    /// and the matched rule is name-level, or when an explicit IP/CIDR allow rule names it.
+    /// </summary>
+    private static bool IsAllowedAddress(
+        RulesOfEngagement roe,
+        ScopeRule matchedRule,
+        IPAddress address)
+    {
+        var normalized = HostIdentity.NormalizeAddress(address);
+        if (AddressNamedBy(matchedRule, normalized))
+        {
+            return true;
+        }
+
+        if (matchedRule.TargetType is ScopeTargetType.Domain or ScopeTargetType.WildcardDomain
+            && PublicAddress.IsPubliclyRoutable(normalized))
+        {
+            return true;
+        }
+
+        return roe.AllowRules.Any(rule =>
+            rule.TargetType is ScopeTargetType.IpAddress or ScopeTargetType.Cidr
+            && AddressNamedBy(rule, normalized));
+    }
+
+    private static bool AddressNamedBy(ScopeRule rule, IPAddress address) =>
+        rule.TargetType switch
+        {
+            ScopeTargetType.IpAddress =>
+                IPAddress.TryParse(rule.Pattern, out var named)
+                && HostIdentity.NormalizeAddress(named).Equals(address),
+            ScopeTargetType.Cidr =>
+                IPNetwork.TryParse(rule.Pattern, out var network)
+                && network.BaseAddress.AddressFamily == address.AddressFamily
+                && network.Contains(address),
+            _ => false
+        };
 
     private async Task<ScopeDecision> RecordAsync(
         ScopeDecision decision,

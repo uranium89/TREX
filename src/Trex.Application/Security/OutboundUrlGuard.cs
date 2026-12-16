@@ -48,37 +48,6 @@ public static class OutboundUrlGuard
             : (false, $"Endpoint resolves to a blocked address ({blocked}).");
     }
 
-    private static bool IsPublic(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address)
-            || address.Equals(IPAddress.Any)
-            || address.Equals(IPAddress.IPv6Any))
-        {
-            return false;
-        }
-
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        var bytes = address.GetAddressBytes();
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            return !(bytes[0] == 10
-                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-                || (bytes[0] == 192 && bytes[1] == 168)
-                || (bytes[0] == 169 && bytes[1] == 254)
-                || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
-                || (bytes[0] == 198 && bytes[1] is 18 or 19)
-                || bytes[0] == 127
-                || bytes[0] == 0);
-        }
-
-        // fc00::/7 is the IPv6 unique-local space.
-        return !(address.IsIPv6LinkLocal
-            || address.IsIPv6SiteLocal
-            || (bytes[0] & 0xfe) == 0xfc
-            || address.Equals(IPAddress.IPv6Loopback));
-    }
+    private static bool IsPublic(IPAddress address) =>
+        Trex.Domain.Scope.PublicAddress.IsPubliclyRoutable(address);
 }

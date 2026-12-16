@@ -80,7 +80,7 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
         var killSwitch = new KillSwitchService(stop, registry, audit, clock);
         var workGate = new WorkGate(killSwitch, roes, registry, clock);
         var scopeEvaluator = new ScopeEvaluator(
-            roes, new DnsScopeResolver(), audit, clock, new ScopeEvaluationOptions());
+            roes, new StaticScopeResolver(), audit, clock, new ScopeEvaluationOptions());
         var actionPolicy = new ActionPolicyEvaluator(
             policies, roes, approvals, scopeEvaluator, audit, clock);
         await using var lab = await LocalMcpLab.StartAsync();
@@ -403,5 +403,12 @@ public sealed class RuntimeEndToEndTests(ApiFactory factory)
             await _app.StopAsync();
             await _app.DisposeAsync();
         }
+    }
+
+    private sealed class StaticScopeResolver : Trex.Application.Scope.IScopeResolver
+    {
+        public Task<IReadOnlyList<IPAddress>> ResolveAsync(
+            string host, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<IPAddress>>([IPAddress.Parse("93.184.216.34")]);
     }
 }
