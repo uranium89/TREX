@@ -169,8 +169,10 @@ Named volumes:
 
 - `trex-db-data` — PostgreSQL data. All current application state (engagements, audit,
   evidence blobs, findings, sessions, budgets) persists here.
-- `trex-app-data` — reserved for file-backed application data/keys for future single-node
-  features. It is mounted at `/var/lib/trex`.
+- `trex-app-data` — file-backed application data mounted at `/var/lib/trex`: archive
+  storage (`/var/lib/trex/archives`) and the ASP.NET Data Protection key ring
+  (`/var/lib/trex/dataprotection`). Losing this volume makes stored credentials and LLM
+  API keys unreadable, because they are encrypted with the key ring.
 
 `docker compose down` preserves volumes. `docker compose down -v` deletes them; use it only
 for a deliberate clean reset.
@@ -193,6 +195,8 @@ docker compose logs -f db
 | Port already in use | Change `TREX_API_PORT` / `TREX_WEB_PORT` in `.env`. |
 | Migration failure | Back up first, inspect logs, and see the upgrade/rollback section. Never run concurrent migrations. |
 | Permission error on `/var/lib/trex` | Recreate the named volume and confirm the image user is `65534:65534`. |
+| Stored credentials or LLM keys unreadable after restart | The Data Protection key ring was ephemeral. Ensure `DataProtection__KeysDirectory` points at the persistent volume (`/var/lib/trex/dataprotection` in Compose); the API logs a startup warning when it is unset outside Development. |
+| Stored credentials or LLM keys unreadable after restart | The Data Protection key ring was ephemeral. Ensure `DataProtection__KeysDirectory` points at the persistent volume (`/var/lib/trex/dataprotection` in Compose); the API logs a startup warning when it is unset outside Development. |
 
 ## Upgrade
 

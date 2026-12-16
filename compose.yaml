@@ -75,6 +75,9 @@ services:
       Evidence__EncryptionKeyBase64: ${TREX_EVIDENCE_KEY_BASE64:-}
       Evidence__EncryptionKeyId: ${TREX_EVIDENCE_KEY_ID:-evidence-v1}
       Archive__RootDirectory: /var/lib/trex/archives
+      # Durable Data Protection key ring on the app-data volume: protected
+      # credentials and LLM API keys stay readable after a restart.
+      DataProtection__KeysDirectory: /var/lib/trex/dataprotection
       # Assessment execution is opt-in and fail-closed by default. Docker mode also
       # requires a validated deploy/tools catalog and a reachable egress proxy.
       Sandbox__Mode: ${TREX_SANDBOX_MODE:-Disabled}
