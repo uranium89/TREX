@@ -78,6 +78,7 @@ public sealed class DeterministicMockChatClient : IChatClient
     private readonly IReadOnlyList<MockResponse> _script;
     private readonly Queue<MockResponse> _responses;
     private readonly List<IReadOnlyList<ChatMessage>> _requests = [];
+    private readonly List<ChatOptions?> _requestOptions = [];
     private readonly object _gate = new();
     private readonly int _streamChunkSize;
 
@@ -97,6 +98,18 @@ public sealed class DeterministicMockChatClient : IChatClient
             lock (_gate)
             {
                 return _requests.ToArray();
+            }
+        }
+    }
+
+    /// <summary>Options passed with each request, in request order.</summary>
+    public IReadOnlyList<ChatOptions?> RequestOptions
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _requestOptions.ToArray();
             }
         }
     }
@@ -123,6 +136,7 @@ public sealed class DeterministicMockChatClient : IChatClient
             }
 
             _requests.Clear();
+            _requestOptions.Clear();
         }
     }
 
@@ -131,7 +145,7 @@ public sealed class DeterministicMockChatClient : IChatClient
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        var response = Dequeue(messages);
+        var response = Dequeue(messages, options);
         await DelayAsync(response.Delay, cancellationToken).ConfigureAwait(false);
         ThrowIfFailed(response);
 
@@ -143,7 +157,7 @@ public sealed class DeterministicMockChatClient : IChatClient
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var response = Dequeue(messages);
+        var response = Dequeue(messages, options);
         await DelayAsync(response.Delay, cancellationToken).ConfigureAwait(false);
         ThrowIfFailed(response);
 
@@ -197,12 +211,13 @@ public sealed class DeterministicMockChatClient : IChatClient
     {
     }
 
-    private MockResponse Dequeue(IEnumerable<ChatMessage> messages)
+    private MockResponse Dequeue(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         var materialized = messages.ToArray();
         lock (_gate)
         {
             _requests.Add(materialized);
+            _requestOptions.Add(options);
             if (_responses.Count == 0)
             {
                 var last = materialized.LastOrDefault()?.Text ?? "<none>";

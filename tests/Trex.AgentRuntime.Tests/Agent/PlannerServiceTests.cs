@@ -51,6 +51,19 @@ public sealed class PlannerServiceTests
     }
 
     [Fact]
+    public async Task Model_request_sets_the_output_token_cap_and_reserves_it()
+    {
+        var harness = CreateHarness(ValidProposal());
+
+        var result = await harness.Planner.PlanAsync("tenant-a", EngagementId, Request(), Actor, "c1");
+
+        Assert.Equal(PlanStatus.Planned, result.Status);
+        var options = Assert.Single(harness.Mock.RequestOptions);
+        Assert.Equal(AgentModelLimits.MaxOutputTokens, options!.MaxOutputTokens);
+        Assert.Equal(AgentModelLimits.MaxOutputTokens, Assert.Single(harness.Budget.ReservedTokens));
+    }
+
+    [Fact]
     public async Task Graph_and_state_change_triggers_wake_the_planner_idempotently()
     {
         var harness = CreateHarness(ValidProposal());
@@ -292,9 +305,10 @@ public sealed class PlannerServiceTests
             });
         var budgetPolicy = BudgetPolicy.Create(
             "tenant-a", EngagementId, 100_000, 100, 100_000, 100, 10, Now, "human-1");
+        var budgetAccounting = new FakeBudgetAccounting(allowBudget, wrapUp);
         var budgetService = new BudgetService(
             new FakeBudgetPolicyRepository(budgetPolicy),
-            new FakeBudgetAccounting(allowBudget, wrapUp),
+            budgetAccounting,
             auditService,
             new FixedClock());
         var budgeted = new BudgetedLlmGateway(llmGateway, budgetService);
@@ -311,7 +325,7 @@ public sealed class PlannerServiceTests
             budgeted,
             auditService,
             new FixedClock());
-        return new Harness(planner, killSwitch, plans, mock, audit);
+        return new Harness(planner, killSwitch, plans, mock, audit, budgetAccounting);
     }
 
     private static RulesOfEngagement ApprovedRoe()
@@ -344,7 +358,8 @@ public sealed class PlannerServiceTests
         KillSwitchService KillSwitch,
         FakePlanRepository Plans,
         DeterministicMockChatClient Mock,
-        CapturingAuditLog Audit);
+        CapturingAuditLog Audit,
+        FakeBudgetAccounting Budget);
 
     private sealed class FixedClock : IClock
     {
@@ -638,11 +653,14 @@ public sealed class PlannerServiceTests
 
     private sealed class FakeBudgetAccounting(bool allow, bool wrapUp) : IBudgetAccountingStore
     {
+        public List<long> ReservedTokens { get; } = [];
+
         public Task<BudgetReservation?> TryReserveAsync(
             BudgetPolicy policy, string tenantId, Guid engagementId, string workerId,
             string intentId, long estimatedTokens, DateTimeOffset reservedAtUtc,
             CancellationToken cancellationToken = default)
         {
+            ReservedTokens.Add(estimatedTokens);
             if (!allow)
             {
                 return Task.FromResult<BudgetReservation?>(null);
