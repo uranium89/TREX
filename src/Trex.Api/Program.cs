@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Net.Http.Headers;
 
@@ -221,6 +222,33 @@ if (spaOrigins.Count > 0)
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GovernanceExceptionHandler>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    // Only explicit proxies are trusted; the default stays loopback-only so a direct
+    // client cannot spoof X-Forwarded-For and dodge or poison the login limits.
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardLimit = 1;
+    var forwarded = builder.Configuration.GetSection("ForwardedHeaders");
+    foreach (var proxy in forwarded.GetSection("KnownProxies").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPAddress.TryParse(proxy, out var address))
+        {
+            options.KnownProxies.Add(address);
+        }
+    }
+
+    foreach (var network in forwarded.GetSection("KnownNetworks").Get<string[]>() ?? [])
+    {
+        var parts = network.Split('/');
+        if (parts.Length == 2
+            && System.Net.IPAddress.TryParse(parts[0], out var prefix)
+            && int.TryParse(parts[1], out var length))
+        {
+            options.KnownIPNetworks.Add(new System.Net.IPNetwork(prefix, length));
+        }
+    }
+});
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -236,6 +264,7 @@ if (DataProtectionSetup.IsEphemeral(builder.Configuration) && !app.Environment.I
 await app.Services.MigrateTrexDatabaseAsync();
 
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
 app.Use(async (context, next) =>
 {
     // Direct API responses are never cacheable and never sniffed as another type.
@@ -257,8 +286,10 @@ app.Use(async (context, next) =>
     {
         tenant.SetTenant(user.TenantId);
     }
-    else if (Trex.Api.Governance.ApiCaller.TryRead(context) is { } caller)
+    else if (app.Configuration.GetValue("Auth:AllowHeaderFallback", false)
+        && Trex.Api.Governance.ApiCaller.TryRead(context) is { } caller)
     {
+        // Identity headers decide the tenant only when the development fallback is on.
         tenant.SetTenant(caller.TenantId);
     }
 

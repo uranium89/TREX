@@ -61,6 +61,11 @@ services:
       Database__AutoMigrate: "true"
       Auth__AllowHeaderFallback: ${TREX_ALLOW_HEADER_FALLBACK:-false}
       Auth__LocalAccountsEnabled: ${TREX_LOCAL_ACCOUNTS_ENABLED:-true}
+      # Trust X-Forwarded-* only from the Compose bridge networks (web tier). The API is
+      # published on loopback, so direct clients cannot spoof the real client address.
+      ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8
+      ForwardedHeaders__KnownNetworks__1: 172.16.0.0/12
+      ForwardedHeaders__KnownNetworks__2: 192.168.0.0/16
       Mcp__Enabled: ${TREX_MCP_ENABLED:-true}
       Mcp__MaxRequestBytes: ${TREX_MCP_MAX_REQUEST_BYTES:-1048576}
       Oidc__Authority: ${OIDC_AUTHORITY:-}

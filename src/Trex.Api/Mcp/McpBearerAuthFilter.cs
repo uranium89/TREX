@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using Trex.Application.Identity;
 using Trex.Application.Mcp;
 
@@ -25,9 +27,8 @@ internal sealed class McpBearerAuthFilter(
             return McpErrorResponses.JsonRpcError(null, -32001, "Not authenticated.");
         }
 
-        if (!limiter.TryAcquire(
+        if (!limiter.TryAcquireForClient(
                 http.Connection.RemoteIpAddress?.ToString(),
-                SessionService.Hash(key),
                 out var retryAfter))
         {
             http.Response.Headers.RetryAfter =
@@ -40,6 +41,19 @@ internal sealed class McpBearerAuthFilter(
         {
             return McpErrorResponses.JsonRpcError(null, -32001, "Not authenticated.");
         }
+
+        if (!limiter.TryAcquireForKey(SessionService.Hash(key), out retryAfter))
+        {
+            http.Response.Headers.RetryAfter =
+                Math.Ceiling(Math.Max(1, retryAfter.TotalSeconds)).ToString("0", CultureInfo.InvariantCulture);
+            return McpErrorResponses.JsonRpcError(null, -32029, "Rate limited.");
+        }
+
+        // The validated key is the only source of tenant identity for MCP requests; headers
+        // such as X-Tenant-Id are never consulted.
+        http.RequestServices
+            .GetRequiredService<Trex.Application.Identity.ITenantContext>()
+            .SetTenant(result.TenantId);
 
         var caller = McpRequestContext.ForServiceAccount(
             result.TenantId,

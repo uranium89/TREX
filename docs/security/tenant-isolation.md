@@ -2,7 +2,9 @@
 
 Tenant context is established from the authenticated identity (or the development header
 fallback) and stored in an async-local `ITenantContext`. It is never read from a request body
-or model output.
+or model output. The `X-Actor-Id`/`X-Tenant-Id` headers are read only when
+`Auth:AllowHeaderFallback` is enabled; MCP requests always use the tenant of the validated
+agent key.
 
 ## Application layer
 

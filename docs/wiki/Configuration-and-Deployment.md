@@ -43,6 +43,7 @@ separates levels). "Sensitivity" marks values that must be treated as secrets.
 | `Oidc__Issuer` | empty | Optional explicit issuer override. | — |
 | `Oidc__RequireHttpsMetadata` | `true` | Require HTTPS for OIDC discovery metadata. | — |
 | `Cors__AllowedOrigins` | empty (no CORS headers) | Allowlist-only CORS for separated SPA origins. Env form: `Cors__AllowedOrigins__0=https://app.example.com` (repeat per origin) or a comma-separated single value. Origins get credentialed CORS; never combine with a wildcard. Same-origin (reverse-proxy) deployments need no value. | — |
+| `ForwardedHeaders__KnownProxies` / `__KnownNetworks` | loopback only | Explicit proxy IPs or CIDR ranges whose `X-Forwarded-For/Proto/Host` headers are trusted (Compose trusts its bridge ranges). Never trust a range that a direct client can reach. | — |
 | `Auth__EnforceOriginOnCookieMutations` | `true` outside Development/Testing | CSRF origin guard for cookie-authenticated mutations. Foreign `Origin`/`Referer` values are rejected with `403`. | — |
 | `Auth__Session__Lifetime` | `08:00:00` | Absolute session lifetime (maximum 24 hours). | — |
 | `Auth__Session__IdleTimeout` | `00:30:00` | A session with no activity for this long stops being valid. | — |

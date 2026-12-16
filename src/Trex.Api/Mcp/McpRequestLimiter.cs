@@ -1,37 +1,23 @@
-using System.Collections.Concurrent;
+using Trex.Api.Identity;
 
 namespace Trex.Api.Mcp;
 
 /// <summary>
-/// In-memory sliding-window limiter for MCP requests, keyed by client IP + key hash. It bounds
-/// spray/abuse of the endpoint; credential revocation/expiry remains the durable control.
+/// In-memory fixed-window limiter for MCP requests: one partition per client IP (checked
+/// before key validation) and one per validated key hash. It bounds spray/abuse of the
+/// endpoint; credential revocation/expiry remains the durable control.
 /// </summary>
 public sealed class McpRequestLimiter(TimeProvider timeProvider)
 {
-    private const int PermitLimit = 120;
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
-    private readonly ConcurrentDictionary<string, WindowState> _windows = new(StringComparer.Ordinal);
+    public const int PerClientLimit = 120;
+    public const int PerKeyLimit = 120;
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
-    public bool TryAcquire(string? clientIp, string keyHash, out TimeSpan retryAfter)
-    {
-        var key = $"{clientIp ?? "unknown"}|{keyHash}";
-        var now = timeProvider.GetUtcNow();
-        var state = _windows.AddOrUpdate(
-            key,
-            _ => new WindowState(1, now),
-            (_, existing) => existing.WindowStart + Window <= now
-                ? new WindowState(1, now)
-                : existing with { Count = existing.Count + 1 });
+    private readonly FixedWindowRateLimiter _limiter = new(timeProvider);
 
-        if (state.Count <= PermitLimit)
-        {
-            retryAfter = TimeSpan.Zero;
-            return true;
-        }
+    public bool TryAcquireForClient(string? clientIp, out TimeSpan retryAfter) =>
+        _limiter.TryAcquire($"mcp-client|{clientIp ?? "unknown"}", PerClientLimit, Window, out retryAfter);
 
-        retryAfter = state.WindowStart + Window - now;
-        return false;
-    }
-
-    private sealed record WindowState(int Count, DateTimeOffset WindowStart);
+    public bool TryAcquireForKey(string keyHash, out TimeSpan retryAfter) =>
+        _limiter.TryAcquire($"mcp-key|{keyHash}", PerKeyLimit, Window, out retryAfter);
 }

@@ -29,10 +29,23 @@ public static class IdentityEndpoints
                 OidcExchangeRequest request,
                 IOidcTokenValidator validator,
                 SessionService sessions,
+                LoginAttemptLimiter limiter,
                 HttpContext context,
                 SessionOptions options,
                 IHostEnvironment environment) =>
             {
+                if (!limiter.TryAcquire(
+                        context.Connection.RemoteIpAddress?.ToString(),
+                        "oidc-exchange",
+                        out var retryAfter))
+                {
+                    context.Response.Headers.RetryAfter =
+                        Math.Ceiling(Math.Max(1, retryAfter.TotalSeconds)).ToString("0", CultureInfo.InvariantCulture);
+                    return Results.Problem(
+                        title: "Too many token exchange attempts. Try again later.",
+                        statusCode: StatusCodes.Status429TooManyRequests);
+                }
+
                 if (string.IsNullOrWhiteSpace(request.IdToken))
                 {
                     return Results.Problem(
@@ -128,6 +141,7 @@ public static class IdentityEndpoints
                 HttpContext context,
                 AccountService accounts,
                 SessionService sessions,
+                LoginAttemptLimiter limiter,
                 SessionOptions options,
                 IHostEnvironment environment) =>
             {
@@ -137,6 +151,18 @@ public static class IdentityEndpoints
                     return Results.Problem(
                         title: "Authentication is required.",
                         statusCode: StatusCodes.Status401Unauthorized);
+                }
+
+                if (!limiter.TryAcquire(
+                        context.Connection.RemoteIpAddress?.ToString(),
+                        $"change-password:{user.Subject}",
+                        out var retryAfter))
+                {
+                    context.Response.Headers.RetryAfter =
+                        Math.Ceiling(Math.Max(1, retryAfter.TotalSeconds)).ToString("0", CultureInfo.InvariantCulture);
+                    return Results.Problem(
+                        title: "Too many password change attempts. Try again later.",
+                        statusCode: StatusCodes.Status429TooManyRequests);
                 }
 
                 try

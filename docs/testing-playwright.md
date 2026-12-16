@@ -132,9 +132,9 @@ external services.
 The suite is **local-only by design**, and CI deliberately does not run it:
 
 - Every spec signs in against the real API. The login rate limiter allows **10
-  attempts per minute per client IP + email** (`LoginAttemptLimiter`), and a
-  shared CI runner retrying a multi-actor suite can exhaust that window — which
-  turns a proof tool into a flaky gate.
+  attempts per minute per account** plus separate per-client and global windows
+  (`LoginAttemptLimiter`), and a shared CI runner retrying a multi-actor suite can
+  exhaust them — which turns a proof tool into a flaky gate.
 - CI already enforces the deterministic gates (`Build, test, format`, `Frontend
   build, lint, and test`, CodeQL, SBOM, container scan, Compose smoke). The
   browser proof is the human/agent step that shows the change actually works.

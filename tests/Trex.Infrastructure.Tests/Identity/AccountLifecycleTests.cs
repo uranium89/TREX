@@ -96,9 +96,57 @@ public sealed class AccountLifecycleTests(PostgresFixture fixture)
             harness.Service.ResetPasswordAsync(token, "Trex-Harbor-Cobalt-7!", Admin, "corr-again"));
     }
 
-    private async Task<Harness> CreateHarnessAsync()
+    [Fact]
+    public async Task Issuing_a_new_reset_token_voids_the_older_one()
+    {
+        var harness = await CreateHarnessAsync();
+        var account = await harness.CreateAsync("reset-old@example.com", [TrexRole.Operator]);
+
+        var (older, _) = await harness.Service.IssuePasswordResetAsync(
+            account.TenantId, account.Id, Admin, "corr-1");
+        var (newer, _) = await harness.Service.IssuePasswordResetAsync(
+            account.TenantId, account.Id, Admin, "corr-2");
+
+        await Assert.ThrowsAsync<InvalidResetTokenException>(() =>
+            harness.Service.ResetPasswordAsync(older, "Trex-Harbor-Cobalt-8!", Admin, "corr-old"));
+        await harness.Service.ResetPasswordAsync(newer, "Trex-Harbor-Cobalt-8!", Admin, "corr-new");
+    }
+
+    [Fact]
+    public async Task Only_one_parallel_redemption_of_a_token_succeeds()
     {
         var connectionString = await fixture.CreateDatabaseAsync();
+        var setup = await CreateHarnessAsync(connectionString);
+        var account = await setup.CreateAsync("reset-race@example.com", [TrexRole.Operator]);
+        var (token, _) = await setup.Service.IssuePasswordResetAsync(
+            account.TenantId, account.Id, Admin, "corr");
+
+        var services = new List<AccountService> { setup.Service };
+        for (var i = 0; i < 5; i++)
+        {
+            services.Add((await CreateHarnessAsync(connectionString)).Service);
+        }
+
+        var results = await Task.WhenAll(services.Select(async (service, index) =>
+        {
+            try
+            {
+                await service.ResetPasswordAsync(
+                    token, $"Trex-Harbor-Cobalt-{index}!", Admin, $"corr-{index}");
+                return true;
+            }
+            catch (InvalidResetTokenException)
+            {
+                return false;
+            }
+        }));
+
+        Assert.Equal(1, results.Count(succeeded => succeeded));
+    }
+
+    private async Task<Harness> CreateHarnessAsync(string? connectionString = null)
+    {
+        connectionString ??= await fixture.CreateDatabaseAsync();
         var context = PostgresFixture.CreateDbContext(connectionString);
         await context.Database.MigrateAsync();
         var audit = new CapturingAuditLog();
