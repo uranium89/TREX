@@ -297,7 +297,7 @@ public sealed class GovernanceApiTests(ApiFactory factory)
     {
         var engagement = await CreateEngagementAsync(creator, name);
         await TransitionAsync(creator, engagement.Id, "submit");
-        await TransitionAsync(creator, engagement.Id, "approve");
+        await TransitionAsync(reviewer, engagement.Id, "approve");
         var roe = await CreateRoeAsync(creator, engagement.Id);
         await ApproveRoeAsync(reviewer, engagement.Id, roe.Version);
         await ConfigurePolicyAsync(creator, engagement.Id);
