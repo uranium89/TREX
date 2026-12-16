@@ -244,7 +244,7 @@ public sealed class ActionPolicyEvaluatorTests
                 ? ApprovedRoe(permittedActions ?? Enum.GetValues<ActionClass>(), expiredRoe)
                 : null);
         var resolver = new DelegateResolver(host => host == "app.lab.example"
-            ? [IPAddress.Parse("10.0.0.5")]
+            ? [IPAddress.Parse("93.184.216.34")]
             : throw new ScopeResolutionException(host, new InvalidOperationException("NXDOMAIN")));
         var scopeEvaluator = new ScopeEvaluator(
             roeRepository,
