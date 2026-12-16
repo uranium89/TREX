@@ -185,6 +185,7 @@ services:
       HOST: 0.0.0.0
       PORT: 8090
       PI_CODING_AGENT_DIR: /var/lib/pi-agent
+      # Required: with an empty token the bridge refuses to listen on 0.0.0.0.
       PI_BRIDGE_AUTH_TOKEN: ${PI_BRIDGE_AUTH_TOKEN:-}
       TREX_MCP_URL: http://api:8080/mcp
       TREX_MCP_API_KEY: ${TREX_MCP_API_KEY:-}

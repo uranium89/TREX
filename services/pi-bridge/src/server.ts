@@ -14,8 +14,12 @@ const execFileAsync = promisify(execFile);
 
 const MAX_BODY_BYTES = 1_048_576;
 const MODELS_CACHE_MS = 30_000;
+const VERSION_CACHE_MS = 60_000;
 const DEFAULT_MAX_TURNS = 40;
 const DEFAULT_TIMEOUT_SECONDS = 900;
+const MAX_MAX_TURNS = 100;
+const MAX_TIMEOUT_SECONDS = 3_600;
+const MAX_CONCURRENT_RUNS = 4;
 
 export interface PiBridgeConfig {
   host: string;
@@ -74,17 +78,41 @@ function trexMcpExtensionPath(): string {
 }
 
 function bearerMatches(expected: string, provided: string | undefined): boolean {
-  if (expected.length === 0) {
-    return true;
-  }
-
-  if (!provided) {
+  // An empty expected token never matches: the bridge is fail-closed even on loopback.
+  if (expected.length === 0 || !provided) {
     return false;
   }
 
   const expectedHash = createHash("sha256").update(expected).digest();
   const providedHash = createHash("sha256").update(provided).digest();
   return timingSafeEqual(expectedHash, providedHash);
+}
+
+/**
+ * Refuses to start when the bridge would listen on a non-loopback address without a
+ * bearer token, because anyone who can reach it could drive the operator's Pi account.
+ */
+export function assertConfigSafe(config: PiBridgeConfig): void {
+  if (config.authToken.length > 0) {
+    return;
+  }
+
+  if (isLoopbackHost(config.host)) {
+    return;
+  }
+
+  throw new Error(
+    `PI_BRIDGE_AUTH_TOKEN is required when HOST (${config.host}) is not loopback.`,
+  );
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "::1" || host === "localhost";
+}
+
+function clamp(value: number | undefined, fallback: number, min: number, max: number): number {
+  const candidate = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  return Math.min(max, Math.max(min, Math.trunc(candidate)));
 }
 
 async function readPiAuthFile(agentDir: string): Promise<Record<string, unknown> | undefined> {
@@ -132,7 +160,7 @@ async function readJsonBody(request: http.IncomingMessage): Promise<unknown> {
     request.on("data", (chunk: Buffer) => {
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
-        reject(new Error("Request body too large."));
+        reject(new RequestError(413, "Request body too large."));
         request.destroy();
         return;
       }
@@ -144,11 +172,20 @@ async function readJsonBody(request: http.IncomingMessage): Promise<unknown> {
         const raw = Buffer.concat(chunks).toString("utf8");
         resolve(raw.length === 0 ? {} : JSON.parse(raw));
       } catch {
-        reject(new Error("Request body must be valid JSON."));
+        reject(new RequestError(400, "Request body must be valid JSON."));
       }
     });
     request.on("error", reject);
   });
+}
+
+class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 function sendJson(response: http.ServerResponse, status: number, body: unknown): void {
@@ -170,13 +207,20 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
   let modelsCache: ModelsCache | undefined;
 
   const isAuthorized = (request: http.IncomingMessage): boolean => {
-    if (config.authToken.length === 0) {
-      return true;
-    }
-
     const header = request.headers.authorization;
     const provided = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined;
     return bearerMatches(config.authToken, provided);
+  };
+
+  let versionCache: { expiresAt: number; value: string | undefined } | undefined;
+  const readPiVersion = async (): Promise<string | undefined> => {
+    if (versionCache && versionCache.expiresAt > Date.now()) {
+      return versionCache.value;
+    }
+
+    const value = await probePiVersion(config.piBinaryPath);
+    versionCache = { expiresAt: Date.now() + VERSION_CACHE_MS, value };
+    return value;
   };
 
   const readModels = async (): Promise<Record<string, unknown>> => {
@@ -231,8 +275,8 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
       thinking: body.thinkingMode,
       extensionPath: trexMcpExtensionPath(),
       appendSystemPrompt: body.systemPrompt,
-      timeoutSeconds: body.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
-      maxTurns: body.maxTurns ?? DEFAULT_MAX_TURNS,
+      timeoutSeconds: clamp(body.timeoutSeconds, DEFAULT_TIMEOUT_SECONDS, 1, MAX_TIMEOUT_SECONDS),
+      maxTurns: clamp(body.maxTurns, DEFAULT_MAX_TURNS, 1, MAX_MAX_TURNS),
       env: {
         TREX_MCP_URL: config.mcpUrl,
         TREX_MCP_API_KEY: config.mcpApiKey,
@@ -249,17 +293,20 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
     }
   };
 
-  const runCompletion = async (body: CompletionRequest): Promise<Record<string, unknown>> => {
+  const runCompletion = async (
+    body: CompletionRequest,
+    controller: AbortController,
+  ): Promise<Record<string, unknown>> => {
     const client = new PiRpcClient({
       binaryPath: config.piBinaryPath,
       model: body.modelId,
       thinking: body.thinkingMode,
       appendSystemPrompt: body.systemPrompt,
-      timeoutSeconds: body.timeoutSeconds ?? 120,
+      timeoutSeconds: clamp(body.timeoutSeconds, 120, 1, MAX_TIMEOUT_SECONDS),
       maxTurns: 1,
     });
     try {
-      const result = await client.prompt(body.prompt);
+      const result = await client.prompt(body.prompt, { signal: controller.signal });
       return {
         text: result.summaryText,
         usage: {
@@ -280,15 +327,8 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
       const path = url.pathname;
 
       if (request.method === "GET" && path === "/health") {
-        const auth = await readPiAuthFile(config.piAgentDir);
-        const version = await probePiVersion(config.piBinaryPath);
-        sendJson(response, 200, {
-          ok: true,
-          piAvailable: version !== undefined,
-          piVersion: version ?? null,
-          authFilePresent: auth !== undefined,
-          authenticatedProviders: auth ? Object.keys(auth).sort() : [],
-        });
+        // Static liveness only: no auth details, no provider names, no child process.
+        sendJson(response, 200, { ok: true });
         return;
       }
 
@@ -300,6 +340,19 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
       if (!isAuthorized(request)) {
         response.setHeader("www-authenticate", "Bearer");
         sendJson(response, 401, { error: "Unauthorized." });
+        return;
+      }
+
+      if (request.method === "GET" && path === "/v1/status") {
+        const auth = await readPiAuthFile(config.piAgentDir);
+        const version = await readPiVersion();
+        sendJson(response, 200, {
+          ok: true,
+          piAvailable: version !== undefined,
+          piVersion: version ?? null,
+          authFilePresent: auth !== undefined,
+          authenticatedProviders: auth ? Object.keys(auth).sort() : [],
+        });
         return;
       }
 
@@ -315,8 +368,24 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
           return;
         }
 
-        const runId = typeof body.runId === "string" && body.runId.length > 0 ? body.runId : randomUUID();
+        if (activeRuns.size >= MAX_CONCURRENT_RUNS) {
+          sendJson(response, 429, { error: "Too many concurrent runs." });
+          return;
+        }
+
+        const runId =
+          typeof body.runId === "string" && body.runId.length > 0 ? body.runId : randomUUID();
+        if (activeRuns.has(runId)) {
+          sendJson(response, 409, { error: "runId is already in use." });
+          return;
+        }
+
         const controller = new AbortController();
+        response.on("close", () => {
+          if (!response.writableEnded) {
+            controller.abort();
+          }
+        });
         const result = await runAgent(body, runId, controller);
         sendJson(response, 200, { runId, ...result });
         return;
@@ -343,15 +412,23 @@ export function createPiBridgeServer(config: PiBridgeConfig): http.Server {
           return;
         }
 
-        sendJson(response, 200, await runCompletion(body));
+        const controller = new AbortController();
+        response.on("close", () => {
+          if (!response.writableEnded) {
+            controller.abort();
+          }
+        });
+        sendJson(response, 200, await runCompletion(body, controller));
         return;
       }
 
       sendJson(response, 404, { error: "Not found." });
     })().catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : "Internal error.";
+      const status = error instanceof RequestError ? error.status : 500;
+      const message =
+        error instanceof RequestError ? error.message : "The bridge could not complete the request.";
       if (!response.headersSent) {
-        sendJson(response, 400, { error: message });
+        sendJson(response, status, { error: message });
       } else {
         response.end();
       }
@@ -364,6 +441,7 @@ const isEntrypoint =
 
 if (isEntrypoint) {
   const config = loadConfig();
+  assertConfigSafe(config);
   const server = createPiBridgeServer(config);
   server.listen(config.port, config.host, () => {
     // Deliberately does not print tokens, agent dir contents, or MCP secrets.
