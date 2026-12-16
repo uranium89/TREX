@@ -104,4 +104,13 @@ public sealed class EfAuthSessionStore(TrexDbContext dbContext) : IAuthSessionSt
                 setters => setters.SetProperty(
                     session => session.RevokedAtUtc, revokedAtUtc.ToUniversalTime()),
                 cancellationToken);
+
+    public Task<int> PurgeAsync(
+        DateTimeOffset expiredBeforeUtc,
+        DateTimeOffset idleBeforeUtc,
+        CancellationToken cancellationToken = default) =>
+        dbContext.AuthSessions
+            .Where(session => session.ExpiresAtUtc <= expiredBeforeUtc
+                || session.LastSeenAtUtc <= idleBeforeUtc)
+            .ExecuteDeleteAsync(cancellationToken);
 }

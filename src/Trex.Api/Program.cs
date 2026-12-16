@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Net.Http.Headers;
 
 using Trex.Api.Chat;
 using Trex.Api.Evidence;
@@ -135,7 +136,9 @@ builder.Services.AddScoped<Trex.Application.Evidence.IBrowserCaptureSessionStore
 
 builder.Services.AddSingleton<Trex.Api.Identity.LoginAttemptLimiter>();
 builder.Services.AddSingleton<Trex.Api.Mcp.McpRequestLimiter>();
-builder.Services.AddTrexIdentity();
+builder.Services.AddTrexIdentity(
+    builder.Configuration.GetSection("Auth:Session").Get<Trex.Application.Identity.SessionOptions>()
+        ?? new Trex.Application.Identity.SessionOptions());
 builder.Services.AddScoped<Trex.Application.Reporting.IPdfRenderer,
     Trex.Infrastructure.Reporting.SimplePdfRenderer>();
 builder.Services.AddScoped<Trex.Application.Reporting.ReportService>();
@@ -233,6 +236,13 @@ if (DataProtectionSetup.IsEphemeral(builder.Configuration) && !app.Environment.I
 await app.Services.MigrateTrexDatabaseAsync();
 
 app.UseExceptionHandler();
+app.Use(async (context, next) =>
+{
+    // Direct API responses are never cacheable and never sniffed as another type.
+    context.Response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
+    context.Response.Headers[HeaderNames.CacheControl] = "no-store";
+    await next(context);
+});
 if (spaOrigins.Count > 0)
 {
     app.UseCors("TrexSpa");

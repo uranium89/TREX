@@ -18,6 +18,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddSingleton((sessionOptions ?? new SessionOptions()).Validate());
         services.AddScoped<SessionService>();
+        services.AddHostedService<SessionPurgeService>();
         services.AddScoped<AccountService>();
         services.AddScoped<IApiKeyRepository, EfApiKeyRepository>();
         services.AddScoped<ApiKeyService>();
