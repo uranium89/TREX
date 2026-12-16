@@ -105,6 +105,22 @@ public sealed class WorkGateTests
     }
 
     [Fact]
+    public async Task Expiry_watchdog_supports_windows_longer_than_the_maximum_task_delay()
+    {
+        // Task.Delay rejects delays above ~49.7 days; a 50-day RoE window must still
+        // acquire work without the watchdog cancelling the lease.
+        var harness = CreateHarness(ApprovedRoe(Now.AddDays(-1), Now.AddDays(50)));
+        using var lease = await harness.Gate.AcquireAsync(
+            "tenant-a", EngagementId, Guid.NewGuid(), "corr");
+
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+        Assert.False(lease.Token.IsCancellationRequested);
+        Assert.Null(await harness.StopRepository.FindAsync(
+            "tenant-a", StopScope.Engagement, EngagementId));
+    }
+
+    [Fact]
     public async Task Global_stop_blocks_all_engagements()
     {
         var harness = CreateHarness(ApprovedRoe(Now.AddHours(-1), Now.AddHours(2)));

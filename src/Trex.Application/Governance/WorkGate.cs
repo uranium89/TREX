@@ -87,6 +87,13 @@ public sealed class WorkGate
         }
     }
 
+    /// <summary>
+    /// Longest single wait handed to <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.
+    /// .NET rejects delays above <see cref="uint.MaxValue"/> - 1 milliseconds (about 49.7
+    /// days), so longer RoE windows are waited out in chunks.
+    /// </summary>
+    private static readonly TimeSpan MaxWatchdogDelay = TimeSpan.FromDays(1);
+
     private void StartExpiryWatchdog(
         WorkLease lease,
         string tenantId,
@@ -98,10 +105,12 @@ public sealed class WorkGate
         {
             try
             {
-                var delay = validUntilUtc - _clock.UtcNow;
-                if (delay > TimeSpan.Zero)
+                var remaining = validUntilUtc - _clock.UtcNow;
+                while (remaining > TimeSpan.Zero)
                 {
-                    await Task.Delay(delay, lease.Token).ConfigureAwait(false);
+                    var chunk = remaining < MaxWatchdogDelay ? remaining : MaxWatchdogDelay;
+                    await Task.Delay(chunk, lease.Token).ConfigureAwait(false);
+                    remaining -= chunk;
                 }
 
                 if (lease.Token.IsCancellationRequested)
