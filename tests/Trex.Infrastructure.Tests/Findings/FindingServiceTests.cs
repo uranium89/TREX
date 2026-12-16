@@ -15,6 +15,7 @@ public sealed class FindingServiceTests
     private static readonly Guid EngagementId = Guid.Parse("99999999-9999-9999-9999-999999999999");
     private static readonly Guid EvidenceId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 16, 0, 0, TimeSpan.Zero);
+    private static readonly ActorContext Reviewer = new("reviewer-1", AuditActorCategory.Human);
     private static readonly ActorContext Actor = new("operator-1", AuditActorCategory.Human);
     private const string Vector =
         "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N";
@@ -30,7 +31,7 @@ public sealed class FindingServiceTests
         Assert.Contains(harness.Audit.Entries, entry => entry.Action == "finding.created");
 
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
         var verified = await harness.Service.VerifyAsync(
             "tenant-a",
             finding.Id,
@@ -58,7 +59,7 @@ public sealed class FindingServiceTests
         var harness = new Harness("response body: reflected value");
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<FindingVerificationException>(
             () => harness.Service.VerifyAsync(
@@ -102,7 +103,7 @@ public sealed class FindingServiceTests
         harness.Evidence.Fail = true;
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<EvidenceReadException>(
             () => harness.Service.VerifyAsync(
@@ -124,7 +125,7 @@ public sealed class FindingServiceTests
         var harness = new Harness("""{"password":"[REDACTED]"}""");
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<FindingVerificationException>(
             () => harness.Service.VerifyAsync(
@@ -156,7 +157,7 @@ public sealed class FindingServiceTests
         harness.Evidence.WrongEngagement = true;
         var finding = await harness.CreateAsync();
         await harness.Service.ReviewSeverityAsync(
-            "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review");
+            "tenant-a", finding.Id, Vector, 9.1m, Reviewer, "corr-review");
 
         await Assert.ThrowsAsync<EvidenceReadException>(
             () => harness.Service.VerifyAsync(
@@ -179,6 +180,33 @@ public sealed class FindingServiceTests
                 Draft(vector: "CVSS:3.1/AV:N"),
                 Actor,
                 "corr"));
+    }
+
+    [Fact]
+    public async Task Creator_cannot_review_their_own_severity()
+    {
+        var harness = new Harness("response body");
+        var finding = await harness.CreateAsync();
+
+        await Assert.ThrowsAsync<Trex.Domain.Governance.SelfApprovalException>(() =>
+            harness.Service.ReviewSeverityAsync(
+                "tenant-a", finding.Id, Vector, 9.1m, Actor, "corr-review"));
+    }
+
+    [Fact]
+    public async Task Model_actor_cannot_review_severity()
+    {
+        var harness = new Harness("response body");
+        var finding = await harness.CreateAsync();
+
+        await Assert.ThrowsAsync<Trex.Application.Identity.AuthorizationDeniedException>(() =>
+            harness.Service.ReviewSeverityAsync(
+                "tenant-a",
+                finding.Id,
+                Vector,
+                9.1m,
+                new ActorContext("model-1", AuditActorCategory.Model),
+                "corr-review"));
     }
 
     private static FindingDraft Draft(string vector = Vector) => new(

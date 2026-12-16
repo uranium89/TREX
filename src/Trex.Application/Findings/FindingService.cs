@@ -148,6 +148,11 @@ public sealed class FindingService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (actor.Category != AuditActorCategory.Human)
+        {
+            throw new AuthorizationDeniedException(
+                "Severity review requires a human reviewer.");
+        }
 
         var finding = await LoadAsync(tenantId, findingId, cancellationToken).ConfigureAwait(false);
         var expectedRevision = finding.Revision;

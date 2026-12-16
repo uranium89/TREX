@@ -379,6 +379,18 @@ public sealed class CapabilityEndpointFilter(Capability capability) : IEndpointF
     }
 }
 
+/// <summary>Adds a capability requirement to one route.</summary>
+public static class CapabilityRouteExtensions
+{
+    public static RouteHandlerBuilder RequireCapability(
+        this RouteHandlerBuilder builder,
+        Capability capability)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.AddEndpointFilter(new CapabilityEndpointFilter(capability));
+    }
+}
+
 public sealed class IdentitySessionMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(
