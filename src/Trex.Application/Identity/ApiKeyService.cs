@@ -16,6 +16,8 @@ public sealed class ApiKeyService(
     AuditService audit,
     IClock clock)
 {
+    /// <summary>Throttle for the last-used write so validation does not update the row per call.</summary>
+    private static readonly TimeSpan LastUsedTouchInterval = TimeSpan.FromMinutes(1);
     public async Task<ApiKeyCreated> CreateAsync(
         string tenantId,
         string name,
@@ -51,9 +53,25 @@ public sealed class ApiKeyService(
         var credential = await repository
             .FindByHashAsync(SessionService.Hash(plaintextKey), cancellationToken)
             .ConfigureAwait(false);
-        if (credential is null || !credential.IsActiveAt(clock.UtcNow))
+        var now = clock.UtcNow;
+        if (credential is null || !credential.IsActiveAt(now))
         {
             return null;
+        }
+
+        if (now - credential.LastUsedAtUtc >= LastUsedTouchInterval)
+        {
+            try
+            {
+                await repository
+                    .SaveAsync(credential.Touch(now), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                // The key was revoked or deleted concurrently; it is no longer valid.
+                return null;
+            }
         }
 
         return new ApiKeyValidationResult(credential.TenantId, credential.Id, credential.Capabilities);

@@ -126,6 +126,41 @@ public sealed class AccountServiceTests
             "tenant-a", "operator@example.com", "Operator One", Strong,
             [TrexRole.Operator], Admin, "corr");
 
+    [Fact]
+    public async Task Account_mutations_name_the_affected_account()
+    {
+        var harness = Create();
+        var account = await CreateAsync(harness);
+
+        await harness.Service.DisableAsync("tenant-a", account.Id, Admin, "corr-disable");
+
+        var entry = Assert.Single(harness.Audit.Entries, item => item.Action == "account.disabled");
+        Assert.Contains(account.Id.ToString("D"), entry.Reason);
+    }
+
+    [Fact]
+    public async Task Revoke_sessions_audits_the_account_and_revoked_count()
+    {
+        var clock = new FixedClock();
+        var audit = new CapturingAuditLog();
+        var repository = new FakeAccountRepository();
+        var sessions = new SessionService(new InMemoryAuthSessionStore(), clock);
+        var service = new AccountService(
+            repository, new AuditService(audit, clock), clock, sessions);
+        var account = await service.CreateAsync(
+            "tenant-a", "op@example.com", "Operator One", Strong,
+            [TrexRole.Operator], Admin, "corr");
+        await sessions.CreateAsync(AuthenticatedUser.Create(
+            account.Id.ToString("D"), "tenant-a", [TrexRole.Operator]));
+
+        var revoked = await service.RevokeSessionsAsync("tenant-a", account.Id, Admin, "corr-2");
+
+        Assert.Equal(1, revoked);
+        var entry = Assert.Single(audit.Entries, item => item.Action == "account.sessions.revoked");
+        Assert.Contains(account.Id.ToString("D"), entry.Reason);
+        Assert.Contains("1 active session", entry.Reason);
+    }
+
     private static Harness Create()
     {
         var repository = new FakeAccountRepository();
