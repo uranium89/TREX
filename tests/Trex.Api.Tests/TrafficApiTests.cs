@@ -116,7 +116,7 @@ public sealed class TrafficApiTests(ApiFactory factory)
                 FindingSourceKind.Human,
                 "traffic-test"));
         await PostAsync<FindingListItem>(
-            creator,
+            reviewer,
             $"/api/governance/findings/{finding.Id}/severity",
             new ReviewFindingSeverityRequest(Vector, 7.1m));
 
