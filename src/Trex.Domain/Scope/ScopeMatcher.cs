@@ -97,5 +97,5 @@ public static class ScopeMatcher
     }
 
     private static IPAddress Normalize(IPAddress address) =>
-        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        HostIdentity.NormalizeAddress(address);
 }

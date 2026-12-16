@@ -22,20 +22,62 @@ public sealed class ScopeEvaluatorTests
     {
         var (evaluator, audit) = CreateEvaluator(
             ApprovedRoe(allow: [Rule("app.lab.example", 443)]),
-            Resolver(("app.lab.example", ["10.0.0.5"])));
+            Resolver(("app.lab.example", ["93.184.216.34"])));
 
         var decision = await evaluator.EvaluateAsync(
             "tenant-a", EngagementId, "app.lab.example", 443, Actor, "corr");
 
         Assert.True(decision.IsAllowed, decision.Reason);
         Assert.Equal("app.lab.example", decision.Target!.Host);
-        Assert.Equal(["10.0.0.5"], decision.ResolvedAddresses);
+        Assert.Equal(["93.184.216.34"], decision.ResolvedAddresses);
         Assert.Equal("app.lab.example", decision.MatchedRule!.Pattern);
         var entry = Assert.Single(audit.Entries);
         Assert.Equal("scope.evaluated", entry.Action);
         Assert.Equal(AuditOutcome.Allowed, entry.Outcome);
         Assert.Equal("tenant-a", entry.TenantId);
         Assert.Equal(EngagementId.ToString("D"), entry.EngagementId);
+    }
+
+    [Fact]
+    public async Task Private_addresses_are_filtered_from_a_domain_allow()
+    {
+        var (evaluator, _) = CreateEvaluator(
+            ApprovedRoe(allow: [Rule("app.lab.example", 443)]),
+            Resolver(("app.lab.example", ["93.184.216.34", "10.0.0.5"])));
+
+        var decision = await evaluator.EvaluateAsync(
+            "tenant-a", EngagementId, "app.lab.example", 443, Actor, "corr");
+
+        Assert.True(decision.IsAllowed, decision.Reason);
+        Assert.Equal(["93.184.216.34"], decision.ResolvedAddresses);
+    }
+
+    [Fact]
+    public async Task Private_only_resolution_is_denied_for_a_domain_allow()
+    {
+        var (evaluator, _) = CreateEvaluator(
+            ApprovedRoe(allow: [Rule("app.lab.example", 443)]),
+            Resolver(("app.lab.example", ["10.0.0.5", "127.0.0.1"])));
+
+        var decision = await evaluator.EvaluateAsync(
+            "tenant-a", EngagementId, "app.lab.example", 443, Actor, "corr");
+
+        Assert.False(decision.IsAllowed);
+        Assert.Contains("no resolved address is allowed", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Explicit_cidr_rule_authorizes_a_private_address()
+    {
+        var (evaluator, _) = CreateEvaluator(
+            ApprovedRoe(allow: [ScopeRule.Create(ScopeListKind.Allow, "10.0.0.0/24")]),
+            Resolver(("app.lab.example", ["10.0.0.5"])));
+
+        var decision = await evaluator.EvaluateAsync(
+            "tenant-a", EngagementId, "app.lab.example", 443, Actor, "corr");
+
+        Assert.True(decision.IsAllowed, decision.Reason);
+        Assert.Equal(["10.0.0.5"], decision.ResolvedAddresses);
     }
 
     [Fact]
@@ -79,7 +121,7 @@ public sealed class ScopeEvaluatorTests
     {
         var (evaluator, _) = CreateEvaluator(
             ApprovedRoe(allow: [ScopeRule.Create(ScopeListKind.Allow, "*.example.com")]),
-            Resolver((host, ["10.0.0.5"])));
+            Resolver((host, ["93.184.216.34"])));
 
         var decision = await evaluator.EvaluateAsync(
             "tenant-a", EngagementId, host, 443, Actor, "corr");

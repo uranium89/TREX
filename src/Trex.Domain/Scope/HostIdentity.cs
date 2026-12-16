@@ -18,6 +18,13 @@ public static class HostIdentity
             trimmed = trimmed[1..^1];
         }
 
+        // IPv6 zone ids (%eth0) depend on the local host and are not part of the address.
+        var zone = trimmed.IndexOf('%');
+        if (zone >= 0)
+        {
+            trimmed = trimmed[..zone];
+        }
+
         if (trimmed.Length == 0
             || trimmed.Contains("://", StringComparison.Ordinal)
             || trimmed.Contains('/', StringComparison.Ordinal)
@@ -34,8 +41,7 @@ public static class HostIdentity
 
         if (IPAddress.TryParse(trimmed, out var address))
         {
-            var normalized = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-            return normalized.ToString().ToLowerInvariant();
+            return NormalizeAddress(address).ToString().ToLowerInvariant();
         }
 
         if (trimmed.EndsWith('.'))
@@ -63,5 +69,37 @@ public static class HostIdentity
         }
 
         return trimmed.ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Canonicalizes an address so lookalike spellings match one rule: IPv4-mapped, NAT64
+    /// (64:ff9b::/96) and 6to4 (2002::/16) forms resolve to the embedded IPv4 address.
+    /// </summary>
+    public static IPAddress NormalizeAddress(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return address.MapToIPv4();
+        }
+
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return address;
+        }
+
+        var bytes = address.GetAddressBytes();
+        if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff && bytes[3] == 0x9b
+            && !bytes.AsSpan(4, 8).ContainsAnyExcept((byte)0))
+        {
+            return new IPAddress(bytes.AsSpan(12, 4));
+        }
+
+        if (bytes[0] == 0x20 && bytes[1] == 0x02)
+        {
+            return new IPAddress(bytes.AsSpan(2, 4));
+        }
+
+        return address;
     }
 }

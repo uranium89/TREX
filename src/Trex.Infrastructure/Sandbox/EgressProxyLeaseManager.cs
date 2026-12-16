@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using Trex.Application.Sandbox;
 
 namespace Trex.Infrastructure.Sandbox;
@@ -31,6 +33,9 @@ public sealed class EgressProxyLeaseManager(
         ArgumentException.ThrowIfNullOrWhiteSpace(correlationId, nameof(correlationId));
         cancellationToken.ThrowIfCancellationRequested();
 
+        // One secret per lease: only the container started for this execution learns it,
+        // and the proxy refuses every other client.
+        var credential = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         var proxy = new EgressProxyServer(
             _authorizer,
             new EgressProxyOptions
@@ -39,10 +44,11 @@ public sealed class EgressProxyLeaseManager(
                 EngagementId = engagementId,
                 CorrelationId = correlationId.Trim(),
                 BindAddress = _options.ProxyBindAddress,
-                Port = 0
+                Port = 0,
+                RequiredCredential = credential
             });
         proxy.Start();
-        return new EgressProxyLease(proxy, _options.ContainerProxyHost);
+        return new EgressProxyLease(proxy, _options.ContainerProxyHost, credential);
     }
 }
 
@@ -53,17 +59,23 @@ public sealed class EgressProxyLeaseManager(
 public sealed class EgressProxyLease : IAsyncDisposable
 {
     private readonly string _containerProxyHost;
+    private readonly string _credential;
 
-    internal EgressProxyLease(EgressProxyServer server, string containerProxyHost)
+    internal EgressProxyLease(
+        EgressProxyServer server,
+        string containerProxyHost,
+        string credential)
     {
         Server = server;
         _containerProxyHost = containerProxyHost;
+        _credential = credential;
     }
 
     public EgressProxyServer Server { get; }
 
+    /// <summary>Proxy URL including the per-lease credential, for container env vars only.</summary>
     public string ProxyUrl =>
-        $"http://{_containerProxyHost}:{Server.Endpoint!.Port}";
+        $"http://lease:{_credential}@{_containerProxyHost}:{Server.Endpoint!.Port}";
 
     public ValueTask DisposeAsync() => Server.DisposeAsync();
 }
