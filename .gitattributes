@@ -1,0 +1,4 @@
+# Keep shell scripts at LF in the working tree: they are copied into Linux
+# containers, and a CRLF shebang makes the entrypoint unrunnable on Windows
+# checkouts with core.autocrlf=true (issue #319).
+*.sh text eol=lf
