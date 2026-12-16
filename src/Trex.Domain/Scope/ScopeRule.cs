@@ -24,7 +24,11 @@ public sealed record ScopeRule
 
     public PortRange? Ports { get; }
 
-    public static ScopeRule Create(ScopeListKind listKind, string pattern, PortRange? ports = null)
+    public static ScopeRule Create(
+        ScopeListKind listKind,
+        string pattern,
+        PortRange? ports = null,
+        bool allowBroadRange = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern, nameof(pattern));
 
@@ -39,7 +43,7 @@ public sealed record ScopeRule
                 nameof(pattern));
         }
 
-        var (targetType, normalized) = Parse(trimmed);
+        var (targetType, normalized) = Parse(trimmed, allowBroadRange);
         return new ScopeRule(listKind, targetType, normalized, ports);
     }
 
@@ -54,12 +58,43 @@ public sealed record ScopeRule
     public ScopeRule WithListKind(ScopeListKind listKind) =>
         new(listKind, TargetType, Pattern, Ports);
 
-    private static (ScopeTargetType Type, string Pattern) Parse(string value)
+    /// <summary>
+    /// Minimum CIDR prefix accepted without an explicit override: a single rule must not
+    /// stage the whole internet by typo.
+    /// </summary>
+    public const int MinimumIpv4Prefix = 8;
+
+    public const int MinimumIpv6Prefix = 16;
+
+    /// <summary>Registry-only second levels commonly used under country-code TLDs.</summary>
+    private static readonly HashSet<string> RegistryLabels = new(StringComparer.Ordinal)
+    {
+        "ac", "co", "com", "edu", "go", "gob", "gov", "mil", "ne", "net", "or", "org"
+    };
+
+    private static (ScopeTargetType Type, string Pattern) Parse(string value, bool allowBroadRange)
     {
         if (value.StartsWith("*.", StringComparison.Ordinal))
         {
             var suffix = value[2..];
             ValidateDomain(suffix);
+            if (!suffix.Contains('.', StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "A wildcard requires a registrable domain, not a bare TLD.",
+                    nameof(value));
+            }
+
+            var labels = suffix.TrimEnd('.').Split('.');
+            if (labels.Length == 2
+                && labels[1].Length == 2
+                && RegistryLabels.Contains(labels[0].ToLowerInvariant()))
+            {
+                throw new ArgumentException(
+                    $"'{value}' targets a public suffix; name a registrable domain instead.",
+                    nameof(value));
+            }
+
             return (ScopeTargetType.WildcardDomain, $"*.{suffix.ToLowerInvariant()}");
         }
 
@@ -68,6 +103,17 @@ public sealed record ScopeRule
             if (!IPNetwork.TryParse(value, out var network))
             {
                 throw new ArgumentException($"'{value}' is not a valid CIDR range.", nameof(value));
+            }
+
+            var minimum = network.BaseAddress.AddressFamily
+                == System.Net.Sockets.AddressFamily.InterNetwork
+                    ? MinimumIpv4Prefix
+                    : MinimumIpv6Prefix;
+            if (!allowBroadRange && network.PrefixLength < minimum)
+            {
+                throw new ArgumentException(
+                    $"'{value}' is broader than /{minimum}; broad ranges need an explicit override.",
+                    nameof(value));
             }
 
             return (ScopeTargetType.Cidr, network.ToString());
