@@ -24,12 +24,16 @@ public sealed class ReleaseArtifactTests
 
         Assert.Contains("severity: CRITICAL,HIGH", workflow, StringComparison.Ordinal);
         Assert.Contains("trivyignores: .trivyignore.yaml", workflow, StringComparison.Ordinal);
-        Assert.Contains("provenance: mode=max", workflow, StringComparison.Ordinal);
-        Assert.Contains("sbom: true", workflow, StringComparison.Ordinal);
+        // The release pushes the exact candidate that was scanned instead of rebuilding it,
+        // and attests the SBOMs it signs.
+        Assert.Contains("docker push", workflow, StringComparison.Ordinal);
+        Assert.Contains("release-candidate", workflow, StringComparison.Ordinal);
+        Assert.Contains("cosign attest --yes", workflow, StringComparison.Ordinal);
         Assert.Contains("cosign sign --yes", workflow, StringComparison.Ordinal);
         Assert.Contains("cosign sign-blob --yes", workflow, StringComparison.Ordinal);
         Assert.Contains("id-token: write", workflow, StringComparison.Ordinal);
         Assert.Contains("deploy/docker/smoke.sh", workflow, StringComparison.Ordinal);
+        Assert.Contains("Require the tag to point at a commit on main", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("uses: actions/checkout@v", workflow, StringComparison.Ordinal);
     }
 
