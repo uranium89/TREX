@@ -91,6 +91,9 @@ public static partial class DockerSandboxCommandBuilder
             "--user", options.NonRootUser,
             "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges",
+            // Sandbox output is streamed to the runner; the Docker log must not be able to
+            // fill the host disk when a tool floods stdout.
+            "--log-driver", "none",
             "--pids-limit", spec.Limits.PidLimit.ToString(CultureInfo.InvariantCulture),
             "--memory", spec.Limits.MemoryBytes.ToString(CultureInfo.InvariantCulture),
             "--memory-swap", spec.Limits.MemoryBytes.ToString(CultureInfo.InvariantCulture),

@@ -30,4 +30,43 @@ public sealed record DockerSandboxOptions
     /// egress proxy. A proxy must be attached to the same network to provide connectivity.
     /// </summary>
     public bool UseInternalNetwork { get; init; } = true;
+
+    /// <summary>
+    /// Rejects settings that would weaken the sandbox. Safety options are configuration, so a
+    /// future binding cannot silently turn them off.
+    /// </summary>
+    public DockerSandboxOptions Validate()
+    {
+        var parts = NonRootUser.Split(':');
+        if (parts.Length != 2
+            || !uint.TryParse(parts[0], out var uid)
+            || !uint.TryParse(parts[1], out var gid))
+        {
+            throw new InvalidOperationException(
+                "Sandbox user must be a numeric 'uid:gid' pair.");
+        }
+
+        if (uid == 0 || gid == 0)
+        {
+            throw new InvalidOperationException("Sandbox processes must never run as root.");
+        }
+
+        if (!UseReadOnlyRootFilesystem)
+        {
+            throw new InvalidOperationException("The sandbox root filesystem must be read-only.");
+        }
+
+        if (!UseInternalNetwork)
+        {
+            throw new InvalidOperationException(
+                "The sandbox network must be internal so egress goes through the proxy.");
+        }
+
+        if (string.IsNullOrWhiteSpace(TemporaryFileSystemSize))
+        {
+            throw new InvalidOperationException("The sandbox tmpfs size must be configured.");
+        }
+
+        return this;
+    }
 }

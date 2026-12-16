@@ -44,7 +44,7 @@ services:
     cpus: ${TREX_DB_CPUS:-1.0}
     pids_limit: 256
     networks:
-      - trex
+      - data
 
   api:
     build:
@@ -115,7 +115,8 @@ services:
     cpus: ${TREX_API_CPUS:-1.0}
     pids_limit: 256
     networks:
-      - trex
+      - edge
+      - data
 
   # Optional UI profile: the React SPA served by hardened non-root Nginx, proxying
   # /api/* and /auth/* to Trex.Api (same-origin; the HttpOnly session cookie needs
@@ -162,7 +163,7 @@ services:
     cpus: ${TREX_WEB_CPUS:-0.5}
     pids_limit: 256
     networks:
-      - trex
+      - edge
 
   # Opt-in Pi autonomous harness sidecar (`docker compose --profile pi`). Wraps
   # `pi --mode rpc --no-session --no-tools` and exposes only TREX's governed
@@ -212,11 +213,14 @@ services:
     cpus: ${TREX_PI_BRIDGE_CPUS:-0.5}
     pids_limit: 256
     networks:
-      - trex
+      - edge
 
 networks:
-  trex:
-    name: trex
+  edge:
+    name: trex-edge
+    driver: bridge
+  data:
+    name: trex-data
     driver: bridge
 
 volumes:

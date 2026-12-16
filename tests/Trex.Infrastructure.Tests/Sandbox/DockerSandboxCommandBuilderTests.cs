@@ -93,6 +93,7 @@ public sealed class DockerSandboxCommandBuilderTests
         Assert.Contains("--memory 134217728", text, StringComparison.Ordinal);
         Assert.Contains("--cpus 0.75", text, StringComparison.Ordinal);
         Assert.Contains("--network trex-net-abc", text, StringComparison.Ordinal);
+        Assert.Contains("--log-driver none", text, StringComparison.Ordinal);
         Assert.Contains(
             Image.Reference, arguments, StringComparer.Ordinal);
         Assert.Contains("--tmpfs", text, StringComparison.Ordinal);
@@ -155,5 +156,23 @@ public sealed class DockerSandboxCommandBuilderTests
                 Guid.NewGuid(),
                 Image,
                 new Dictionary<string, string> { ["BAD NAME"] = "value" }));
+    }
+
+    [Fact]
+    public void Sandbox_options_reject_unsafe_settings()
+    {
+        Assert.Throws<InvalidOperationException>(
+            () => new DockerSandboxOptions { NonRootUser = "0:0" }.Validate());
+        Assert.Throws<InvalidOperationException>(
+            () => new DockerSandboxOptions { NonRootUser = "1000:0" }.Validate());
+        Assert.Throws<InvalidOperationException>(
+            () => new DockerSandboxOptions { NonRootUser = "nobody" }.Validate());
+        Assert.Throws<InvalidOperationException>(
+            () => new DockerSandboxOptions { UseReadOnlyRootFilesystem = false }.Validate());
+        Assert.Throws<InvalidOperationException>(
+            () => new DockerSandboxOptions { UseInternalNetwork = false }.Validate());
+
+        Assert.NotNull(new DockerSandboxOptions().Validate());
+        Assert.NotNull(new DockerSandboxOptions { NonRootUser = "1000:1000" }.Validate());
     }
 }

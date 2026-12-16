@@ -175,10 +175,12 @@ public sealed class HttpFetcher : IDisposable
         var buffer = new byte[16 * 1024];
         var builder = new StringBuilder();
         long total = 0;
-        while (true)
+        while (total < MaxBodyBytes)
         {
             var read = await stream
-                .ReadAsync(buffer.AsMemory(), cancellationToken)
+                .ReadAsync(
+                    buffer.AsMemory(0, (int)Math.Min(buffer.Length, MaxBodyBytes - total)),
+                    cancellationToken)
                 .ConfigureAwait(false);
             if (read == 0)
             {
@@ -186,7 +188,7 @@ public sealed class HttpFetcher : IDisposable
             }
 
             total += read;
-            if (total <= MaxBodyBytes && builder.Length < MaxExcerptCharacters)
+            if (builder.Length < MaxExcerptCharacters)
             {
                 var take = Math.Min(read, MaxExcerptCharacters - builder.Length);
                 builder.Append(Encoding.UTF8.GetString(buffer, 0, take));

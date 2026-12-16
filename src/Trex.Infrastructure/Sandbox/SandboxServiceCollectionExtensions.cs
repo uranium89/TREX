@@ -16,7 +16,7 @@ public static class SandboxServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton(options ?? new DockerSandboxOptions());
+        services.AddSingleton((options ?? new DockerSandboxOptions()).Validate());
         services.AddSingleton<ISandboxRunner, DockerSandboxRunner>();
         return services;
     }

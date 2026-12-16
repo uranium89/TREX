@@ -163,6 +163,24 @@ public sealed class WebScannerTests
             finding => finding.Title == "Missing Anti-Clickjacking Header");
     }
 
+    [Fact]
+    public async Task Response_bodies_are_read_only_up_to_the_cap()
+    {
+        await using var website = new LoopbackWebsite();
+        var authorizer = new StubAuthorizer
+        {
+            Allow = { [("127.0.0.1", website.Port)] = [IPAddress.Loopback] }
+        };
+        await using var proxy = StartProxy(authorizer);
+        using var fetcher = CreateFetcher(proxy);
+
+        var result = await WebScannerRunner.RunAsync(
+            WebScannerRunner.HttpInspectTool, TargetArgs(website.Port, "/huge"), fetcher);
+
+        var flow = Assert.Single(result.Flows);
+        Assert.Equal(HttpFetcher.MaxBodyBytes, flow.ResponseSizeBytes);
+    }
+
     private static HttpFetcher CreateFetcher(EgressProxyServer proxy) =>
         new(proxy: $"http://127.0.0.1:{proxy.Endpoint!.Port}");
 
@@ -297,7 +315,14 @@ public sealed class WebScannerTests
                     + extraHeaders
                     + "\r\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(body));
+                try
+                {
+                    await stream.WriteAsync(Encoding.UTF8.GetBytes(body));
+                }
+                catch (IOException)
+                {
+                    // The scanner stopped reading at its body cap.
+                }
             }
         }
 
@@ -327,6 +352,7 @@ public sealed class WebScannerTests
                 "302 Found",
                 "Location: http://127.0.0.2:1/\r\n",
                 string.Empty),
+            "/huge" => ("200 OK", string.Empty, new string('x', 1024 * 1024)),
             _ => ("404 Not Found", string.Empty, "<html><body>not found</body></html>")
         };
     }
