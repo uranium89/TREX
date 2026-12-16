@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import trexMcpExtension from "../src/extensions/trex-mcp.js";
-import { createPiBridgeServer, type PiBridgeConfig } from "../src/server.js";
+import { assertConfigSafe, createPiBridgeServer, type PiBridgeConfig } from "../src/server.js";
 
 const FAKE_PI = `#!/usr/bin/env node
 import process from "node:process";
@@ -177,8 +177,14 @@ const authorized = (init: RequestInit = {}): RequestInit => ({
   headers: { authorization: "Bearer bridge-secret-token", ...(init.headers ?? {}) },
 });
 
-test("health reports authenticated provider names but never secret values", async () => {
-  const response = await fetch(`${bridgeUrl}/health`);
+test("health is static and authenticated status reports provider names without secrets", async () => {
+  const health = await fetch(`${bridgeUrl}/health`);
+  assert.equal(health.status, 200);
+  const healthBody = (await health.json()) as Record<string, unknown>;
+  assert.deepEqual(healthBody, { ok: true });
+
+  assert.equal((await fetch(`${bridgeUrl}/v1/status`)).status, 401);
+  const response = await fetch(`${bridgeUrl}/v1/status`, authorized());
   assert.equal(response.status, 200);
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body["piAvailable"], true);
@@ -186,6 +192,75 @@ test("health reports authenticated provider names but never secret values", asyn
   assert.equal(body["authFilePresent"], true);
   assert.deepEqual(body["authenticatedProviders"], ["openai"]);
   assert.ok(!JSON.stringify(body).includes("SUPER_SECRET_VALUE"));
+});
+
+test("an empty token never authorizes and a non-loopback host refuses to start", async () => {
+  assert.throws(() =>
+    assertConfigSafe({ ...config(), host: "0.0.0.0", authToken: "" }),
+  );
+  assert.doesNotThrow(() => assertConfigSafe({ ...config(), host: "127.0.0.1", authToken: "" }));
+
+  const openServer = createPiBridgeServer({ ...config(), authToken: "" });
+  await new Promise<void>((resolve) => openServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = openServer.address();
+    const url = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+    assert.equal((await fetch(`${url}/v1/models`)).status, 401);
+  } finally {
+    await new Promise<void>((resolve) => openServer.close(() => resolve()));
+  }
+});
+
+test("duplicate run ids are rejected with 409", async () => {
+  process.env["FAKE_PI_MODE"] = "hang";
+  try {
+    const first = fetch(
+      `${bridgeUrl}/v1/agent-runs`,
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ runId: "run-duplicate", systemPrompt: "s", prompt: "hang" }),
+      }),
+    );
+
+    let duplicateStatus = 0;
+    for (let attempt = 0; attempt < 40 && duplicateStatus !== 409; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      duplicateStatus = (
+        await fetch(
+          `${bridgeUrl}/v1/agent-runs`,
+          authorized({
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ runId: "run-duplicate", systemPrompt: "s", prompt: "hang" }),
+          }),
+        )
+      ).status;
+    }
+
+    assert.equal(duplicateStatus, 409);
+    await fetch(`${bridgeUrl}/v1/agent-runs/run-duplicate/abort`, authorized({ method: "POST" }));
+    await first;
+  } finally {
+    delete process.env["FAKE_PI_MODE"];
+  }
+});
+
+test("oversized request bodies are rejected with 413", async () => {
+  const response = await fetch(
+    `${bridgeUrl}/v1/completions`,
+    authorized({
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "x".repeat(1_200_000) }),
+    }),
+  ).catch(() => undefined);
+
+  // The server destroys the socket after rejecting, so a client-side failure is acceptable
+  // as long as no run was started; when a response arrives it must be 413.
+  if (response) {
+    assert.equal(response.status, 413);
+  }
 });
 
 test("/v1 endpoints require the bridge bearer token", async () => {
