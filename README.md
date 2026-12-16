@@ -8,7 +8,7 @@ Licensed under the [MIT License](LICENSE).
 Current capabilities include governed engagements with immutable, separately approved
 Rules of Engagement (RoE); a default-deny scope engine and action policy; a
 model-agnostic LLM gateway with token budgets; a governed MCP server and pinned tool
-registry for external agents; signed evidence bundles with findings and retests;
+registry for external agents; tamper-evident, content-addressed evidence capture;
 OIDC/RBAC plus local accounts with tenant isolation; PDF/Markdown/HTML reporting and
 JSON/SARIF/OpenAPI exports; and a React + Ant Design v6 operator console. Assessment
 actions always remain behind the same authorization, scope, approval, and audit
