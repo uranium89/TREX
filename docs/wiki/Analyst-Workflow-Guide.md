@@ -147,7 +147,8 @@ everything server-side:
 - Findings exports: **JSON** and **SARIF** for downstream tooling/ticket sync.
 - Downloads require report/export authorization and are fetched as credentialed
   blobs; filenames come from the server's `Content-Disposition`. Signed evidence
-  bundles are produced by the API for evidence-backed verification and export flows.
+  bundles are not exposed as an HTTP export in this release; the sandbox runner's
+  `bundles verify` command validates a bundle offline against a public key.
 
 ## Working habits that keep you safe
 
