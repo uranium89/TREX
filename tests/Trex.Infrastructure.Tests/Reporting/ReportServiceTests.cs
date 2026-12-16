@@ -53,6 +53,35 @@ public sealed class ReportServiceTests
     }
 
     [Fact]
+    public void Markdown_neutralizes_injected_structure_in_untrusted_fields()
+    {
+        var model = Model() with
+        {
+            Findings =
+            [
+                Model().Findings[0] with
+                {
+                    Title = "Title\n## Injected heading",
+                    Summary = "line one\n## Injected summary heading",
+                    OriginalClaim = "claim\r\n# Another",
+                    AffectedHost = "app.lab.example\n- injected list item"
+                }
+            ]
+        };
+
+        var markdown = ReportService.RenderMarkdown(model);
+        var lines = markdown.Split('\n');
+
+        Assert.DoesNotContain(lines, line => line.StartsWith("## Injected", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.StartsWith("# Another", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.StartsWith("- injected", StringComparison.Ordinal));
+        Assert.Contains("### Title \\#\\# Injected heading", markdown, StringComparison.Ordinal);
+        Assert.Contains(lines, line =>
+            line.Contains("## Injected summary heading", StringComparison.Ordinal)
+            && line.StartsWith("  > ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Pdf_is_valid_and_contains_report_text()
     {
         var pdf = new SimplePdfRenderer().Render("Report", ["hello", "world"]);

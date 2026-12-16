@@ -29,11 +29,14 @@ reachable from an autonomous assessment loop.
   `ServiceAccount` key** (ADR 0045), forwards `AbortSignal`, and turns an
   `Approval required` tool error into explicit guidance to stop requesting tools and report
   the pending approval to a human.
-- `pi-bridge` exposes a small HTTP API (`/health`, `/v1/models`, `/v1/agent-runs`,
-  `/v1/agent-runs/{id}/abort`, `/v1/completions`). It binds `127.0.0.1` by default and, when
-  `PI_BRIDGE_AUTH_TOKEN` is configured, requires a constant-time-compared bearer token on
-  every `/v1/*` request. It never logs or returns bridge tokens, MCP keys, `auth.json`
-  contents, or unbounded provider output.
+- `pi-bridge` exposes a small HTTP API (`/health`, `/v1/status`, `/v1/models`,
+  `/v1/agent-runs`, `/v1/agent-runs/{id}/abort`, `/v1/completions`). It binds `127.0.0.1` by
+  default and refuses to start on a non-loopback host without `PI_BRIDGE_AUTH_TOKEN`; every
+  `/v1/*` request requires a constant-time-compared bearer token (an empty token never
+  matches). `/health` is a static liveness probe and provider details live behind
+  `/v1/status`. Caller run ids must be unique (409 on duplicates), limits are clamped, and
+  runs are aborted when the client disconnects. It never logs or returns bridge tokens, MCP
+  keys, `auth.json` contents, or unbounded provider output.
 - TREX resolves LLM profiles from the database (`ILlmProfileResolver` /
   `DbLlmProfileResolver`). A profile with `ProviderKind = "Pi"` requires **no API key** and is
   served by `PiChatClient` for completions and `IPiAutonomousRunner` /

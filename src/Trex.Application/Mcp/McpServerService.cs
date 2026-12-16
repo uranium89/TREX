@@ -1,6 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Trex.Application.Audit;
+using Trex.Application.Time;
+using Trex.Domain.Audit;
+
 namespace Trex.Application.Mcp;
 
 /// <summary>
@@ -14,11 +18,19 @@ public sealed class McpServerService
 
     private readonly IMcpToolSet _tools;
     private readonly IMcpResourceSet _resources;
+    private readonly AuditService? _audit;
+    private readonly IClock? _clock;
 
-    public McpServerService(IMcpToolSet tools, IMcpResourceSet resources)
+    public McpServerService(
+        IMcpToolSet tools,
+        IMcpResourceSet resources,
+        AuditService? audit = null,
+        IClock? clock = null)
     {
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _resources = resources ?? throw new ArgumentNullException(nameof(resources));
+        _audit = audit;
+        _clock = clock;
     }
 
     public async Task<string?> HandleAsync(
@@ -136,9 +148,54 @@ public sealed class McpServerService
                 ? args.Clone()
                 : JsonSerializer.SerializeToElement(new { });
 
-        return await _tools
-            .CallAsync(context, name.GetString()!, arguments, cancellationToken)
-            .ConfigureAwait(false);
+        var toolName = name.GetString()!;
+        try
+        {
+            var result = await _tools
+                .CallAsync(context, toolName, arguments, cancellationToken)
+                .ConfigureAwait(false);
+            await AuditToolCallAsync(context, toolName, AuditOutcome.Allowed, cancellationToken)
+                .ConfigureAwait(false);
+            return result;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await AuditToolCallAsync(context, toolName, AuditOutcome.Denied, cancellationToken)
+                .ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Records every MCP tool call, including capability denials, with the tool name, outcome
+    /// and the agent key that made it.
+    /// </summary>
+    private async Task AuditToolCallAsync(
+        McpRequestContext context,
+        string toolName,
+        AuditOutcome outcome,
+        CancellationToken cancellationToken)
+    {
+        if (_audit is null || _clock is null)
+        {
+            return;
+        }
+
+        await _audit.AppendAsync(
+            new AuditEntryDraft
+            {
+                TenantId = context.TenantId,
+                ActorId = context.Actor.Id,
+                ActorCategory = context.Actor.Category,
+                Action = "mcp.tools.call",
+                OccurredAtUtc = _clock.UtcNow,
+                CorrelationId = context.CorrelationId,
+                Outcome = outcome,
+                Reason = outcome == AuditOutcome.Allowed
+                    ? $"Tool '{toolName}' completed for agent key {context.Actor.Id}."
+                    : $"Tool '{toolName}' was denied or failed for agent key {context.Actor.Id}."
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ListResourcesResult> HandleListResourcesAsync(

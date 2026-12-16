@@ -157,6 +157,11 @@ public static class TrafficEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (RequireCapability(http, Capability.RunEngagement) is { } capabilityDenied)
+        {
+            return capabilityDenied;
+        }
+
         var caller = ApiCaller.From(http);
 
         if (request.Flows.Count is < 1 or > MaxBatchSize)
@@ -219,6 +224,11 @@ public static class TrafficEndpoints
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
+        if (RequireCapability(http, Capability.VerifyFindings) is { } capabilityDenied)
+        {
+            return capabilityDenied;
+        }
+
         var caller = ApiCaller.From(http);
         var selected = await flows.ListAsync(caller.TenantId, request.FlowIds, cancellationToken)
             .ConfigureAwait(false);
@@ -277,16 +287,9 @@ public static class TrafficEndpoints
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        await findings.VerifyAsync(
-            caller.TenantId,
-            finding.Id,
-            outcome.EvidenceId,
-            EvidenceDirection.Response,
-            quote,
-            caller.Actor,
-            Guid.NewGuid().ToString("N"),
-            cancellationToken).ConfigureAwait(false);
-
+        // Manually ingested traffic is caller-supplied text: it is stored as labelled
+        // evidence, but it never verifies a finding. Verification goes through
+        // POST /findings/{id}/verify with dispatcher-captured evidence.
         foreach (var item in selected)
         {
             await flows.SaveAsync(
@@ -298,7 +301,9 @@ public static class TrafficEndpoints
         {
             evidenceId = outcome.EvidenceId,
             findingId = finding.Id,
-            linkedFlows = selected.Count
+            linkedFlows = selected.Count,
+            verified = false,
+            note = "Manually ingested traffic is linked as context only and cannot verify a finding."
         });
     }
 
@@ -310,12 +315,20 @@ public static class TrafficEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
+        if (RequireCapability(http, Capability.ManageEngagements) is { } capabilityDenied)
+        {
+            return capabilityDenied;
+        }
+
         var caller = ApiCaller.From(http);
-        var page = await flows.SearchAsync(
-            caller.TenantId,
-            new TrafficFlowQuery(Host: host, Page: 1, PageSize: 100),
-            cancellationToken).ConfigureAwait(false);
-        if (await HasActiveHoldAsync(services, caller.TenantId, page.Items, cancellationToken)
+        if (services.GetService<IRetentionStore>() is not { } retention)
+        {
+            return Results.Problem(
+                title: "The retention store is unavailable; refusing to delete traffic.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (await HasActiveHoldAsync(retention, flows, caller.TenantId, host, cancellationToken)
             .ConfigureAwait(false))
         {
             return Results.Problem(
@@ -334,12 +347,20 @@ public static class TrafficEndpoints
         ITrafficFlowRepository flows,
         CancellationToken cancellationToken)
     {
+        if (RequireCapability(http, Capability.ManageEngagements) is { } capabilityDenied)
+        {
+            return capabilityDenied;
+        }
+
         var caller = ApiCaller.From(http);
-        var page = await flows.SearchAsync(
-            caller.TenantId,
-            new TrafficFlowQuery(Page: 1, PageSize: 100),
-            cancellationToken).ConfigureAwait(false);
-        if (await HasActiveHoldAsync(services, caller.TenantId, page.Items, cancellationToken)
+        if (services.GetService<IRetentionStore>() is not { } retention)
+        {
+            return Results.Problem(
+                title: "The retention store is unavailable; refusing to purge traffic.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (await HasActiveHoldAsync(retention, flows, caller.TenantId, host: null, cancellationToken)
             .ConfigureAwait(false))
         {
             return Results.Problem(
@@ -352,21 +373,45 @@ public static class TrafficEndpoints
         return Results.Ok(new { deleted });
     }
 
+    /// <summary>
+    /// Checks every flow (not just the first page) against active holds: a held engagement
+    /// always blocks deletion of its traffic.
+    /// </summary>
     private static async Task<bool> HasActiveHoldAsync(
-        IServiceProvider services,
+        IRetentionStore retention,
+        ITrafficFlowRepository flows,
         string tenantId,
-        IReadOnlyList<RecordedHttpFlow> flows,
+        string? host,
         CancellationToken cancellationToken)
     {
-        if (services.GetService<IRetentionStore>() is not { } retention)
+        var holds = await retention.ListHoldsAsync(tenantId, cancellationToken)
+            .ConfigureAwait(false);
+        var active = holds.Where(hold => hold.IsActive).ToArray();
+        if (active.Length == 0)
         {
             return false;
         }
 
-        var holds = await retention.ListHoldsAsync(tenantId, cancellationToken)
+        var engagementIds = await flows.ListEngagementIdsAsync(tenantId, host, cancellationToken)
             .ConfigureAwait(false);
-        return holds.Any(hold => hold.IsActive
-            && flows.Any(flow => hold.Covers(flow.EngagementId)));
+        return active.Any(hold => engagementIds.Any(hold.Covers));
+    }
+
+    private static IResult? RequireCapability(HttpContext http, Capability capability)
+    {
+        if (http.Items[IdentityEndpoints.UserItemKey] is not AuthenticatedUser user)
+        {
+            // The development header fallback has no role model; ActorEndpointFilter already
+            // established a caller and the fallback is never enabled on an exposed deployment.
+            return null;
+        }
+
+        return user.Has(capability)
+            ? null
+            : Results.Problem(
+                title: "The caller lacks the required capability.",
+                detail: $"The {capability} capability is required for this action.",
+                statusCode: StatusCodes.Status403Forbidden);
     }
 
     private static bool TryValidate(

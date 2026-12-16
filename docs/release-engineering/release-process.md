@@ -12,15 +12,17 @@ approval.** The agent may prepare and merge the pipeline code.
 1. **Candidate build.** Build the API image from `Dockerfile` and the web image from
    `Dockerfile.web` with digest-pinned base images.
 2. **Vulnerability gate.** Trivy scans both candidates for OS and library vulnerabilities.
-   Fixable `CRITICAL` and `HIGH` findings fail the build. Unfixed findings are reported.
+   Fixable `CRITICAL` and `HIGH` findings fail the build. Unfixed findings are reported by a
+   separate non-blocking scan and need a time-bound risk acceptance.
 3. **SBOM.** Syft generates `trex-api.spdx.json` and `trex-web.spdx.json` (SPDX JSON).
 4. **Deployment verification.** The candidate API and web images are installed against a
    disposable PostgreSQL database, restarted with volumes preserved, and checked for data
    continuity. A governance engagement created before the restart must remain readable;
    migration history must exist.
-5. **Publish (tag only).** Push both images with `provenance: mode=max` and `sbom: true`,
-   then sign both digests and SBOMs with keyless cosign. A release manifest and GitHub
-   release are published with both SBOMs and signatures.
+5. **Publish (tag only).** Push the exact scanned candidate images under the release and
+   `sha-<revision>` tags, attest the SPDX SBOMs, then sign both digests and SBOMs with
+   keyless cosign. A release manifest and GitHub release are published with both SBOMs and
+   signatures.
 
 `workflow_dispatch` is a dry run: it performs stages 1–4 and uploads the SBOM/evidence, but
 does not push an image, sign, or create a release.
@@ -28,7 +30,8 @@ does not push an image, sign, or create a release.
 ## Versioning and tags
 
 - Release tags use `vMAJOR.MINOR.PATCH` (for example `v0.2.0`).
-- The tag must point at a commit on `main` that passed required CI.
+- The tag must point at a commit on `main` that passed required CI. The release workflow's
+  preflight job enforces both (ancestor of `main` and a successful `CI` push run).
 - The Helm chart version is independent and is bumped when chart templates/values change.
 - Both images are also tagged `sha-<full source revision>` for traceability.
 
@@ -67,14 +70,14 @@ cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   "${WEB_IMAGE}@${WEB_DIGEST}"
 
-# 2. Verify build provenance for both images.
+# 2. Verify the SBOM attestations attached to both digests.
 cosign verify-attestation \
-  --type slsaprovenance \
+  --type spdxjson \
   --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/${TAG}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   "${API_IMAGE}@${API_DIGEST}"
 cosign verify-attestation \
-  --type slsaprovenance \
+  --type spdxjson \
   --certificate-identity "https://github.com/uranium89/TREX/.github/workflows/release.yml@refs/tags/${TAG}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   "${WEB_IMAGE}@${WEB_DIGEST}"

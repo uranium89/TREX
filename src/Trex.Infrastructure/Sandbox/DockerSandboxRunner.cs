@@ -16,7 +16,8 @@ namespace Trex.Infrastructure.Sandbox;
 /// </summary>
 public sealed class DockerSandboxRunner(DockerSandboxOptions? options = null) : ISandboxRunner
 {
-    private readonly DockerSandboxOptions _options = options ?? new DockerSandboxOptions();
+    private readonly DockerSandboxOptions _options =
+        (options ?? new DockerSandboxOptions()).Validate();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _locks =
         new(StringComparer.Ordinal);
 

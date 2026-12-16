@@ -214,12 +214,12 @@ public sealed class EgressProxyServer : IAsyncDisposable
 
     private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
-        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        idle.CancelAfter(_options.IdleTimeout);
+        using var idle = new IdleTimeout(_options.IdleTimeout, cancellationToken);
         var token = idle.Token;
 
         var stream = client.GetStream();
         var (head, leftover) = await ReadHeadAsync(stream, token).ConfigureAwait(false);
+        idle.Reset();
         var parsed = ParseHead(head);
         if (parsed.Headers.TryGetValue("upgrade", out _))
         {
@@ -233,7 +233,8 @@ public sealed class EgressProxyServer : IAsyncDisposable
 
         if (string.Equals(parsed.Method, "CONNECT", StringComparison.Ordinal))
         {
-            await HandleConnectAsync(stream, parsed.Target, leftover, token).ConfigureAwait(false);
+            await HandleConnectAsync(stream, parsed.Target, leftover, idle.Reset, token)
+                .ConfigureAwait(false);
             return;
         }
 
@@ -244,13 +245,14 @@ public sealed class EgressProxyServer : IAsyncDisposable
             return;
         }
 
-        await HandleForwardAsync(stream, parsed, leftover, token).ConfigureAwait(false);
+        await HandleForwardAsync(stream, parsed, leftover, idle.Reset, token).ConfigureAwait(false);
     }
 
     private async Task HandleConnectAsync(
         Stream client,
         string target,
         byte[] leftover,
+        Action onActivity,
         CancellationToken cancellationToken)
     {
         var (host, port) = ParseAuthority(target);
@@ -273,13 +275,15 @@ public sealed class EgressProxyServer : IAsyncDisposable
             await client.WriteAsync(leftover, cancellationToken).ConfigureAwait(false);
         }
 
-        await RelayAsync(client, upstream.GetStream(), cancellationToken).ConfigureAwait(false);
+        await RelayAsync(client, upstream.GetStream(), onActivity, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task HandleForwardAsync(
         Stream client,
         ParsedHead parsed,
         byte[] leftover,
+        Action onActivity,
         CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(parsed.Target, UriKind.Absolute, out var uri)
@@ -365,12 +369,13 @@ public sealed class EgressProxyServer : IAsyncDisposable
             var remaining = contentLength - fromLeftover;
             if (remaining > 0)
             {
-                await CopyExactlyAsync(client, upstreamStream, remaining, cancellationToken)
+                await CopyExactlyAsync(client, upstreamStream, remaining, onActivity, cancellationToken)
                     .ConfigureAwait(false);
             }
         }
 
-        await RelayResponseAsync(upstreamStream, client, cancellationToken).ConfigureAwait(false);
+        await RelayResponseAsync(upstreamStream, client, onActivity, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<EgressAuthorization?> AuthorizeAsync(
@@ -462,11 +467,12 @@ public sealed class EgressProxyServer : IAsyncDisposable
     private static async Task RelayAsync(
         Stream client,
         Stream upstream,
+        Action onActivity,
         CancellationToken cancellationToken)
     {
         using var relay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var clientToUpstream = client.CopyToAsync(upstream, relay.Token);
-        var upstreamToClient = upstream.CopyToAsync(client, relay.Token);
+        var clientToUpstream = PumpAsync(client, upstream, onActivity, relay.Token);
+        var upstreamToClient = PumpAsync(upstream, client, onActivity, relay.Token);
         _ = await Task.WhenAny(clientToUpstream, upstreamToClient).ConfigureAwait(false);
         relay.Cancel();
         try
@@ -482,11 +488,12 @@ public sealed class EgressProxyServer : IAsyncDisposable
     private static async Task RelayResponseAsync(
         Stream upstream,
         Stream client,
+        Action onActivity,
         CancellationToken cancellationToken)
     {
         try
         {
-            await upstream.CopyToAsync(client, cancellationToken).ConfigureAwait(false);
+            await PumpAsync(upstream, client, onActivity, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException)
         {
@@ -498,6 +505,7 @@ public sealed class EgressProxyServer : IAsyncDisposable
         Stream source,
         Stream destination,
         long count,
+        Action onActivity,
         CancellationToken cancellationToken)
     {
         var buffer = new byte[16 * 1024];
@@ -512,8 +520,70 @@ public sealed class EgressProxyServer : IAsyncDisposable
                 throw new IOException("The client closed before sending the declared request body.");
             }
 
+            onActivity();
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             remaining -= read;
+        }
+    }
+
+    /// <summary>Copies one direction and reports activity so the idle timer can be reset.</summary>
+    private static async Task PumpAsync(
+        Stream source,
+        Stream destination,
+        Action onActivity,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new byte[16 * 1024];
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return;
+            }
+
+            onActivity();
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Cancels after a period without activity. Each successful read or write resets the
+    /// timer, so a slow but progressing transfer is not cut at a fixed wall-clock limit.
+    /// </summary>
+    private sealed class IdleTimeout : IDisposable
+    {
+        private readonly CancellationTokenSource _source;
+        private readonly Timer _timer;
+        private readonly TimeSpan _timeout;
+
+        public IdleTimeout(TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            _timeout = timeout;
+            _source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _timer = new Timer(
+                _ => _source.Cancel(), state: null, timeout, Timeout.InfiniteTimeSpan);
+        }
+
+        public CancellationToken Token => _source.Token;
+
+        public void Reset()
+        {
+            try
+            {
+                _timer.Change(_timeout, Timeout.InfiniteTimeSpan);
+            }
+            catch (ObjectDisposedException)
+            {
+                // The connection already ended.
+            }
+        }
+
+        public void Dispose()
+        {
+            _timer.Dispose();
+            _source.Dispose();
         }
     }
 

@@ -133,7 +133,11 @@ public sealed class WebAssessmentResultIngestor
                     || port is not (>= 1 and <= 65535)
                     || url is null
                     || !Uri.TryCreate(url, UriKind.Absolute, out var parsed)
-                    || parsed.Scheme is not ("http" or "https"))
+                    || parsed.Scheme is not ("http" or "https")
+                    // The scope check below uses host/port; the stored URL must not point
+                    // somewhere else.
+                    || !string.Equals(parsed.Host, host, StringComparison.OrdinalIgnoreCase)
+                    || parsed.Port != port.Value)
                 {
                     continue;
                 }
@@ -183,7 +187,7 @@ public sealed class WebAssessmentResultIngestor
             var endpointsAdded = await IngestEndpointsAsync(
                 tenantId, engagementId, root, now, cancellationToken).ConfigureAwait(false);
 
-            var (findingsProposed, duplicateFindings) = await IngestFindingsAsync(
+            var (findingsProposed, duplicateFindings, deniedCandidates) = await IngestFindingsAsync(
                 tenantId,
                 engagementId,
                 root,
@@ -200,7 +204,7 @@ public sealed class WebAssessmentResultIngestor
                 endpointsAdded,
                 findingsProposed,
                 duplicateFindings,
-                deniedHosts);
+                deniedHosts + deniedCandidates);
         }
     }
 
@@ -265,7 +269,7 @@ public sealed class WebAssessmentResultIngestor
         return added;
     }
 
-    private async Task<(int Proposed, int Duplicates)> IngestFindingsAsync(
+    private async Task<(int Proposed, int Duplicates, int Denied)> IngestFindingsAsync(
         string tenantId,
         Guid engagementId,
         JsonElement root,
@@ -278,7 +282,7 @@ public sealed class WebAssessmentResultIngestor
         var candidates = ReadArray(root, "candidateFindings", MaxFindings).ToArray();
         if (candidates.Length == 0)
         {
-            return (0, 0);
+            return (0, 0, 0);
         }
 
         var existing = await _findings
@@ -291,6 +295,7 @@ public sealed class WebAssessmentResultIngestor
 
         var proposed = 0;
         var duplicates = 0;
+        var denied = 0;
         foreach (var candidate in candidates)
         {
             var title = ReadString(candidate, "title", 300);
@@ -298,6 +303,22 @@ public sealed class WebAssessmentResultIngestor
             var port = ReadInt(candidate, "affectedPort");
             if (title is null || host is null || port is not (>= 1 and <= 65535))
             {
+                continue;
+            }
+
+            var candidateDecision = await _scope
+                .EvaluateAsync(
+                    tenantId,
+                    engagementId,
+                    host,
+                    port.Value,
+                    actor,
+                    correlationId,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!candidateDecision.IsAllowed)
+            {
+                denied++;
                 continue;
             }
 
@@ -332,7 +353,7 @@ public sealed class WebAssessmentResultIngestor
             proposed++;
         }
 
-        return (proposed, duplicates);
+        return (proposed, duplicates, denied);
     }
 
     private static Guid? ParseEvidenceId(IReadOnlyList<string> references)

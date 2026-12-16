@@ -88,6 +88,20 @@ public sealed class ApiKeyServiceTests
     }
 
     [Fact]
+    public async Task Validation_updates_last_used_throttled()
+    {
+        var harness = Create();
+        var created = await harness.Service.CreateAsync(
+            "tenant-a", "scanner", Capabilities(), null, Admin, "corr");
+        harness.Clock.UtcNow = harness.Clock.UtcNow.AddMinutes(2);
+
+        Assert.NotNull(await harness.Service.ValidateAsync(created.PlaintextKey));
+
+        var key = Assert.Single(await harness.Service.ListAsync("tenant-a"));
+        Assert.Equal(harness.Clock.UtcNow, key.LastUsedAtUtc);
+    }
+
+    [Fact]
     public async Task Revoked_key_cannot_be_rotated()
     {
         var harness = Create();

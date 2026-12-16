@@ -5,9 +5,11 @@ using System.Text.Json;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using Trex.Application.Audit;
 using Trex.Application.Engagements;
 using Trex.Application.Identity;
 using Trex.Application.Mcp;
+using Trex.Application.Time;
 using Trex.Domain.Audit;
 
 namespace Trex.Api.Tests;
@@ -120,6 +122,93 @@ public sealed class McpProtocolTests
         var response = await Service().HandleAsync(Request(json), Context());
 
         Assert.Null(response);
+    }
+
+    [Fact]
+    public async Task Successful_tool_calls_are_audited_with_tool_name_outcome_and_key()
+    {
+        var auditLog = new CapturingAuditLog();
+        var clock = new FixedClock();
+        var service = new McpServerService(
+            new RecordingToolSet(), new EmptyMcpResourceSet(), new AuditService(auditLog, clock), clock);
+
+        await service.HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"trex.ping","arguments":{}}}"""),
+            Context());
+
+        var entry = Assert.Single(auditLog.Entries);
+        Assert.Equal("mcp.tools.call", entry.Action);
+        Assert.Equal(AuditOutcome.Allowed, entry.Outcome);
+        Assert.Contains("trex.ping", entry.Reason);
+    }
+
+    [Fact]
+    public async Task Denied_tool_calls_are_audited()
+    {
+        var auditLog = new CapturingAuditLog();
+        var clock = new FixedClock();
+        var service = new McpServerService(
+            new RecordingToolSet(), new EmptyMcpResourceSet(), new AuditService(auditLog, clock), clock);
+
+        await service.HandleAsync(
+            Request("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"trex.nope","arguments":{}}}"""),
+            Context());
+
+        var entry = Assert.Single(auditLog.Entries);
+        Assert.Equal(AuditOutcome.Denied, entry.Outcome);
+        Assert.Contains("trex.nope", entry.Reason);
+    }
+
+    private sealed class RecordingToolSet : IMcpToolSet
+    {
+        public Task<IReadOnlyList<McpServerToolDescriptor>> ListToolsAsync(
+            McpRequestContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<McpServerToolDescriptor>>([]);
+
+        public Task<CallToolResult> CallAsync(
+            McpRequestContext context,
+            string name,
+            JsonElement arguments,
+            CancellationToken cancellationToken = default) =>
+            name == "trex.ping"
+                ? Task.FromResult(new CallToolResult([new McpContent("text", "pong")], false))
+                : throw new McpToolNotFoundException(name);
+    }
+
+    private sealed class FixedClock : IClock
+    {
+        public DateTimeOffset UtcNow => new(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class CapturingAuditLog : IAuditLog
+    {
+        public List<AuditEntryDraft> Entries { get; } = [];
+
+        public Task<AuditEntry> AppendAsync(
+            AuditEntryDraft draft, CancellationToken cancellationToken = default)
+        {
+            Entries.Add(draft);
+            return Task.FromResult(AuditEntry.Create(
+                draft.TenantId,
+                Entries.Count,
+                draft.EngagementId,
+                draft.ActorId,
+                draft.ActorCategory,
+                draft.Action,
+                draft.OccurredAtUtc,
+                draft.CorrelationId,
+                draft.Outcome,
+                draft.Reason,
+                AuditHashChain.GenesisHash));
+        }
+
+        public Task<IReadOnlyList<AuditEntry>> ReadAsync(
+            string tenantId, string? engagementId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AuditEntry>>([]);
+
+        public Task<AuditVerificationResult> VerifyAsync(
+            string tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(AuditVerificationResult.Valid(0));
     }
 
     [Fact]

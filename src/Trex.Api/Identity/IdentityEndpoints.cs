@@ -1,7 +1,9 @@
 using System.Globalization;
 
+using Trex.Application.Audit;
 using Trex.Application.Identity;
 using Trex.Application.Time;
+using Trex.Domain.Audit;
 
 using SessionOptions = Trex.Application.Identity.SessionOptions;
 
@@ -30,6 +32,8 @@ public static class IdentityEndpoints
                 IOidcTokenValidator validator,
                 SessionService sessions,
                 LoginAttemptLimiter limiter,
+                AuditService audit,
+                IClock clock,
                 HttpContext context,
                 SessionOptions options,
                 IHostEnvironment environment) =>
@@ -68,6 +72,19 @@ public static class IdentityEndpoints
 
                 await RevokePresentedSessionAsync(context, sessions, options);
                 var ticket = await sessions.CreateAsync(user, context.RequestAborted);
+                await audit.AppendAsync(
+                    new AuditEntryDraft
+                    {
+                        TenantId = user.TenantId,
+                        ActorId = user.Subject,
+                        ActorCategory = AuditActorCategory.Human,
+                        Action = "auth.oidc.exchange",
+                        OccurredAtUtc = clock.UtcNow,
+                        CorrelationId = Guid.NewGuid().ToString("N"),
+                        Outcome = AuditOutcome.Allowed,
+                        Reason = "OIDC ID token exchanged for a session."
+                    },
+                    context.RequestAborted);
                 AppendSessionCookie(context, ticket, options, environment);
 
                 return Results.Ok(ToSessionPayload(user, ticket));
@@ -247,12 +264,35 @@ public static class IdentityEndpoints
 
         app.MapPost(
             "/auth/logout",
-            async (HttpContext context, SessionService sessions, SessionOptions options) =>
+            async (
+                HttpContext context,
+                SessionService sessions,
+                AuditService audit,
+                IClock clock,
+                SessionOptions options) =>
             {
+                var user = context.Items[UserItemKey] as AuthenticatedUser;
                 var token = context.Request.Cookies[options.CookieName];
                 if (!string.IsNullOrWhiteSpace(token))
                 {
                     await sessions.RevokeAsync(token, context.RequestAborted);
+                }
+
+                if (user is not null)
+                {
+                    await audit.AppendAsync(
+                        new AuditEntryDraft
+                        {
+                            TenantId = user.TenantId,
+                            ActorId = user.Subject,
+                            ActorCategory = AuditActorCategory.Human,
+                            Action = "auth.logout",
+                            OccurredAtUtc = clock.UtcNow,
+                            CorrelationId = Guid.NewGuid().ToString("N"),
+                            Outcome = AuditOutcome.Allowed,
+                            Reason = "Session signed out."
+                        },
+                        context.RequestAborted);
                 }
 
                 context.Response.Cookies.Delete(options.CookieName, new CookieOptions { Path = "/" });
