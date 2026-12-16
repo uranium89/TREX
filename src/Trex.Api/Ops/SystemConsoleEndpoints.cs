@@ -1,10 +1,10 @@
 using Trex.Api.Governance;
 using Trex.Api.Identity;
-using Trex.Application.Security;
 using Trex.Application.Identity;
 using Trex.Application.Integrations;
 using Trex.Application.Integrations.Siem;
 using Trex.Application.Integrations.Webhooks;
+using Trex.Application.Security;
 using Trex.Application.SystemSettings;
 using Trex.Infrastructure.Observability;
 
