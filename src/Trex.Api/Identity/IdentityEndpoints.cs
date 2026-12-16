@@ -58,6 +58,19 @@ public static class IdentityEndpoints
 
                 await RevokePresentedSessionAsync(context, sessions, options);
                 var ticket = await sessions.CreateAsync(user, context.RequestAborted);
+                await audit.AppendAsync(
+                    new AuditEntryDraft
+                    {
+                        TenantId = user.TenantId,
+                        ActorId = user.Subject,
+                        ActorCategory = AuditActorCategory.Human,
+                        Action = "auth.oidc.exchange",
+                        OccurredAtUtc = clock.UtcNow,
+                        CorrelationId = Guid.NewGuid().ToString("N"),
+                        Outcome = AuditOutcome.Allowed,
+                        Reason = "OIDC ID token exchanged for a session."
+                    },
+                    context.RequestAborted);
                 AppendSessionCookie(context, ticket, options, environment);
 
                 return Results.Ok(ToSessionPayload(user, ticket));
