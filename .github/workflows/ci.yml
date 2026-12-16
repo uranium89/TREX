@@ -191,6 +191,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify shell scripts use LF line endings
+        run: |
+          bad=$(git ls-files --eol -- '*.sh' | grep -E 'i/crlf|w/crlf' || true)
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo 'Shell scripts must keep LF line endings (see .gitattributes).' >&2
+            exit 1
+          fi
+
       - name: Validate Compose configuration
         env:
           TREX_DB_PASSWORD: ci-compose-only-password
