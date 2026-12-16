@@ -55,7 +55,9 @@ dotnet run --project tools/Trex.Admin -- issue-reset --tenant default --email us
 
 The token is shown **once**, expires after 30 minutes, is stored only as a SHA-256 hash, and can
 be redeemed once at `/login` (or the API `POST /auth/accounts/reset-password` with `{token,
-newPassword}` in the body). Redeeming it revokes all sessions for the account.
+newPassword}` in the body). Issuing a new token voids every older outstanding token, and
+redemption is a single conditional update, so concurrent redemptions cannot both succeed.
+Redeeming it revokes all sessions for the account.
 
 Self-service email reset is not implemented in M9; issue tokens out-of-band and never place them
 in URLs or logs.

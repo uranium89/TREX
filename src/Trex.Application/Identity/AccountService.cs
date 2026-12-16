@@ -103,14 +103,28 @@ public sealed class AccountService(
         var verification = PasswordHasher.Verify(password, account.PasswordHash);
         if (verification == PasswordVerificationResult.Failed)
         {
-            var failed = await SaveWithRetryAsync(
-                account.TenantId,
-                account.Id,
-                item => item.RecordFailedLogin(MaxFailures, LockoutDuration, now),
-                cancellationToken).ConfigureAwait(false);
-            await AuditLoginAsync(
-                failed, "auth.login.failed", AuditOutcome.Denied,
-                "Password verification failed.", cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var failed = await SaveWithRetryAsync(
+                    account.TenantId,
+                    account.Id,
+                    item =>
+                    {
+                        // An expired lock must not re-lock the account after a single try.
+                        item.ClearExpiredLock(now);
+                        return item.RecordFailedLogin(MaxFailures, LockoutDuration, now);
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                await AuditLoginAsync(
+                    failed, "auth.login.failed", AuditOutcome.Denied,
+                    "Password verification failed.", cancellationToken).ConfigureAwait(false);
+            }
+            catch (AccountConcurrencyException)
+            {
+                // Concurrent failures exhausted the retries; the attempt still failed and
+                // must not surface as a 500.
+            }
+
             throw new InvalidCredentialsException();
         }
 
@@ -151,6 +165,14 @@ public sealed class AccountService(
         if (PasswordHasher.Verify(currentPassword, account.PasswordHash)
             == PasswordVerificationResult.Failed)
         {
+            await AuditAccountAsync(
+                account,
+                actor,
+                "account.password.change.denied",
+                "Current password verification failed.",
+                correlationId,
+                AuditOutcome.Denied,
+                cancellationToken).ConfigureAwait(false);
             throw new InvalidCredentialsException();
         }
 
@@ -162,6 +184,12 @@ public sealed class AccountService(
             item => item.WithPasswordHash(PasswordHasher.Hash(newPassword), now),
             cancellationToken).ConfigureAwait(false);
         await RevokeSessionsAsync(updated, cancellationToken).ConfigureAwait(false);
+        if (resetTokens is not null)
+        {
+            await resetTokens.VoidOutstandingAsync(tenantId, accountId, now, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         await audit.AppendAsync(
             new AuditEntryDraft
             {
@@ -274,6 +302,9 @@ public sealed class AccountService(
         var account = await LoadAsync(tenantId, accountId, cancellationToken).ConfigureAwait(false);
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         var now = clock.UtcNow;
+        // Only the newest token may be redeemed.
+        await resetTokens.VoidOutstandingAsync(tenantId, accountId, now, cancellationToken)
+            .ConfigureAwait(false);
         var record = PasswordResetToken.Create(
             tenantId,
             accountId,
@@ -316,12 +347,22 @@ public sealed class AccountService(
         var account = await LoadAsync(tenantId, record.AccountId, cancellationToken)
             .ConfigureAwait(false);
         EnsurePolicy(newPassword, account.Email, account.DisplayName);
+
+        // Consume the token with one conditional update: a concurrent redemption loses here
+        // instead of overwriting the winner's password.
+        if (!await resetTokens.TryConsumeAsync(tenantId, record.Id, now, cancellationToken)
+                .ConfigureAwait(false))
+        {
+            throw new InvalidResetTokenException();
+        }
+
         var updated = await SaveWithRetryAsync(
             tenantId,
             account.Id,
             item => item.WithPasswordHash(PasswordHasher.Hash(newPassword), now),
             cancellationToken).ConfigureAwait(false);
-        await resetTokens.SaveAsync(record.MarkUsed(now), cancellationToken).ConfigureAwait(false);
+        await resetTokens.VoidOutstandingAsync(tenantId, account.Id, now, cancellationToken)
+            .ConfigureAwait(false);
         await RevokeSessionsAsync(updated, cancellationToken).ConfigureAwait(false);
         await AuditAccountAsync(
             updated,
@@ -350,25 +391,25 @@ public sealed class AccountService(
         Func<Account, Account> change,
         CancellationToken cancellationToken)
     {
-        var account = await repository.FindAsync(tenantId, accountId, cancellationToken)
-            .ConfigureAwait(false)
-            ?? throw new InvalidCredentialsException();
-        var expected = account.Revision;
-        change(account);
-        try
+        const int maxAttempts = 5;
+        for (var attempt = 1; ; attempt++)
         {
-            await repository.SaveAsync(account, expected, cancellationToken).ConfigureAwait(false);
-            return account;
-        }
-        catch (AccountConcurrencyException)
-        {
-            var retry = await repository.FindAsync(tenantId, accountId, cancellationToken)
+            var account = await repository.FindAsync(tenantId, accountId, cancellationToken)
                 .ConfigureAwait(false)
                 ?? throw new InvalidCredentialsException();
-            expected = retry.Revision;
-            change(retry);
-            await repository.SaveAsync(retry, expected, cancellationToken).ConfigureAwait(false);
-            return retry;
+            var expected = account.Revision;
+            change(account);
+            try
+            {
+                await repository.SaveAsync(account, expected, cancellationToken).ConfigureAwait(false);
+                return account;
+            }
+            catch (AccountConcurrencyException) when (attempt < maxAttempts)
+            {
+                // Another writer won; reload and retry so concurrent failures are all counted.
+                await Task.Delay(TimeSpan.FromMilliseconds(5 * attempt), cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
     }
 

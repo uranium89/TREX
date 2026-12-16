@@ -1,42 +1,48 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace Trex.Api.Identity;
 
 /// <summary>
-/// In-memory fixed-window limiter for account login, keyed by client IP + normalized email.
-/// Account lockout remains the durable per-email control; this limiter stops rapid spraying.
+/// In-memory fixed-window limiter for credential attempts. Each operation scope enforces
+/// independent per-client and global partitions, and password attempts also share one
+/// per-account partition, so spraying one password across many accounts and hammering one
+/// account from many clients are both bounded. Account lockout remains the durable
+/// per-email control.
 /// </summary>
 public sealed class LoginAttemptLimiter(TimeProvider timeProvider)
 {
-    private const int PermitLimit = 10;
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
-    private readonly ConcurrentDictionary<string, WindowState> _windows = new(StringComparer.Ordinal);
+    public const int PerClientLimit = 60;
+    public const int PerAccountLimit = 10;
+    public const int GlobalLimit = 300;
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
-    public bool TryAcquire(string? clientIp, string email, out TimeSpan retryAfter)
+    private readonly FixedWindowRateLimiter _limiter = new(timeProvider);
+
+    /// <param name="scope">Independent operation, for example <c>login</c> or <c>oidc</c>.</param>
+    /// <param name="clientIp">Real client address, after trusted forwarded headers.</param>
+    /// <param name="account">Account the attempt targets; null skips the account partition.</param>
+    /// <param name="retryAfter">How long to wait when the attempt is refused.</param>
+    public bool TryAcquire(string scope, string? clientIp, string? account, out TimeSpan retryAfter)
     {
-        var normalized = email.Trim().ToLowerInvariant();
-        var hash = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
-        var key = $"{clientIp ?? "unknown"}|{hash}";
-        var now = timeProvider.GetUtcNow();
-        var state = _windows.AddOrUpdate(
-            key,
-            _ => new WindowState(1, now),
-            (_, existing) => existing.WindowStart + Window <= now
-                ? new WindowState(1, now)
-                : existing with { Count = existing.Count + 1 });
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
 
-        if (state.Count <= PermitLimit)
+        if (!_limiter.TryAcquire(
+                $"client|{scope}|{clientIp ?? "unknown"}", PerClientLimit, Window, out retryAfter))
         {
-            retryAfter = TimeSpan.Zero;
-            return true;
+            return false;
         }
 
-        retryAfter = state.WindowStart + Window - now;
-        return false;
-    }
+        if (account is not null)
+        {
+            var accountHash = Convert.ToHexStringLower(
+                SHA256.HashData(Encoding.UTF8.GetBytes(account.Trim().ToLowerInvariant())));
+            if (!_limiter.TryAcquire($"account|{accountHash}", PerAccountLimit, Window, out retryAfter))
+            {
+                return false;
+            }
+        }
 
-    private sealed record WindowState(int Count, DateTimeOffset WindowStart);
+        return _limiter.TryAcquire($"global|{scope}", GlobalLimit, Window, out retryAfter);
+    }
 }

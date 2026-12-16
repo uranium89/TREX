@@ -60,8 +60,8 @@ npm --prefix frontend run test:e2e:install   # one time: Chromium
 
 The Playwright suite is **local-only by design**. CI does not run it: every spec
 signs in against the real API, and the login rate limiter (10 attempts/minute
-per client IP + email, `LoginAttemptLimiter`) makes a shared runner a poor fit
-for a full multi-actor suite. CI instead enforces the deterministic gates above,
+per account, plus per-client and global windows, `LoginAttemptLimiter`) makes a
+shared runner a poor fit for a full multi-actor suite. CI instead enforces the deterministic gates above,
 and the browser proof is produced locally by the author/agent and pasted into the
 pull request (see [Agent proof contract](testing-playwright.md#agent-proof-contract)).
 

@@ -42,4 +42,38 @@ public sealed class EfPasswordResetTokenRepository(TrexDbContext dbContext)
         record.UsedAtUtc = token.UsedAtUtc;
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<bool> TryConsumeAsync(
+        string tenantId,
+        Guid tokenId,
+        DateTimeOffset usedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var affected = await dbContext.PasswordResetTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.TenantId == tenantId
+                && token.Id == tokenId
+                && token.UsedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    token => token.UsedAtUtc, usedAtUtc.ToUniversalTime()),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return affected == 1;
+    }
+
+    public Task<int> VoidOutstandingAsync(
+        string tenantId,
+        Guid accountId,
+        DateTimeOffset usedAtUtc,
+        CancellationToken cancellationToken = default) =>
+        dbContext.PasswordResetTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.TenantId == tenantId
+                && token.AccountId == accountId
+                && token.UsedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    token => token.UsedAtUtc, usedAtUtc.ToUniversalTime()),
+                cancellationToken);
 }

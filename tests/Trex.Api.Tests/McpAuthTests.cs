@@ -135,12 +135,12 @@ public sealed class McpRequestLimiterTests
     {
         var limiter = new McpRequestLimiter(TimeProvider.System);
 
-        for (var attempt = 0; attempt < 120; attempt++)
+        for (var attempt = 0; attempt < McpRequestLimiter.PerClientLimit; attempt++)
         {
-            Assert.True(limiter.TryAcquire("127.0.0.1", "some-hash", out _));
+            Assert.True(limiter.TryAcquireForClient("127.0.0.1", out _));
         }
 
-        Assert.False(limiter.TryAcquire("127.0.0.1", "some-hash", out var retryAfter));
+        Assert.False(limiter.TryAcquireForClient("127.0.0.1", out var retryAfter));
         Assert.True(retryAfter > TimeSpan.Zero);
     }
 
@@ -149,7 +149,9 @@ public sealed class McpRequestLimiterTests
     {
         var limiter = new McpRequestLimiter(TimeProvider.System);
 
-        Assert.True(limiter.TryAcquire("127.0.0.1", "hash-a", out _));
-        Assert.True(limiter.TryAcquire("127.0.0.1", "hash-b", out _));
+        Assert.True(limiter.TryAcquireForClient("127.0.0.1", out _));
+        Assert.True(limiter.TryAcquireForClient("127.0.0.2", out _));
+        Assert.True(limiter.TryAcquireForKey("hash-a", out _));
+        Assert.True(limiter.TryAcquireForKey("hash-b", out _));
     }
 }
