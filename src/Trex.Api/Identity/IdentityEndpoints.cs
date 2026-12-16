@@ -35,8 +35,9 @@ public static class IdentityEndpoints
                 IHostEnvironment environment) =>
             {
                 if (!limiter.TryAcquire(
+                        "oidc",
                         context.Connection.RemoteIpAddress?.ToString(),
-                        "oidc-exchange",
+                        account: null,
                         out var retryAfter))
                 {
                     context.Response.Headers.RetryAfter =
@@ -101,6 +102,7 @@ public static class IdentityEndpoints
                 }
 
                 if (!limiter.TryAcquire(
+                        "login",
                         context.Connection.RemoteIpAddress?.ToString(),
                         request.Email,
                         out var retryAfter))
@@ -154,6 +156,7 @@ public static class IdentityEndpoints
                 }
 
                 if (!limiter.TryAcquire(
+                        "login",
                         context.Connection.RemoteIpAddress?.ToString(),
                         $"change-password:{user.Subject}",
                         out var retryAfter))

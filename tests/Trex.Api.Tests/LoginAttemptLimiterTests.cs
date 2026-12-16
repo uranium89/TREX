@@ -11,14 +11,14 @@ public sealed class LoginAttemptLimiterTests
 
         for (var attempt = 0; attempt < LoginAttemptLimiter.PerClientLimit; attempt++)
         {
-            Assert.True(limiter.TryAcquire("192.0.2.10", $"user{attempt}@example.com", out _));
+            Assert.True(limiter.TryAcquire("login", "192.0.2.10", $"user{attempt}@example.com", out _));
         }
 
-        Assert.False(limiter.TryAcquire("192.0.2.10", "fresh@example.com", out var retryAfter));
+        Assert.False(limiter.TryAcquire("login", "192.0.2.10", "fresh@example.com", out var retryAfter));
         Assert.True(retryAfter > TimeSpan.Zero);
 
         // A different client is unaffected.
-        Assert.True(limiter.TryAcquire("192.0.2.11", "fresh@example.com", out _));
+        Assert.True(limiter.TryAcquire("login", "192.0.2.11", "fresh@example.com", out _));
     }
 
     [Fact]
@@ -28,10 +28,10 @@ public sealed class LoginAttemptLimiterTests
 
         for (var attempt = 0; attempt < LoginAttemptLimiter.PerAccountLimit; attempt++)
         {
-            Assert.True(limiter.TryAcquire($"198.51.100.{attempt}", "victim@example.com", out _));
+            Assert.True(limiter.TryAcquire("login", $"198.51.100.{attempt}", "victim@example.com", out _));
         }
 
-        Assert.False(limiter.TryAcquire("198.51.100.250", "victim@example.com", out var retryAfter));
+        Assert.False(limiter.TryAcquire("login", "198.51.100.250", "victim@example.com", out var retryAfter));
         Assert.True(retryAfter > TimeSpan.Zero);
     }
 
@@ -43,10 +43,10 @@ public sealed class LoginAttemptLimiterTests
         for (var attempt = 0; attempt < LoginAttemptLimiter.GlobalLimit; attempt++)
         {
             Assert.True(limiter.TryAcquire(
-                $"203.0.113.{attempt % 200}", $"user{attempt}@example.com", out _));
+                "login", $"203.0.113.{attempt % 200}", $"user{attempt}@example.com", out _));
         }
 
-        Assert.False(limiter.TryAcquire("203.0.113.1", "another@example.com", out var retryAfter));
+        Assert.False(limiter.TryAcquire("login", "203.0.113.1", "another@example.com", out var retryAfter));
         Assert.True(retryAfter > TimeSpan.Zero);
     }
 
@@ -58,14 +58,14 @@ public sealed class LoginAttemptLimiterTests
 
         for (var attempt = 0; attempt < LoginAttemptLimiter.PerClientLimit; attempt++)
         {
-            Assert.True(limiter.TryAcquire("192.0.2.10", $"user{attempt}@example.com", out _));
+            Assert.True(limiter.TryAcquire("login", "192.0.2.10", $"user{attempt}@example.com", out _));
         }
 
-        Assert.False(limiter.TryAcquire("192.0.2.10", "next@example.com", out _));
+        Assert.False(limiter.TryAcquire("login", "192.0.2.10", "next@example.com", out _));
 
         time.Now = time.Now.Add(LoginAttemptLimiter.Window).Add(TimeSpan.FromSeconds(1));
 
-        Assert.True(limiter.TryAcquire("192.0.2.10", "next@example.com", out _));
+        Assert.True(limiter.TryAcquire("login", "192.0.2.10", "next@example.com", out _));
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
