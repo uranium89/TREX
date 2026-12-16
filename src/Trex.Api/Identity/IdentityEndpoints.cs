@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 using System.Globalization;
 
 using Trex.Application.Audit;
@@ -358,6 +360,16 @@ public sealed class CapabilityEndpointFilter(Capability capability) : IEndpointF
     {
         if (context.HttpContext.Items[IdentityEndpoints.UserItemKey] is not AuthenticatedUser user)
         {
+            // The development header fallback has no role model; it is never enabled on an
+            // exposed deployment and the caller still has to be a real header identity.
+            var configuration =
+                context.HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+            if (configuration.GetValue("Auth:AllowHeaderFallback", false)
+                && Trex.Api.Governance.ApiCaller.TryRead(context.HttpContext) is not null)
+            {
+                return await next(context);
+            }
+
             return Results.Problem(
                 title: "Authentication is required.",
                 statusCode: StatusCodes.Status401Unauthorized);
