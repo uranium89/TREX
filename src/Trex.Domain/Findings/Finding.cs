@@ -324,6 +324,11 @@ public sealed partial class Finding
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(reviewer, nameof(reviewer));
+        if (string.Equals(reviewer.Trim(), CreatedBy, StringComparison.Ordinal))
+        {
+            throw new Trex.Domain.Governance.SelfApprovalException(reviewer.Trim());
+        }
+
         CvssV4Vector = ValidateCvssVector(cvssV4Vector);
         ValidateScore(cvssScore);
         CvssScore = cvssScore;

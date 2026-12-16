@@ -55,6 +55,38 @@ public sealed class EngagementServiceTests
     }
 
     [Fact]
+    public async Task Approver_must_differ_from_the_submitter()
+    {
+        var repository = new InMemoryRepository();
+        var service = Service(repository, new CapturingAuditLog());
+        var engagement = await service.CreateAsync("tenant-a", "lab", Actor, "corr-create");
+        await service.TransitionAsync(
+            "tenant-a",
+            engagement.Id,
+            EngagementTransitionKind.SubmitForApproval,
+            Actor,
+            "corr-submit");
+
+        await Assert.ThrowsAsync<Trex.Domain.Governance.SelfApprovalException>(() =>
+            service.TransitionAsync(
+                "tenant-a",
+                engagement.Id,
+                EngagementTransitionKind.Approve,
+                Actor,
+                "corr-approve"));
+
+        var reviewer = new ActorContext("reviewer-1", AuditActorCategory.Human);
+        var approved = await service.TransitionAsync(
+            "tenant-a",
+            engagement.Id,
+            EngagementTransitionKind.Approve,
+            reviewer,
+            "corr-approve-2");
+
+        Assert.Equal(EngagementState.Approved, approved.State);
+    }
+
+    [Fact]
     public async Task Audit_failure_blocks_creation()
     {
         var repository = new InMemoryRepository();
@@ -128,7 +160,11 @@ public sealed class EngagementServiceTests
         await service.TransitionAsync(
             "tenant-a", engagement.Id, EngagementTransitionKind.SubmitForApproval, Actor, "c1");
         await service.TransitionAsync(
-            "tenant-a", engagement.Id, EngagementTransitionKind.Approve, Actor, "c2");
+            "tenant-a",
+            engagement.Id,
+            EngagementTransitionKind.Approve,
+            new ActorContext("reviewer-1", AuditActorCategory.Human),
+            "c2");
 
         await Assert.ThrowsAsync<AuthorizationMissingException>(
             () => service.TransitionAsync(
@@ -252,7 +288,23 @@ public sealed class EngagementServiceTests
             string tenantId,
             string? engagementId = null,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AuditEntry>>([]);
+            Task.FromResult<IReadOnlyList<AuditEntry>>(
+                Entries
+                    .Where(entry => entry.TenantId == tenantId
+                        && (engagementId is null || entry.EngagementId == engagementId))
+                    .Select((entry, index) => AuditEntry.Create(
+                        entry.TenantId,
+                        index + 1,
+                        entry.EngagementId,
+                        entry.ActorId,
+                        entry.ActorCategory,
+                        entry.Action,
+                        entry.OccurredAtUtc,
+                        entry.CorrelationId,
+                        entry.Outcome,
+                        entry.Reason,
+                        AuditHashChain.GenesisHash))
+                    .ToArray());
 
         public Task<AuditVerificationResult> VerifyAsync(
             string tenantId,

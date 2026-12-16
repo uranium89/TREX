@@ -37,20 +37,20 @@ internal static class GovernanceEndpoints
 
         group.MapGet("/engagements", ListEngagementsAsync);
         group.MapGet("/engagements/{id:guid}", GetEngagementAsync);
-        group.MapPost("/engagements", CreateEngagementAsync);
-        group.MapPost("/engagements/workspace", CreateWorkspaceEngagementAsync);
-        group.MapPost("/engagements/from-url", CreateUrlEngagementAsync);
-        group.MapPut("/engagements/{id:guid}/metadata", UpdateEngagementMetadataAsync);
+        group.MapPost("/engagements", CreateEngagementAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPost("/engagements/workspace", CreateWorkspaceEngagementAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPost("/engagements/from-url", CreateUrlEngagementAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPut("/engagements/{id:guid}/metadata", UpdateEngagementMetadataAsync).RequireCapability(Capability.ManageEngagements);
         group.MapPost("/engagements/{id:guid}/star", ToggleStarAsync);
         group.MapGet("/categories", ListCategoriesAsync);
-        group.MapPost("/categories", CreateCategoryAsync);
-        group.MapPut("/categories/{categoryId:guid}", UpdateCategoryAsync);
-        group.MapDelete("/categories/{categoryId:guid}", DeleteCategoryAsync);
+        group.MapPost("/categories", CreateCategoryAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPut("/categories/{categoryId:guid}", UpdateCategoryAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapDelete("/categories/{categoryId:guid}", DeleteCategoryAsync).RequireCapability(Capability.ManageEngagements);
         group.MapGet("/settings/concurrency", GetConcurrencyAsync);
-        group.MapPut("/settings/concurrency", SetConcurrencyAsync);
+        group.MapPut("/settings/concurrency", SetConcurrencyAsync).RequireCapability(Capability.ManageEngagements);
         group.MapGet("/archives", ListArchivesAsync);
-        group.MapPost("/engagements/{id:guid}/archive", ArchiveEngagementAsync);
-        group.MapPost("/archives/{archiveId:guid}/restore", RestoreArchiveAsync);
+        group.MapPost("/engagements/{id:guid}/archive", ArchiveEngagementAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPost("/archives/{archiveId:guid}/restore", RestoreArchiveAsync).RequireCapability(Capability.ManageEngagements);
         group.MapGet("/search", SearchAsync);
         group.MapGet("/dashboard", GetDashboardAsync);
         group.MapGet("/findings", ListFindingsAsync);
@@ -58,84 +58,84 @@ internal static class GovernanceEndpoints
         group.MapGet("/llm/recording", ListLlmCallsAsync);
         group.MapGet("/llm/recording/summary", GetLlmRecordingSummaryAsync);
         group.MapGet("/findings/{findingId:guid}", GetFindingAsync);
-        group.MapPost("/engagements/{id:guid}/findings", CreateFindingAsync);
-        group.MapPost("/findings/{findingId:guid}/severity", ReviewFindingSeverityAsync);
-        group.MapPost("/findings/{findingId:guid}/verify", VerifyFindingAsync);
+        group.MapPost("/engagements/{id:guid}/findings", CreateFindingAsync).RequireCapability(Capability.RunEngagement);
+        group.MapPost("/findings/{findingId:guid}/severity", ReviewFindingSeverityAsync).RequireCapability(Capability.VerifyFindings);
+        group.MapPost("/findings/{findingId:guid}/verify", VerifyFindingAsync).RequireCapability(Capability.VerifyFindings);
         group.MapGet("/findings/{findingId:guid}/transitions", ListFindingTransitionsAsync);
         group.MapGet("/findings/{findingId:guid}/retests", ListFindingRetestsAsync);
-        group.MapPost("/findings/{findingId:guid}/retests", CreateFindingRetestAsync);
+        group.MapPost("/findings/{findingId:guid}/retests", CreateFindingRetestAsync).RequireCapability(Capability.VerifyFindings);
         group.MapGet("/approvals/pending-count", PendingApprovalCountAsync);
         group.MapGet("/approvals", ListApprovalRecordsAsync);
         group.MapGet("/interception-rules", ListInterceptionRulesAsync);
-        group.MapPost("/interception-rules", CreateInterceptionRuleAsync);
-        group.MapPut("/interception-rules/{ruleId:guid}", UpdateInterceptionRuleAsync);
-        group.MapDelete("/interception-rules/{ruleId:guid}", DeleteInterceptionRuleAsync);
-        group.MapPost("/interception-rules/test", TestInterceptionRuleAsync);
+        group.MapPost("/interception-rules", CreateInterceptionRuleAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPut("/interception-rules/{ruleId:guid}", UpdateInterceptionRuleAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapDelete("/interception-rules/{ruleId:guid}", DeleteInterceptionRuleAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPost("/interception-rules/test", TestInterceptionRuleAsync).RequireCapability(Capability.ManageEngagements);
         group.MapGet("/asset-interception", ListAssetInterceptionAsync);
-        group.MapPost("/asset-interception", CreateAssetInterceptionAsync);
-        group.MapDelete("/asset-interception/{ruleId:guid}", DeleteAssetInterceptionAsync);
+        group.MapPost("/asset-interception", CreateAssetInterceptionAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapDelete("/asset-interception/{ruleId:guid}", DeleteAssetInterceptionAsync).RequireCapability(Capability.ManageEngagements);
 
         group.MapPost("/engagements/{id:guid}/submit", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.SubmitForApproval, request, engagements, roe, clock));
+            TransitionAsync(http, id, EngagementTransitionKind.SubmitForApproval, request, engagements, roe, clock)).RequireCapability(Capability.ManageEngagements);
 
         group.MapPost("/engagements/{id:guid}/return-for-changes", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.ReturnForChanges, request, engagements, roe, clock));
+            TransitionAsync(http, id, EngagementTransitionKind.ReturnForChanges, request, engagements, roe, clock)).RequireCapability(Capability.ManageEngagements);
 
         group.MapPost("/engagements/{id:guid}/approve", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Approve, request, engagements, roe, clock));
+            TransitionAsync(http, id, EngagementTransitionKind.Approve, request, engagements, roe, clock)).RequireCapability(Capability.ApproveActions);
 
         group.MapPost("/engagements/{id:guid}/start", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock,
                 PlannerTriggerService triggers, IEngagementWorkspaceService workspace) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Start, request, engagements, roe, clock, triggers, workspace));
+            TransitionAsync(http, id, EngagementTransitionKind.Start, request, engagements, roe, clock, triggers, workspace)).RequireCapability(Capability.RunEngagement);
 
         group.MapPost("/engagements/{id:guid}/pause", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Pause, request, engagements, roe, clock));
+            TransitionAsync(http, id, EngagementTransitionKind.Pause, request, engagements, roe, clock)).RequireCapability(Capability.RunEngagement);
 
         group.MapPost("/engagements/{id:guid}/resume", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock,
                 PlannerTriggerService triggers, IEngagementWorkspaceService workspace) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Resume, request, engagements, roe, clock, triggers, workspace));
+            TransitionAsync(http, id, EngagementTransitionKind.Resume, request, engagements, roe, clock, triggers, workspace)).RequireCapability(Capability.RunEngagement);
 
         group.MapPost("/engagements/{id:guid}/complete", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Complete, request, engagements, roe, clock));
+            TransitionAsync(http, id, EngagementTransitionKind.Complete, request, engagements, roe, clock)).RequireCapability(Capability.RunEngagement);
 
         group.MapPost("/engagements/{id:guid}/abort", (
                 Guid id, TransitionRequest request, HttpContext http,
                 EngagementService engagements, RoeService roe, IClock clock) =>
-            TransitionAsync(http, id, EngagementTransitionKind.Abort, request, engagements, roe, clock));
+            TransitionAsync(http, id, EngagementTransitionKind.Abort, request, engagements, roe, clock)).RequireCapability(Capability.RunEngagement);
 
-        group.MapPost("/engagements/{id:guid}/run-cycle", RunCycleAsync);
+        group.MapPost("/engagements/{id:guid}/run-cycle", RunCycleAsync).RequireCapability(Capability.RunEngagement);
         group.MapGet("/engagements/{id:guid}/runner-status", RunnerStatusAsync);
 
         group.MapGet("/engagements/{id:guid}/roe", ListRoeAsync);
-        group.MapPost("/engagements/{id:guid}/roe", CreateRoeAsync);
-        group.MapPost("/engagements/{id:guid}/roe/{version:int}/approve", ApproveRoeAsync);
+        group.MapPost("/engagements/{id:guid}/roe", CreateRoeAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPost("/engagements/{id:guid}/roe/{version:int}/approve", ApproveRoeAsync).RequireCapability(Capability.ApproveActions);
 
         group.MapGet("/engagements/{id:guid}/policy", GetPolicyAsync);
-        group.MapPut("/engagements/{id:guid}/policy", ConfigurePolicyAsync);
+        group.MapPut("/engagements/{id:guid}/policy", ConfigurePolicyAsync).RequireCapability(Capability.ManageEngagements);
 
         group.MapGet("/engagements/{id:guid}/approvals", ListApprovalsAsync);
         group.MapPost("/engagements/{id:guid}/approvals", CreateApprovalAsync);
-        group.MapPost("/approvals/{approvalId:guid}/approve", ApproveApprovalAsync);
-        group.MapPost("/approvals/{approvalId:guid}/deny", DenyApprovalAsync);
+        group.MapPost("/approvals/{approvalId:guid}/approve", ApproveApprovalAsync).RequireCapability(Capability.ApproveActions);
+        group.MapPost("/approvals/{approvalId:guid}/deny", DenyApprovalAsync).RequireCapability(Capability.ApproveActions);
 
-        group.MapPost("/engagements/{id:guid}/stop", StopEngagementAsync);
-        group.MapPost("/engagements/{id:guid}/clear-stop", ClearEngagementStopAsync);
-        group.MapPost("/stop/global", StopGlobalAsync);
-        group.MapPost("/clear-global-stop", ClearGlobalStopAsync);
+        group.MapPost("/engagements/{id:guid}/stop", StopEngagementAsync).RequireCapability(Capability.RunEngagement);
+        group.MapPost("/engagements/{id:guid}/clear-stop", ClearEngagementStopAsync).RequireCapability(Capability.RunEngagement);
+        group.MapPost("/stop/global", StopGlobalAsync).RequireCapability(Capability.ManageTenants);
+        group.MapPost("/clear-global-stop", ClearGlobalStopAsync).RequireCapability(Capability.ManageTenants);
 
         group.MapGet("/engagements/{id:guid}/audit", ListAuditAsync);
         group.MapPost("/engagements/{id:guid}/scope/evaluate", EvaluateScopeAsync);
@@ -148,8 +148,8 @@ internal static class GovernanceEndpoints
         group.MapGet("/engagements/{id:guid}/test-assets", ListTestAssetsAsync);
         group.MapGet("/engagements/{id:guid}/retests", ListEngagementRetestsAsync);
         group.MapGet("/engagements/{id:guid}/credentials", ListCredentialsAsync);
-        group.MapPost("/engagements/{id:guid}/credentials", StoreCredentialAsync);
-        group.MapPost("/credentials/{credentialId:guid}/reveal", RevealCredentialAsync);
+        group.MapPost("/engagements/{id:guid}/credentials", StoreCredentialAsync).RequireCapability(Capability.ManageEngagements);
+        group.MapPost("/credentials/{credentialId:guid}/reveal", RevealCredentialAsync).RequireCapability(Capability.ReadRawEvidence);
         group.MapGet("/engagements/{id:guid}/approvals/history", ListApprovalHistoryAsync);
         group.MapGet("/engagements/{id:guid}/broadcast", BroadcastAsync);
         group.MapGet("/engagements/{id:guid}/sessions", GetSessionsAsync);
@@ -338,7 +338,7 @@ internal static class GovernanceEndpoints
 
         var caller = ApiCaller.From(http);
         var record = await archive.ArchiveAsync(
-            OperatorUser(caller),
+            ResolveUser(http, caller),
             caller.TenantId,
             id,
             Guid.NewGuid().ToString("N"),
@@ -359,7 +359,7 @@ internal static class GovernanceEndpoints
 
         var caller = ApiCaller.From(http);
         var result = await archive.RestoreAsync(
-            OperatorUser(caller),
+            ResolveUser(http, caller),
             caller.TenantId,
             archiveId,
             Guid.NewGuid().ToString("N"),
@@ -376,6 +376,21 @@ internal static class GovernanceEndpoints
         Results.Problem(
             title: "Archive services are not configured for this deployment.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    /// <summary>
+    /// <summary>
+    /// The real signed-in principal. Only the development header fallback (never enabled on
+    /// an exposed deployment) synthesizes a role, because it has no role model.
+    /// </summary>
+    private static Trex.Application.Identity.AuthenticatedUser ResolveUser(
+        HttpContext http,
+        ApiCaller caller) =>
+        http.Items[Trex.Api.Identity.IdentityEndpoints.UserItemKey]
+            as Trex.Application.Identity.AuthenticatedUser
+        ?? Trex.Application.Identity.AuthenticatedUser.Create(
+            caller.Actor.Id,
+            caller.TenantId,
+            [Trex.Domain.Identity.TrexRole.EngagementLead]);
 
     /// <summary>
     /// Resolution for the scope badge. An unresolvable name is not an error there: the badge
@@ -397,12 +412,6 @@ internal static class GovernanceEndpoints
             return [];
         }
     }
-
-    private static Trex.Application.Identity.AuthenticatedUser OperatorUser(ApiCaller caller) =>
-        Trex.Application.Identity.AuthenticatedUser.Create(
-            caller.Actor.Id,
-            caller.TenantId,
-            [Trex.Domain.Identity.TrexRole.EngagementLead]);
 
     private static EngagementArchiveSummary ToArchiveSummary(
         Trex.Application.Archive.EngagementArchive record) =>
@@ -1892,7 +1901,7 @@ internal static class GovernanceEndpoints
     {
         var caller = ApiCaller.From(http);
         var model = await reports.BuildModelAsync(
-            OperatorUser(caller), caller.TenantId, id, cancellationToken).ConfigureAwait(false);
+            ResolveUser(http, caller), caller.TenantId, id, cancellationToken).ConfigureAwait(false);
         return Results.Ok(model);
     }
 
@@ -1911,7 +1920,7 @@ internal static class GovernanceEndpoints
         };
         var caller = ApiCaller.From(http);
         var document = await reports.GenerateAsync(
-            OperatorUser(caller), caller.TenantId, id, parsed, cancellationToken)
+            ResolveUser(http, caller), caller.TenantId, id, parsed, cancellationToken)
             .ConfigureAwait(false);
         return Results.File(document.Content, document.ContentType, document.FileName);
     }

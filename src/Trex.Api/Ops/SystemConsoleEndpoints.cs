@@ -17,7 +17,7 @@ public static class SystemConsoleEndpoints
         ArgumentNullException.ThrowIfNull(app);
         var group = app.MapGroup("/api/system").AddEndpointFilter<ActorEndpointFilter>();
 
-        group.MapGet("/logs", GetLogsAsync);
+        group.MapGet("/logs", GetLogsAsync).RequireCapability(Capability.ManageTenants);
         group.MapGet("/settings", GetSettingsAsync);
         group.MapPut("/settings", SetSettingsAsync);
         group.MapPost("/settings/ssrf-check", CheckSsrfAsync);

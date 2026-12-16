@@ -2,6 +2,7 @@ using Trex.Application.Audit;
 using Trex.Application.Time;
 using Trex.Domain.Audit;
 using Trex.Domain.Engagements;
+using Trex.Domain.Governance;
 
 namespace Trex.Application.Engagements;
 
@@ -94,6 +95,25 @@ public sealed class EngagementService
             .FindAsync(tenantId, engagementId, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new EngagementNotFoundException(tenantId, engagementId);
+
+        // Separation of duties: the approver must differ from whoever submitted it. The
+        // aggregate is rehydrated without transition history, so the submit actor comes
+        // from the append-only audit trail.
+        if (kind == EngagementTransitionKind.Approve)
+        {
+            var history = await _audit
+                .ReadAsync(tenantId, engagementId.ToString("D"), cancellationToken)
+                .ConfigureAwait(false);
+            var submitter = history
+                .LastOrDefault(entry =>
+                    entry.Action == $"engagement.{EngagementTransitionKind.SubmitForApproval}")
+                ?.ActorId;
+            if (submitter is not null
+                && string.Equals(submitter, actor.Id, StringComparison.Ordinal))
+            {
+                throw new SelfApprovalException(actor.Id);
+            }
+        }
 
         var expectedVersion = engagement.Version;
         var record = engagement.Apply(

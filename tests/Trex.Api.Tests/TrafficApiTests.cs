@@ -116,7 +116,7 @@ public sealed class TrafficApiTests(ApiFactory factory)
                 FindingSourceKind.Human,
                 "traffic-test"));
         await PostAsync<FindingListItem>(
-            creator,
+            reviewer,
             $"/api/governance/findings/{finding.Id}/severity",
             new ReviewFindingSeverityRequest(Vector, 7.1m));
 
@@ -181,7 +181,7 @@ public sealed class TrafficApiTests(ApiFactory factory)
         await PostAsync<EngagementListItem>(
             creator, $"/api/governance/engagements/{row.Id}/submit", new TransitionRequest());
         await PostAsync<EngagementListItem>(
-            creator, $"/api/governance/engagements/{row.Id}/approve", new TransitionRequest());
+            reviewer, $"/api/governance/engagements/{row.Id}/approve", new TransitionRequest());
         var now = DateTimeOffset.UtcNow;
         var roe = await PostAsync<RoeSummary>(
             creator,
