@@ -232,7 +232,7 @@ public sealed class BrowserCaptureServiceTests
                     : record.Response;
                 var blob = _blobs.FindAsync("tenant-a", reference!.Sha256)
                     .GetAwaiter().GetResult()!;
-                var aad = $"tenant-a|{record.EngagementId:D}|{record.Id:D}|{direction}";
+                var aad = $"tenant-a|{reference.Sha256}";
                 builder.Append(Encoding.UTF8.GetString(
                     _protector.Unprotect(blob.Ciphertext, blob.KeyId, aad)));
                 builder.Append('\n');

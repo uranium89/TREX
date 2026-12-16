@@ -82,7 +82,11 @@ public sealed class EvidenceReader(
             .ConfigureAwait(false)
             ?? throw new EvidenceReadException("Evidence content is missing from the blob store.");
 
-        var associatedData = $"{tenantId}|{engagementId:D}|{evidenceId:D}|{direction}";
+        // Blobs are content-addressed per tenant, so the associated data binds tenant and
+        // hash. Evidence stored before this binding used the evidence id and direction;
+        // that legacy form is still accepted on read so old evidence stays decryptable.
+        var associatedData = $"{tenantId}|{reference.Sha256}";
+        var legacyAssociatedData = $"{tenantId}|{engagementId:D}|{evidenceId:D}|{direction}";
         byte[] bytes;
         try
         {
@@ -90,9 +94,17 @@ public sealed class EvidenceReader(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            throw new EvidenceReadException(
-                "Evidence content failed decryption or integrity verification.",
-                exception);
+            try
+            {
+                bytes = protector.Unprotect(
+                    blob.Ciphertext, reference.KeyId, legacyAssociatedData);
+            }
+            catch (Exception legacyException) when (legacyException is not OperationCanceledException)
+            {
+                throw new EvidenceReadException(
+                    "Evidence content failed decryption or integrity verification.",
+                    new AggregateException(exception, legacyException));
+            }
         }
 
         var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));

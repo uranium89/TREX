@@ -45,7 +45,7 @@ public sealed class EvidenceCaptureServiceTests
         var plaintext = harness.Protector.Unprotect(
             requestBlob.Ciphertext,
             requestBlob.KeyId,
-            Aad("tenant-a", EngagementId, record.Id, EvidenceDirection.Request));
+            Aad("tenant-a", record.Request.Sha256));
         var text = Encoding.UTF8.GetString(plaintext);
 
         Assert.DoesNotContain("super-secret", text, StringComparison.Ordinal);
@@ -111,7 +111,7 @@ public sealed class EvidenceCaptureServiceTests
         var plaintext = harness.Protector.Unprotect(
             blob!.Ciphertext,
             blob.KeyId,
-            Aad("tenant-a", EngagementId, record.Id, EvidenceDirection.Request));
+            Aad("tenant-a", record.Request.Sha256));
 
         Assert.Contains("[TRUNCATED]", Encoding.UTF8.GetString(plaintext), StringComparison.Ordinal);
         Assert.True(plaintext.Length < 5000);
@@ -130,7 +130,7 @@ public sealed class EvidenceCaptureServiceTests
         Assert.Throws<InvalidOperationException>(() => harness.Protector.Unprotect(
             blob.Ciphertext,
             blob.KeyId,
-            Aad("tenant-a", EngagementId, record.Id, EvidenceDirection.Response)));
+            Aad("tenant-a", record.Response!.Sha256)));
     }
 
     [Fact]
@@ -189,6 +189,50 @@ public sealed class EvidenceCaptureServiceTests
     }
 
     [Fact]
+    public async Task Identical_content_is_decryptable_for_every_evidence_item()
+    {
+        var harness = CreateHarness();
+        var first = await harness.Service.CaptureAsync(Input("{}", "identical-response"));
+        var second = await harness.Service.CaptureAsync(Input("{}", "identical-response"));
+
+        var firstRecord = await harness.Repository.FindAsync("tenant-a", first.EvidenceId);
+        var secondRecord = await harness.Repository.FindAsync("tenant-a", second.EvidenceId);
+        Assert.Equal(firstRecord!.Response!.Sha256, secondRecord!.Response!.Sha256);
+
+        var firstRead = await harness.Reader.ReadAsync(
+            "tenant-a", EngagementId, first.EvidenceId, EvidenceDirection.Response);
+        var secondRead = await harness.Reader.ReadAsync(
+            "tenant-a", EngagementId, second.EvidenceId, EvidenceDirection.Response);
+
+        Assert.Equal("identical-response", firstRead.Content);
+        Assert.Equal(firstRead.Content, secondRead.Content);
+    }
+
+    [Fact]
+    public async Task Legacy_evidence_bound_to_the_evidence_id_is_still_readable()
+    {
+        var harness = CreateHarness();
+        var outcome = await harness.Service.CaptureAsync(Input("{}", "legacy-body"));
+        var record = await harness.Repository.FindAsync("tenant-a", outcome.EvidenceId);
+        var legacy = harness.Protector.Protect(
+            Encoding.UTF8.GetBytes("legacy-body"),
+            $"{record!.TenantId}|{record.EngagementId:D}|{record.Id:D}|{EvidenceDirection.Response}");
+        await harness.Blobs.AddAsync(
+            record.TenantId,
+            new EvidenceBlob(
+                record.Response!.Sha256,
+                legacy.Ciphertext,
+                legacy.KeyId,
+                "legacy-body"u8.Length,
+                Now));
+
+        var read = await harness.Reader.ReadAsync(
+            "tenant-a", EngagementId, record.Id, EvidenceDirection.Response);
+
+        Assert.Equal("legacy-body", read.Content);
+    }
+
+    [Fact]
     public void Options_reject_out_of_range_content_limits()
     {
         Assert.Throws<InvalidOperationException>(
@@ -223,15 +267,10 @@ public sealed class EvidenceCaptureServiceTests
         return Encoding.UTF8.GetString(harness.Protector.Unprotect(
             blob!.Ciphertext,
             blob.KeyId,
-            Aad("tenant-a", EngagementId, record.Id, direction)));
+            Aad("tenant-a", reference.Sha256)));
     }
 
-    private static string Aad(
-        string tenant,
-        Guid engagementId,
-        Guid evidenceId,
-        EvidenceDirection direction) =>
-        $"{tenant}|{engagementId:D}|{evidenceId:D}|{direction}";
+    private static string Aad(string tenant, string sha256) => $"{tenant}|{sha256}";
 
     private static Harness CreateHarness(int maxContentBytes = 4096)
     {
@@ -249,11 +288,13 @@ public sealed class EvidenceCaptureServiceTests
             repository,
             new FixedClock(),
             new EvidenceCaptureOptions { MaxContentBytes = maxContentBytes });
-        return new Harness(service, repository, blobs, protector);
+        var reader = new EvidenceReader(repository, blobs, protector);
+        return new Harness(service, reader, repository, blobs, protector);
     }
 
     private sealed record Harness(
         EvidenceCaptureService Service,
+        IEvidenceReader Reader,
         InMemoryEvidenceRepository Repository,
         InMemoryEvidenceBlobStore Blobs,
         IEvidenceProtector Protector);
