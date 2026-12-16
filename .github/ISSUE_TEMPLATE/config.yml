@@ -3,6 +3,9 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/uranium89/TREX/security/advisories/new
     about: "Never open a public issue for a security bug. Report privately via GitHub Security Advisories (see SECURITY.md)."
+  - name: Request a private security channel
+    url: https://github.com/uranium89/TREX/issues/new?template=security_contact.yml
+    about: "Only if private reporting is unavailable. Never include vulnerability details in a public issue."
   - name: Usage questions and support
     url: https://github.com/uranium89/TREX/blob/main/SUPPORT.md
     about: "Check the user wiki and SUPPORT.md first; use an issue only for documented bugs or gaps."
