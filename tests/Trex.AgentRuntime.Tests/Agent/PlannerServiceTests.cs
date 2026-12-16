@@ -270,7 +270,7 @@ public sealed class PlannerServiceTests
             Now, "human-1"));
         var approvals = new FakeApprovalRepository();
         var resolver = new DelegateResolver(host => host == "app.lab.example"
-            ? [IPAddress.Parse("10.0.0.5")]
+            ? [IPAddress.Parse("93.184.216.34")]
             : throw new ScopeResolutionException(host, new InvalidOperationException("NXDOMAIN")));
         var scope = new ScopeEvaluator(
             roes, resolver, auditService, new FixedClock(), new ScopeEvaluationOptions());
