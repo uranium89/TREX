@@ -80,15 +80,26 @@ public sealed partial record FindingEvidenceReference
 
         ArgumentException.ThrowIfNullOrWhiteSpace(quote, nameof(quote));
         var trimmed = quote.Trim();
-        if (trimmed.Length is < 8 or > 2000)
+        if (trimmed.Length is < MinimumQuoteLength or > 2000)
         {
             throw new ArgumentException(
-                "A verification quote must be between 8 and 2000 characters.",
+                $"A verification quote must be between {MinimumQuoteLength} and 2000 characters.",
+                nameof(quote));
+        }
+
+        if (trimmed.Contains("[REDACTED]", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("[TRUNCATED]", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                "A verification quote cannot contain redaction or truncation markers.",
                 nameof(quote));
         }
 
         return new FindingEvidenceReference(evidenceId, direction, digest, trimmed);
     }
+
+    /// <summary>Shortest quote accepted as meaningful verification evidence.</summary>
+    public const int MinimumQuoteLength = 12;
 }
 
 /// <summary>
@@ -243,7 +254,12 @@ public sealed partial class Finding
             throw new ArgumentException("Unknown finding source.", nameof(sourceKind));
         }
 
-        var trimmedTitle = title.Trim();
+        var trimmedTitle = SingleLine(title);
+        if (trimmedTitle.Length == 0)
+        {
+            throw new ArgumentException("Finding title is empty after removing control characters.", nameof(title));
+        }
+
         var trimmedSummary = summary.Trim();
         if (trimmedTitle.Length > 300)
         {
@@ -253,6 +269,13 @@ public sealed partial class Finding
         if (trimmedSummary.Length > 8000)
         {
             throw new ArgumentException("Finding summary is too long.", nameof(summary));
+        }
+
+        var host = affectedHost.Trim();
+        if (host.Length > 253 || Uri.CheckHostName(host) == UriHostNameType.Unknown)
+        {
+            throw new ArgumentException(
+                "Affected host must be a host name or IP address.", nameof(affectedHost));
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(affectedPort, 1);
@@ -273,7 +296,7 @@ public sealed partial class Finding
             FindingSeveritySource.AgentProposed,
             null,
             cwe,
-            affectedHost.Trim(),
+            host,
             affectedPort,
             sourceKind,
             sourceReference.Trim(),
@@ -425,6 +448,14 @@ public sealed partial class Finding
             verifiedAtUtc?.ToUniversalTime(),
             evidence,
             revision);
+
+    /// <summary>Normalizes a free-text field to one line without control characters.</summary>
+    private static string SingleLine(string value) =>
+        new string(value
+            .Trim()
+            .Select(character => character is '\r' or '\n' ? ' ' : character)
+            .Where(character => !char.IsControl(character))
+            .ToArray()).Trim();
 
     private static string ValidateCvssVector(string vector)
     {

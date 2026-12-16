@@ -205,27 +205,85 @@ public sealed class ReportService
 
         foreach (var finding in model.Findings)
         {
-            builder.Append("### ").AppendLine(finding.Title)
+            builder.Append("### ").AppendLine(SingleLine(finding.Title))
                 .Append("- Status: ").AppendLine(finding.Status == FindingStatus.Verified
                     ? "Verified"
                     : "Hypothesis / not verified")
                 .Append("- CVSS v4 score: ").AppendLine(finding.CvssScore.ToString("0.0", CultureInfo.InvariantCulture))
-                .Append("- CWE: ").AppendLine(finding.CweId ?? "n/a")
-                .Append("- Asset: ").Append(finding.AffectedHost).Append(':')
-                .AppendLine(finding.AffectedPort.ToString(CultureInfo.InvariantCulture))
-                .Append("- Summary: ").AppendLine(finding.Summary)
-                .Append("- Original claim: ").AppendLine(finding.OriginalClaim)
-                .Append("- Retest: ").AppendLine(finding.LatestRetest ?? "none")
-                .AppendLine("- Evidence:");
+                .Append("- CWE: ").AppendLine(SingleLine(finding.CweId ?? "n/a"))
+                .Append("- Asset: ").Append(SingleLine(finding.AffectedHost)).Append(':')
+                .AppendLine(finding.AffectedPort.ToString(CultureInfo.InvariantCulture));
+            AppendQuoted(builder, "Summary", finding.Summary);
+            AppendQuoted(builder, "Original claim", finding.OriginalClaim);
+            AppendQuoted(builder, "Retest", finding.LatestRetest);
+            builder.AppendLine("- Evidence:");
             foreach (var reference in finding.EvidenceReferences)
             {
-                builder.Append("  - `").Append(reference).AppendLine("`");
+                builder.Append("  - `").Append(OneLine(reference)).AppendLine("`");
             }
 
             builder.AppendLine();
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Untrusted text must not be able to inject Markdown structure: single-line fields lose
+    /// control characters and are escaped, multi-line fields are rendered as blockquotes
+    /// with every line prefixed.
+    /// </summary>
+    private static string SingleLine(string? value) => EscapeMarkdown(OneLine(value));
+
+    private static string OneLine(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value.Trim())
+        {
+            if (character is '\r' or '\n')
+            {
+                if (builder.Length > 0 && builder[^1] != ' ')
+                {
+                    builder.Append(' ');
+                }
+            }
+            else if (!char.IsControl(character))
+            {
+                builder.Append(character);
+            }
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    private static string EscapeMarkdown(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '|' or '#')
+            {
+                builder.Append('\\');
+            }
+
+            builder.Append(character);
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AppendQuoted(StringBuilder builder, string label, string? value)
+    {
+        builder.Append("- ").Append(label).AppendLine(":");
+        foreach (var line in (value ?? "none").ReplaceLineEndings("\n").Split('\n'))
+        {
+            builder.Append("  > ").AppendLine(line);
+        }
     }
 
     public static string RenderHtml(ReportModel model)

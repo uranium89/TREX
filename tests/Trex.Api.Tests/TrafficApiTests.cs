@@ -96,7 +96,7 @@ public sealed class TrafficApiTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Traffic_can_link_to_a_finding_as_verifiable_evidence()
+    public async Task Linking_traffic_attaches_context_but_does_not_verify_the_finding()
     {
         var tenant = NewTenant();
         var creator = Client("operator-1", tenant);
@@ -138,10 +138,12 @@ public sealed class TrafficApiTests(ApiFactory factory)
             JsonOptions);
         await EnsureSuccessAsync(link);
 
+        // Manually ingested traffic is caller-supplied: it is linked as context only and
+        // can never move the finding to Verified.
         var detail = await GetAsync<FindingDetailView>(
             creator, $"/api/governance/findings/{finding.Id}");
-        Assert.Equal(FindingStatus.Verified, detail.Finding.Status);
-        Assert.Single(detail.Evidence);
+        Assert.Equal(FindingStatus.Proposed, detail.Finding.Status);
+        Assert.Empty(detail.Evidence);
 
         var updated = await GetAsync<TrafficFlowPage>(creator, "/api/traffic?page=1&pageSize=10");
         Assert.NotNull(updated.Items[0].EvidenceId);
