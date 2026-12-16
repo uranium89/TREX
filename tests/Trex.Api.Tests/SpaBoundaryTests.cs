@@ -61,6 +61,31 @@ public sealed class SpaBoundaryTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
     }
 
+    [Fact]
+    public async Task Same_host_origin_with_a_tls_terminated_scheme_passes_the_guard()
+    {
+        var client = factory.CreateClient();
+
+        // Behind a TLS-terminating proxy the browser sends an https origin while Kestrel
+        // sees http; host and port are what identify the site.
+        using var request = LogoutRequest("https://localhost");
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Bearer_header_does_not_exempt_a_cookie_request_from_the_guard()
+    {
+        var client = factory.CreateClient();
+
+        using var request = LogoutRequest("https://evil.example");
+        request.Headers.Add("Authorization", "Bearer junk");
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private static HttpRequestMessage LogoutRequest(string origin)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/auth/logout");

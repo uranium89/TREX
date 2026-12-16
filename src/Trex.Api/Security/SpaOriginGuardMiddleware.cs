@@ -38,8 +38,10 @@ public static class SpaCorsOrigins
 /// CSRF origin guard for cookie-authenticated browser mutations from the decoupled SPA.
 /// State-changing requests that carry the <c>trex_session</c> cookie must originate from
 /// the API host itself or from an explicitly allowlisted <c>Cors:AllowedOrigins</c> entry.
-/// Bearer-authenticated machine requests (including <c>/mcp</c>) are exempt because they do
-/// not rely on ambient cookie credentials. See ADR 0046.
+/// The API host check compares host and port only: behind a TLS-terminating proxy Kestrel
+/// sees <c>http</c> while the browser sends an <c>https</c> origin. Bearer-authenticated
+/// machine requests (including <c>/mcp</c>) carry no session cookie and are therefore
+/// exempt. See ADR 0046.
 /// </summary>
 public sealed class SpaOriginGuardMiddleware(
     RequestDelegate next,
@@ -59,15 +61,13 @@ public sealed class SpaOriginGuardMiddleware(
             return;
         }
 
-        var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            NormalizeOrigin($"{context.Request.Scheme}://{context.Request.Host.Value}")
-        };
+        var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var configured in SpaCorsOrigins.GetAllowedOrigins(configuration))
         {
             allowedOrigins.Add(NormalizeOrigin(configured));
         }
 
+        var requestAuthority = context.Request.Host.Value?.Trim() ?? string.Empty;
         var candidate = ReadCandidateOrigin(context);
         if (candidate is null)
         {
@@ -84,7 +84,8 @@ public sealed class SpaOriginGuardMiddleware(
             return;
         }
 
-        if (!allowedOrigins.Contains(NormalizeOrigin(candidate)))
+        if (!allowedOrigins.Contains(NormalizeOrigin(candidate))
+            && !IsSameAuthority(candidate, requestAuthority))
         {
             await RejectAsync(
                 context,
@@ -108,13 +109,8 @@ public sealed class SpaOriginGuardMiddleware(
             return false;
         }
 
-        var authorization = context.Request.Headers.Authorization.FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(authorization)
-            && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
+        // Only ambient cookie credentials need CSRF protection; a bearer header does not
+        // exempt a request that also carries the session cookie.
         return !string.IsNullOrWhiteSpace(context.Request.Cookies[options.CookieName]);
     }
 
@@ -141,6 +137,21 @@ public sealed class SpaOriginGuardMiddleware(
     }
 
     private static string NormalizeOrigin(string origin) => origin.Trim().TrimEnd('/');
+
+    private static bool IsSameAuthority(string candidate, string requestAuthority)
+    {
+        if (string.IsNullOrWhiteSpace(requestAuthority)
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        return string.Equals(
+            uri.Authority.Trim(),
+            requestAuthority,
+            StringComparison.OrdinalIgnoreCase);
+    }
 
     private static async Task RejectAsync(HttpContext context, string detail)
     {
