@@ -13,7 +13,42 @@ spec:
     - Ingress
     - Egress
   ingress:
-    {{- toYaml .Values.networkPolicy.ingress | nindent 4 }}
+    {{- $ports := list .Values.api.port .Values.web.port | uniq }}
+    # The release's own pods (the web tier calling the API).
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "trex.selectorLabels" . | nindent 14 }}
+      ports:
+        {{- range $ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- with .Values.networkPolicy.ingressControllerNamespace }}
+    # Only the ingress controller may reach the pods from outside the release.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+      ports:
+        {{- range $ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- with .Values.networkPolicy.ingress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   egress:
-    {{- toYaml .Values.networkPolicy.egress | nindent 4 }}
+    # In-cluster traffic to the release's own pods (web -> API).
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "trex.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.api.port }}
+    {{- with .Values.networkPolicy.egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 {{- end }}
