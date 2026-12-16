@@ -88,6 +88,21 @@ public sealed class ApiKeyServiceTests
     }
 
     [Fact]
+    public async Task Revoked_key_cannot_be_rotated()
+    {
+        var harness = Create();
+        var created = await harness.Service.CreateAsync(
+            "tenant-a", "scanner", Capabilities(), null, Admin, "corr");
+        await harness.Service.RevokeAsync("tenant-a", created.Id, Admin, "corr");
+
+        await Assert.ThrowsAsync<AgentKeyStateException>(
+            () => harness.Service.RotateAsync("tenant-a", created.Id, Admin, "corr"));
+
+        var listed = await harness.Service.ListAsync("tenant-a");
+        Assert.NotNull(Assert.Single(listed).RevokedAtUtc);
+    }
+
+    [Fact]
     public async Task Non_human_create_is_rejected()
     {
         var harness = Create();

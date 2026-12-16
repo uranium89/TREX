@@ -68,6 +68,10 @@ public static class AgentKeyAdminEndpoints
         {
             return Results.NotFound();
         }
+        catch (AgentKeyStateException exception)
+        {
+            return Results.Problem(title: exception.Message, statusCode: StatusCodes.Status409Conflict);
+        }
     }
 
     private static async Task<IResult> RevokeAsync(

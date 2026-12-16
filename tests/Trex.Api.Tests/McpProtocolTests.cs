@@ -111,6 +111,17 @@ public sealed class McpProtocolTests
         Assert.Null(response);
     }
 
+    [Theory]
+    [InlineData("""{"jsonrpc":"2.0","method":"ping"}""")]
+    [InlineData("""{"jsonrpc":"2.0","method":"tools/list"}""")]
+    [InlineData("""{"jsonrpc":"2.0","method":"bogus/method"}""")]
+    public async Task Id_less_requests_are_notifications_and_get_no_response(string json)
+    {
+        var response = await Service().HandleAsync(Request(json), Context());
+
+        Assert.Null(response);
+    }
+
     [Fact]
     public async Task Missing_method_returns_32600()
     {
